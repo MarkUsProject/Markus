@@ -8,16 +8,47 @@ module Rack
     # discriminator returned below when building its cache key.
     #
     throttle('login/user+ip', limit: 5, period: 1.minute) do |request|
-      username = request.params['user_login'].to_s.strip
-      password = request.params['user_password'].to_s
-      login_request = request.post? &&
-                      request.path_info == '/' &&
-                      username.present? &&
-                      password.present?
-
-      if login_request
-        "#{request.ip}:#{username}"
+      if login_request?(request)
+        "#{request.ip}:#{request.params['user_login'].to_s.strip}"
       end
+    end
+
+    # Throttle login POST requests by username alone.
+    #
+    # This provides an additional layer of protection against repeated login
+    # attempts targeting a specific account, regardless of the IP address
+    # used to make the requests.
+    #
+    # Rack::Attack combines this throttle name, the current period, and the
+    # username returned below when building its cache key.
+    #
+    throttle('login/user', limit: 15, period: 1.minute) do |request|
+      if login_request?(request)
+        request.params['user_login'].to_s.strip
+      end
+    end
+
+    # Throttle login POST requests by IP address alone.
+    #
+    # This provides an additional layer of protection against excessive login
+    # requests originating from a single IP address, while allowing a higher
+    # request limit to accommodate multiple faculty members sharing the same
+    # university network.
+    #
+    # Rack::Attack combines this throttle name, the current period, and the
+    # IP address returned below when building its cache key.
+    #
+    throttle('login/ip', limit: 300, period: 1.minute) do |request|
+      if login_request?(request)
+        request.ip
+      end
+    end
+
+    def self.login_request?(request)
+      request.post? &&
+        request.path_info == '/' &&
+        request.params['user_login'].to_s.strip.present? &&
+        request.params['user_password'].to_s.present?
     end
   end
 end
