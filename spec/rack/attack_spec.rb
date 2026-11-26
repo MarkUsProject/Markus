@@ -4,6 +4,10 @@ describe Rack::Attack do
   let(:user_ip_throttle) { Rack::Attack.configuration.throttles.fetch('login/user+ip') }
   let(:user_throttle) { Rack::Attack.configuration.throttles.fetch('login/user') }
   let(:ip_throttle) { Rack::Attack.configuration.throttles.fetch('login/ip') }
+  let(:user_ip_limit) { Settings.rack_attack.login_user_ip_limit }
+  let(:user_limit) { Settings.rack_attack.login_user_limit }
+  let(:ip_limit) { Settings.rack_attack.login_ip_limit }
+  let(:period) { Settings.rack_attack.login_period_seconds.seconds }
 
   before do
     Rack::Attack.reset!
@@ -23,19 +27,31 @@ describe Rack::Attack do
     Rack::Attack::Request.new(env)
   end
 
+  describe 'configuration' do
+    it 'uses the configured limits and period' do
+      expect(user_ip_throttle.limit).to eq(user_ip_limit)
+      expect(user_throttle.limit).to eq(user_limit)
+      expect(ip_throttle.limit).to eq(ip_limit)
+
+      [user_ip_throttle, user_throttle, ip_throttle].each do |throttle|
+        expect(throttle.period).to eq(period)
+      end
+    end
+  end
+
   describe 'login/user+ip throttle' do
-    it 'throttles the sixth login attempt for the same username and IP' do
-      results = Array.new(6) do
+    it 'throttles the login attempt after the configured limit' do
+      results = Array.new(user_ip_limit + 1) do
         user_ip_throttle.matched_by?(
           login_request(username: 'TestUser', password: 'wrong', ip: '203.0.113.10')
         )
       end
 
-      expect(results).to eq([false, false, false, false, false, true])
+      expect(results).to eq(([false] * user_ip_limit) + [true])
     end
 
     it 'does not share the limit across different IP addresses' do
-      5.times do
+      user_ip_limit.times do
         user_ip_throttle.matched_by?(
           login_request(username: 'TestUser', password: 'wrong', ip: '203.0.113.10')
         )
@@ -49,7 +65,7 @@ describe Rack::Attack do
     end
 
     it 'does not share the limit across different usernames' do
-      5.times do
+      user_ip_limit.times do
         user_ip_throttle.matched_by?(
           login_request(username: 'FirstUser', password: 'wrong', ip: '203.0.113.10')
         )
@@ -64,18 +80,18 @@ describe Rack::Attack do
   end
 
   describe 'login/user throttle' do
-    it 'throttles the sixteenth login attempt for the same username' do
-      results = Array.new(16) do
+    it 'throttles the login attempt after the configured limit' do
+      results = Array.new(user_limit + 1) do
         user_throttle.matched_by?(
           login_request(username: 'TestUser', password: 'wrong', ip: '203.0.113.10')
         )
       end
 
-      expect(results).to eq(([false] * 15) + [true])
+      expect(results).to eq(([false] * user_limit) + [true])
     end
 
     it 'shares the limit across different IP addresses for the same username' do
-      15.times do
+      user_limit.times do
         user_throttle.matched_by?(
           login_request(username: 'TestUser', password: 'wrong', ip: '203.0.113.10')
         )
@@ -89,7 +105,7 @@ describe Rack::Attack do
     end
 
     it 'does not share the limit across different usernames' do
-      15.times do
+      user_limit.times do
         user_throttle.matched_by?(
           login_request(username: 'FirstUser', password: 'wrong', ip: '203.0.113.10')
         )
@@ -103,7 +119,7 @@ describe Rack::Attack do
     end
 
     it 'does not share the limit across usernames that differ only by case' do
-      15.times do
+      user_limit.times do
         user_throttle.matched_by?(
           login_request(username: 'TestUser', password: 'wrong', ip: '203.0.113.10')
         )
@@ -118,18 +134,18 @@ describe Rack::Attack do
   end
 
   describe 'login/ip throttle' do
-    it 'throttles the 301st login attempt from the same IP' do
-      results = Array.new(301) do |i|
+    it 'throttles the login attempt after the configured limit' do
+      results = Array.new(ip_limit + 1) do |i|
         ip_throttle.matched_by?(
           login_request(username: "User#{i}", password: 'wrong', ip: '203.0.113.10')
         )
       end
 
-      expect(results).to eq(([false] * 300) + [true])
+      expect(results).to eq(([false] * ip_limit) + [true])
     end
 
     it 'shares the limit across different usernames from the same IP' do
-      300.times do |i|
+      ip_limit.times do |i|
         ip_throttle.matched_by?(
           login_request(username: "User#{i}", password: 'wrong', ip: '203.0.113.10')
         )
@@ -143,7 +159,7 @@ describe Rack::Attack do
     end
 
     it 'does not share the limit across different IP addresses' do
-      300.times do |i|
+      ip_limit.times do |i|
         ip_throttle.matched_by?(
           login_request(username: "User#{i}", password: 'wrong', ip: '203.0.113.10')
         )

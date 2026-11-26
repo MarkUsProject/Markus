@@ -7,7 +7,9 @@ module Rack
     # Rack::Attack combines this throttle name, the current period, and the
     # discriminator returned below when building its cache key.
     #
-    throttle('login/user+ip', limit: 5, period: 1.minute) do |request|
+    throttle('login/user+ip',
+             limit: Settings.rack_attack.login_user_ip_limit,
+             period: Settings.rack_attack.login_period_seconds.seconds) do |request|
       if login_request?(request)
         "#{request.ip}:#{request.params['user_login'].to_s.strip}"
       end
@@ -22,7 +24,9 @@ module Rack
     # Rack::Attack combines this throttle name, the current period, and the
     # username returned below when building its cache key.
     #
-    throttle('login/user', limit: 15, period: 1.minute) do |request|
+    throttle('login/user',
+             limit: Settings.rack_attack.login_user_limit,
+             period: Settings.rack_attack.login_period_seconds.seconds) do |request|
       if login_request?(request)
         request.params['user_login'].to_s.strip
       end
@@ -38,7 +42,9 @@ module Rack
     # Rack::Attack combines this throttle name, the current period, and the
     # IP address returned below when building its cache key.
     #
-    throttle('login/ip', limit: 300, period: 1.minute) do |request|
+    throttle('login/ip',
+             limit: Settings.rack_attack.login_ip_limit,
+             period: Settings.rack_attack.login_period_seconds.seconds) do |request|
       if login_request?(request)
         request.ip
       end

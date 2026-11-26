@@ -48,6 +48,12 @@ queues:
 redis:
   url: 'redis://localhost:6379/1'
 
+rack_attack:
+  login_user_ip_limit: 5
+  login_user_limit: 15
+  login_ip_limit: 300
+  login_period_seconds: 60
+
 validate_ip: false
 validate_custom_status_message: {}
 
