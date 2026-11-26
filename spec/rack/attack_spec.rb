@@ -66,4 +66,20 @@ describe Rack::Attack do
 
     expect(result).to be(false)
   end
+
+  it 'does not share the limit across usernames that differ only by case' do
+    5.times do
+      throttle.matched_by?(
+        login_request(username: 'TestUser', password: 'wrong', ip: '203.0.113.10')
+      )
+    end
+
+    results = Array.new(6) do
+      throttle.matched_by?(
+        login_request(username: 'testuser', password: 'wrong', ip: '203.0.113.10')
+      )
+    end
+
+    expect(results).to eq([false, false, false, false, false, true])
+  end
 end

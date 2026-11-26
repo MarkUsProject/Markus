@@ -1,5 +1,7 @@
 module Rack
   class Attack
+    self.throttle_discriminator_normalizer = ->(discriminator) { discriminator.to_s.strip }
+
     # Throttle login POST requests by both username and IP address.
     #
     # Rack::Attack combines this throttle name, the current period, and the
@@ -14,7 +16,7 @@ module Rack
                       password.present?
 
       if login_request
-        "#{request.ip}:#{username.downcase}"
+        "#{request.ip}:#{username}"
       end
     end
   end
