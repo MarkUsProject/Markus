@@ -51,7 +51,7 @@ redis:
 rack_attack:
   enabled: true
   login_user_ip_limit: 5
-  login_user_limit: 15
+  login_user_limit: 50
   login_ip_limit: 300
   login_period_seconds: 60
 
