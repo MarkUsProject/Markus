@@ -129,6 +129,8 @@ describe Admin::CoursesController do
         end
 
         it 'sends the appropriate data' do
+          course1.update!(start_at: Time.zone.parse('2026-01-05'), end_at: Time.zone.parse('2026-04-27'))
+
           get_as admin, :index, format: 'json'
           received_data = response.parsed_body.map(&:symbolize_keys)
           expected_data = [
@@ -136,13 +138,17 @@ describe Admin::CoursesController do
               id: course1.id,
               name: course1.name,
               display_name: course1.display_name,
-              is_hidden: course1.is_hidden
+              is_hidden: course1.is_hidden,
+              start_at: course1.start_at.as_json,
+              end_at: course1.end_at.as_json
             },
             {
               id: course2.id,
               name: course2.name,
               display_name: course2.display_name,
-              is_hidden: course2.is_hidden
+              is_hidden: course2.is_hidden,
+              start_at: nil,
+              end_at: nil
             }
           ]
           expect(received_data).to match_array(expected_data)
