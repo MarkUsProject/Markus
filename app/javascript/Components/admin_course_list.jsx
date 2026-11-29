@@ -4,6 +4,7 @@ import Table from "./table/table";
 import {createColumnHelper} from "@tanstack/react-table";
 import {FontAwesomeIcon} from "@fortawesome/react-fontawesome";
 import {faPencil} from "@fortawesome/free-solid-svg-icons";
+import {dateSort} from "./Helpers/table_helpers";
 
 const columnHelper = createColumnHelper();
 export class AdminCourseList extends React.Component {
@@ -47,6 +48,24 @@ export class AdminCourseList extends React.Component {
     columnHelper.accessor("display_name", {
       header: () => I18n.t("activerecord.attributes.course.display_name"),
       minSize: 120,
+    }),
+    columnHelper.accessor("start_at", {
+      header: () => I18n.t("activerecord.attributes.course.start_at"),
+      minSize: 120,
+      sortingFn: (a, b, columnId) => dateSort(a.getValue(columnId), b.getValue(columnId)),
+      cell: info =>
+        info.getValue()
+          ? I18n.l("time.formats.default", info.getValue())
+          : I18n.t("not_applicable"),
+    }),
+    columnHelper.accessor("end_at", {
+      header: () => I18n.t("activerecord.attributes.course.end_at"),
+      minSize: 120,
+      sortingFn: (a, b, columnId) => dateSort(a.getValue(columnId), b.getValue(columnId)),
+      cell: info =>
+        info.getValue()
+          ? I18n.l("time.formats.default", info.getValue())
+          : I18n.t("not_applicable"),
     }),
     columnHelper.accessor("is_hidden", {
       header: () => I18n.t("activerecord.attributes.course.is_hidden"),

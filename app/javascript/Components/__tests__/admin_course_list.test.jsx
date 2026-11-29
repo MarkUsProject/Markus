@@ -15,10 +15,13 @@ beforeAll(() => {
         "activerecord.models.course.other": "Courses",
         "activerecord.attributes.course.name": "Name",
         "activerecord.attributes.course.display_name": "Display Name",
+        "activerecord.attributes.course.start_at": "Start Date",
+        "activerecord.attributes.course.end_at": "End Date",
         "activerecord.attributes.course.is_hidden": "Visibility",
         "courses.hidden": "Hidden",
         "courses.visible": "Visible",
         "courses.go_to_course": "Go to course",
+        not_applicable: "N/A",
         actions: "Actions",
         edit: "Edit",
         all: "All",
@@ -26,6 +29,7 @@ beforeAll(() => {
       };
       return translations[key] || key;
     }),
+    l: jest.fn((_format, value) => value),
   };
 });
 
@@ -33,8 +37,22 @@ beforeEach(() => {
   global.fetch = jest.fn().mockResolvedValue({
     ok: true,
     json: async () => [
-      {id: 1, name: "Course B", display_name: "Beta", is_hidden: true},
-      {id: 2, name: "Course A", display_name: "Alpha", is_hidden: false},
+      {
+        id: 1,
+        name: "Course B",
+        display_name: "Beta",
+        is_hidden: true,
+        start_at: "2026-09-01T00:00:00Z",
+        end_at: "2026-12-15T00:00:00Z",
+      },
+      {
+        id: 2,
+        name: "Course A",
+        display_name: "Alpha",
+        is_hidden: false,
+        start_at: null,
+        end_at: null,
+      },
     ],
   });
 });
@@ -44,6 +62,15 @@ afterEach(() => {
 });
 
 describe("AdminCourseList", () => {
+  it("shows start and end date columns", async () => {
+    render(<AdminCourseList />);
+
+    await screen.findByText("Course A");
+    expect(screen.getByText("Start Date")).toBeInTheDocument();
+    expect(screen.getByText("End Date")).toBeInTheDocument();
+    expect(screen.getAllByText("N/A")).toHaveLength(2);
+  });
+
   it("sorts courses by name", async () => {
     const {container} = render(<AdminCourseList />);
 
