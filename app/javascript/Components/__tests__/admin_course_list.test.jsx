@@ -80,6 +80,42 @@ describe("AdminCourseList", () => {
     expect(within(rows[1]).getByText("Course B")).toBeInTheDocument();
   });
 
+  it("sorts courses by start date", async () => {
+    const user = userEvent.setup();
+    const {container} = render(<AdminCourseList />);
+
+    await screen.findByText("Course A");
+    const startDateHeader = screen.getByRole("button", {name: "Start Date"});
+    await user.click(startDateHeader);
+    expect(startDateHeader.closest('[role="columnheader"]')).toHaveAttribute(
+      "aria-sort",
+      "ascending"
+    );
+
+    await user.click(startDateHeader);
+    const rows = container.querySelectorAll(".rt-tbody .rt-tr");
+    expect(within(rows[0]).getByText("Course B")).toBeInTheDocument();
+    expect(within(rows[1]).getByText("Course A")).toBeInTheDocument();
+  });
+
+  it("sorts courses by end date", async () => {
+    const user = userEvent.setup();
+    const {container} = render(<AdminCourseList />);
+
+    await screen.findByText("Course A");
+    const endDateHeader = screen.getByRole("button", {name: "End Date"});
+    await user.click(endDateHeader);
+    expect(endDateHeader.closest('[role="columnheader"]')).toHaveAttribute(
+      "aria-sort",
+      "ascending"
+    );
+
+    await user.click(endDateHeader);
+    const rows = container.querySelectorAll(".rt-tbody .rt-tr");
+    expect(within(rows[0]).getByText("Course B")).toBeInTheDocument();
+    expect(within(rows[1]).getByText("Course A")).toBeInTheDocument();
+  });
+
   it("filters to hidden courses", async () => {
     const user = userEvent.setup();
     render(<AdminCourseList />);
