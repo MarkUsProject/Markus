@@ -1,6 +1,7 @@
 module Rack
   class Attack
     self.throttle_discriminator_normalizer = ->(discriminator) { discriminator.to_s.strip }
+    self.enabled = Settings.rack_attack.enabled
 
     # Throttle login POST requests by both username and IP address.
     #

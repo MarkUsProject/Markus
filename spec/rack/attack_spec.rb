@@ -37,6 +37,18 @@ describe Rack::Attack do
         expect(throttle.period).to eq(period)
       end
     end
+
+    it 'enables Rack::Attack when the setting is true' do
+      allow(Settings.rack_attack).to receive(:enabled).and_return(true)
+      expect(Rack::Attack).to receive(:enabled=).with(true)
+      load Rails.root.join('config/initializers/rack_attack.rb').to_s
+    end
+
+    it 'disables Rack::Attack when the setting is false' do
+      allow(Settings.rack_attack).to receive(:enabled).and_return(false)
+      expect(Rack::Attack).to receive(:enabled=).with(false)
+      load Rails.root.join('config/initializers/rack_attack.rb').to_s
+    end
   end
 
   describe 'login/user+ip throttle' do
