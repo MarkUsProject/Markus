@@ -46,6 +46,7 @@
 
 ### 🐛 Bug fixes
 - Fixed PDF annotation boxes going away after a grader resizes the file pane (#8321)
+- Disabled editing and deleting annotation texts on the annotations page once they have been used in a released result or a submission with a remark request (#8320)
 - Fixed git repository files being left open during bulk operations over many groups, which could exceed the open file limit (#8318)
 - Fixed a cookie overflow error when uploading a CSV file with long invalid rows, by limiting the length of flash messages (#8317)
 - Fixed inline help icons not appearing in the Graders tab and starter file settings (#8316)
@@ -69,8 +70,10 @@
 
 ### 🔧 Internal changes
 - Improved the speed of collecting submissions by creating each new result's blank marks with one insert instead of one save per criterion (#8324)
+- Improved the speed of the grades summary CSV and API by loading all students' users, groups, results and marks together instead of one student at a time (#8323)
 - Cleared browser data between system tests in a way Chrome 158 accepts (#8326)
 - Configured Jest tests to fail on console output, and fixed the tests and components that produced warnings (#8314)
+- Updated `AdminCourseList` to use `@tanstack/react-table` v8 (#8303)
 - Updated Rails to 8.1.4.1, and grouped Rails gems in Dependabot updates (#8292)
 - Re-enabled skipped specs and added job status error-reporting tests to each job spec (#8263)
 - Migrated the three scanned exam log tables to `@tanstack/react-table` v8 (#8262)
