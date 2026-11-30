@@ -1,5 +1,9 @@
 require 'rack/mock'
 
+# Rack::Attack defaults to Rails.cache, which may be a null store or a shared
+# Redis instance that doesn't reliably persist throttle counters in tests.
+Rack::Attack.cache.store = ActiveSupport::Cache::MemoryStore.new
+
 describe Rack::Attack do
   let(:user_ip_throttle) { Rack::Attack.configuration.throttles.fetch('login/user+ip') }
   let(:user_throttle) { Rack::Attack.configuration.throttles.fetch('login/user') }
@@ -182,6 +186,35 @@ describe Rack::Attack do
       )
 
       expect(result).to be(false)
+    end
+  end
+
+  describe 'throttled response' do
+    include ActiveSupport::Testing::TimeHelpers
+
+    around do |example|
+      original_enabled = Rack::Attack.enabled
+      Rack::Attack.enabled = true
+      # Keep all requests in the same fixed throttle window so the test does
+      # not fail when it happens to straddle a period boundary.
+      freeze_time { example.run }
+    ensure
+      Rack::Attack.enabled = original_enabled
+    end
+
+    it 'renders the login page with an error after the limit is reached' do
+      app = Rack::MockRequest.new(Rails.application)
+      params = { user_login: 'TestUser', user_password: 'wrong' }
+
+      user_ip_limit.times do
+        app.post('/', params: params, 'REMOTE_ADDR' => '203.0.113.10')
+      end
+
+      response = app.post('/', params: params, 'REMOTE_ADDR' => '203.0.113.10')
+
+      expect(response.status).to eq(429)
+      expect(response.body).to include(I18n.t('main.login_limit_reached'))
+      expect(response.body).to include('local-login-form')
     end
   end
 
