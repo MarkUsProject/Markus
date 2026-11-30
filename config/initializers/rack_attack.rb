@@ -3,6 +3,18 @@ module Rack
     self.throttle_discriminator_normalizer = ->(discriminator) { discriminator.to_s.strip }
     self.enabled = Settings.rack_attack.enabled
 
+    self.throttled_responder = ->(request) do
+      login_env = request.env.dup
+      login_env['REQUEST_METHOD'] = 'GET'
+      login_env['PATH_INFO'] = '/'
+      login_env['QUERY_STRING'] = ''
+      ActionDispatch::Request.new(login_env).flash.now[:error] = I18n.t('main.login_limit_reached')
+
+      _status, headers, body = Rails.application.routes.call(login_env)
+
+      [429, headers, body]
+    end
+
     # Throttle login POST requests by both username and IP address.
     #
     # Rack::Attack combines this throttle name, the current period, and the
