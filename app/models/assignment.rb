@@ -823,10 +823,14 @@ class Assignment < Assessment
                       .where('memberships.role_id': role.id)
     end
 
-    students = Student.includes(:accepted_groupings, :section)
+    students = Student.includes(:section, :user, accepted_groupings: :group)
                       .where('accepted_groupings.assessment_id': self.id)
                       .joins(:user)
                       .order('users.user_name')
+    # current_result can't be added to the includes above: that query joins every included table, and a joined
+    # current_result ignores its newest-first order and its peer review filter, so it can pick the wrong result.
+    ActiveRecord::Associations::Preloader.new(records: students.flat_map(&:accepted_groupings),
+                                              associations: { current_result: :marks }).call
 
     first_row = [Group.human_attribute_name(:group_name)] +
       Student::CSV_ORDER.map { |field| User.human_attribute_name(field) } +
@@ -851,14 +855,14 @@ class Assignment < Assessment
       # filtered to keep only the groupings for this assignment when defining students above
       g = student.accepted_groupings.first
       result = g&.current_result
-      marks = result.nil? ? {} : result.mark_hash
+      marks = result.nil? ? {} : result.marks.index_by(&:criterion_id)
       other_info = Student::CSV_ORDER.map { |field| student.public_send(field) }
       row = [g&.group&.group_name] + other_info
       if result.nil?
-        row += Array.new(2 + self.ta_criteria.count, nil)
+        row += Array.new(2 + self.ta_criteria.size, nil)
       else
         row << total_marks_hash[result.id]
-        row += self.ta_criteria.map { |crit| marks[crit.id]&.[](:mark) }
+        row += self.ta_criteria.map { |crit| marks[crit.id]&.mark }
         row << extra_marks_hash[result.id]
       end
       row
@@ -1233,6 +1237,14 @@ class Assignment < Assessment
     end
   end
 
+  # The annotation texts +role+ may reuse on this assignment: the texts in its annotation categories,
+  # plus the role's own one-time texts. This covers every text that find_annotation_text suggests.
+  def reusable_texts_for(role)
+    texts = AnnotationText.left_joins(:annotation_category)
+    texts.where('annotation_categories.assessment_id': self.id)
+         .or(texts.where(annotation_category_id: nil, creator_id: role.id))
+  end
+
   # Query for all current results for this assignment
   def current_results
     Assignment.current_results([self.id])
@@ -1338,17 +1350,19 @@ class Assignment < Assessment
   # Yield an open repo for each grouping of this assignment, then yield again for each repo that raised an exception, to
   # try to mitigate concurrent accesses to those repos.
   def each_group_repo(&block)
-    failed_groupings = []
-    self.groupings.each do |grouping|
-      grouping.access_repo(&block)
-    rescue StandardError
-      # in the event of a concurrent repo modification, retry later
-      failed_groupings << grouping
-    end
-    failed_groupings.each do |grouping|
-      grouping.access_repo(&block)
-    rescue StandardError
-      # give up
+    Repository.get_class.bulk_access do
+      failed_groupings = []
+      self.groupings.each do |grouping|
+        grouping.access_repo(&block)
+      rescue StandardError
+        # in the event of a concurrent repo modification, retry later
+        failed_groupings << grouping
+      end
+      failed_groupings.each do |grouping|
+        grouping.access_repo(&block)
+      rescue StandardError
+        # give up
+      end
     end
   end
 
