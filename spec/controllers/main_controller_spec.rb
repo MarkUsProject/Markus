@@ -52,6 +52,11 @@ describe MainController do
           expect(page.at_css('details.local-login[open] form#local-login-form')).not_to be_nil
         end
 
+        it 'should keep the local login form open after a failed local login with a blank user name' do
+          post :login, params: { user_login: '', user_password: 'a' }
+          expect(page.at_css('details.local-login[open] form#local-login-form')).not_to be_nil
+        end
+
         it 'should show the local login form directly when remote auth is off' do
           allow(Settings).to receive_messages(remote_auth_login_url: nil)
           get :login
