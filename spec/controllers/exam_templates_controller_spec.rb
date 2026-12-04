@@ -286,16 +286,23 @@ describe ExamTemplatesController do
         allow(File).to receive(:exist?).with(error_file).and_return(true)
         allow(File).to receive(:exist?).with(complete_page).and_return(false)
         allow(File).to receive(:exist?).with(incomplete_page).and_return(false)
+        allow(FileUtils).to receive(:mv).and_call_original
+        allow(FileUtils).to receive(:mv).with(error_file, anything)
+        allow(File).to receive(:rename).and_call_original
+        allow(File).to receive(:rename).with(end_with(filename), anything)
         post_as user, :fix_error,
                 params: { course_id: course.id,
                           id: exam_template.id,
                           commit: 'Save',
+                          split_pdf_log_id: split_pdf_log.id,
                           split_page_id: split_page_id,
                           copy_number: copy_number,
                           page_number: page_number }
       end
 
       it 'does not collect the submission when the paper is still incomplete' do
+        expect(flash[:error]).to be_nil
+        expect(split_page.reload.status).to eq 'FIXED'
         group = Group.find_by!(group_name: "#{exam_template.name}_paper_#{copy_number}")
         grouping = exam_template.assignment.groupings.find_by!(group_id: group.id)
         expect(grouping.is_collected?).to be false
@@ -304,18 +311,20 @@ describe ExamTemplatesController do
       context 'when the split page id does not exist' do
         let(:split_page_id) { -1 }
 
-        it 'reports an error' do
-          expect(flash[:error]).not_to be_empty
-          expect(response.body).to eq("#{split_page_id}.pdf")
+        it 'responds with 404' do
+          expect(response).to have_http_status(:not_found)
         end
       end
 
       context 'when the error page does not exist' do
-        it 'reports an error', skip_before: true do
+        it 'reports an error' do
+          error_file = File.join(exam_template.base_path, 'error', "#{split_page_id}.pdf")
+          allow(File).to receive(:exist?).with(error_file).and_return(false)
           post_as user, :fix_error,
                   params: { course_id: course.id,
                             id: exam_template.id,
                             commit: 'Save',
+                            split_pdf_log_id: split_pdf_log.id,
                             split_page_id: split_page_id,
                             copy_number: copy_number,
                             page_number: page_number }
@@ -576,6 +585,169 @@ describe ExamTemplatesController do
     end
   end
 
+  shared_examples 'scoped split PDF log and split page lookups' do
+    let(:error) { 'ERROR: QR code not found' }
+    let(:own_log) { create(:split_pdf_log, exam_template: exam_template, role: user) }
+    let(:own_page) { create(:split_page, split_pdf_log: own_log, group: nil, status: error) }
+    let(:other_course) { create(:course) }
+    let(:other_template) do
+      create(:exam_template_midterm, assignment: create(:assignment_for_scanned_exam, course: other_course))
+    end
+    let(:other_log) do
+      create(:split_pdf_log, exam_template: other_template, role: create(:instructor, course: other_course))
+    end
+    let(:other_page) { create(:split_page, split_pdf_log: other_log, group: nil, status: error) }
+    let(:sibling_template) do
+      create(:exam_template_midterm, assignment: create(:assignment_for_scanned_exam, course: course))
+    end
+    let(:sibling_log) { create(:split_pdf_log, exam_template: sibling_template, role: user) }
+    let(:sibling_page) do
+      create(:split_page, split_pdf_log: sibling_log, group: nil, status: error)
+    end
+
+    def assign_errors(log, page = nil)
+      get_as user, :assign_errors,
+             params: { course_id: course.id, id: exam_template.id, split_pdf_log_id: log.id, split_page_id: page&.id }
+    end
+
+    def fix_error(log, page_id, commit: 'Skip')
+      post_as user, :fix_error,
+              params: { course_id: course.id, id: exam_template.id, split_pdf_log_id: log.id,
+                        split_page_id: page_id, commit: commit, copy_number: 1, page_number: 1 }
+    end
+
+    describe '#assign_errors' do
+      it 'shows a log of this exam template' do
+        assign_errors(own_log, own_page)
+        expect(response).to have_http_status(:ok)
+      end
+
+      it 'shows a log when the given page is already fixed' do
+        own_page
+        fixed = create(:split_page, split_pdf_log: own_log, group: nil, status: 'FIXED')
+        assign_errors(own_log, fixed)
+        expect(response).to have_http_status(:ok)
+      end
+
+      it 'responds with 404 for a log of another course' do
+        assign_errors(other_log)
+        expect(response).to have_http_status(:not_found)
+      end
+
+      it 'responds with 404 for a log of another exam template in the same course' do
+        assign_errors(sibling_log)
+        expect(response).to have_http_status(:not_found)
+      end
+
+      it 'responds with 404 for a missing log' do
+        get_as user, :assign_errors, params: { course_id: course.id, id: exam_template.id, split_pdf_log_id: -1 }
+        expect(response).to have_http_status(:not_found)
+      end
+
+      it 'responds with 404 for a page of another log' do
+        assign_errors(own_log, other_page)
+        expect(response).to have_http_status(:not_found)
+      end
+    end
+
+    describe '#fix_error' do
+      it 'returns the next error page of this exam template' do
+        own_page
+        fix_error(own_log, 0)
+        expect(response.body).to eq("#{own_page.id}.pdf")
+      end
+
+      it 'skips past a page of another log to the next error page of this log' do
+        own_page
+        fix_error(own_log, other_page.id)
+        expect(response.body).to eq("#{own_page.id}.pdf")
+      end
+
+      it 'responds with 404 for a log of another course' do
+        other_page
+        fix_error(other_log, 0)
+        expect(response).to have_http_status(:not_found)
+        expect(response.body).not_to include("#{other_page.id}.pdf")
+      end
+
+      it 'responds with 404 for a log of another exam template in the same course' do
+        sibling_page
+        fix_error(sibling_log, 0)
+        expect(response).to have_http_status(:not_found)
+        expect(response.body).not_to include("#{sibling_page.id}.pdf")
+      end
+
+      context 'when saving' do
+        let(:target) { sibling_page }
+
+        before do
+          sibling_error = File.join(sibling_template.base_path, 'error', "#{sibling_page.id}.pdf")
+          allow(File).to receive(:exist?).and_call_original
+          allow(File).to receive(:exist?).with(sibling_error).and_return(true)
+          allow(File).to receive(:exist?).with(File.join(exam_template.base_path, 'error', "#{target.id}.pdf"))
+                                         .and_return(true)
+          allow(FileUtils).to receive(:mv)
+          allow(File).to receive(:rename)
+        end
+
+        shared_examples 'leaves the page alone' do
+          it 'responds with 404, keeps the page in error and moves no file' do
+            expect(FileUtils).not_to receive(:mv)
+            fix_error(own_log, page_param, commit: 'Save')
+            expect(response).to have_http_status(:not_found)
+            expect(target.reload.status).to start_with('ERROR')
+          end
+
+          it 'creates no group' do
+            expect { fix_error(own_log, page_param, commit: 'Save') }.not_to(change { Group.count })
+          end
+        end
+
+        context 'with a page of another exam template in the same course' do
+          let(:page_param) { sibling_page.id }
+
+          it_behaves_like 'leaves the page alone'
+        end
+
+        context 'with the path to a page of another exam template in the same course' do
+          let(:page_param) do
+            "../../../#{sibling_template.assignment.id}/#{sibling_template.id}/error/#{sibling_page.id}"
+          end
+
+          it_behaves_like 'leaves the page alone'
+        end
+
+        context 'with a page of another course' do
+          let(:target) { other_page }
+          let(:page_param) { other_page.id }
+
+          it_behaves_like 'leaves the page alone'
+        end
+
+        context 'with a page id followed by text' do
+          let(:target) { own_page }
+          let(:page_param) { "#{own_page.id}abc" }
+
+          it_behaves_like 'leaves the page alone'
+        end
+      end
+    end
+  end
+
+  describe 'split PDF log and split page lookups' do
+    context 'as an instructor' do
+      let(:user) { create(:instructor, course: course) }
+
+      it_behaves_like 'scoped split PDF log and split page lookups'
+    end
+
+    context 'as a grader who manages assessments' do
+      let(:user) { create(:ta, course: course, manage_assessments: true) }
+
+      it_behaves_like 'scoped split PDF log and split page lookups'
+    end
+  end
+
   describe 'When the user is instructor' do
     let(:user) { create(:instructor) }
 
@@ -644,6 +816,24 @@ describe ExamTemplatesController do
 
       describe '#view_logs' do
         before { get_as user, :view_logs, params: { assignment_id: exam_template.assignment.id, course_id: course.id } }
+
+        it('should respond with 403') { expect(response).to have_http_status :forbidden }
+      end
+
+      describe '#assign_errors' do
+        before do
+          log = create(:split_pdf_log, exam_template: exam_template, role: create(:instructor, course: course))
+          get_as user, :assign_errors, params: { course_id: course.id, id: exam_template.id, split_pdf_log_id: log.id }
+        end
+
+        it('should respond with 403') { expect(response).to have_http_status :forbidden }
+      end
+
+      describe '#fix_error' do
+        before do
+          log = create(:split_pdf_log, exam_template: exam_template, role: create(:instructor, course: course))
+          post_as user, :fix_error, params: { course_id: course.id, id: exam_template.id, split_pdf_log_id: log.id }
+        end
 
         it('should respond with 403') { expect(response).to have_http_status :forbidden }
       end
