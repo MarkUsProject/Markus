@@ -3,6 +3,7 @@
 ## [unreleased]
 
 ### 🛡️ Security
+- Limited fixing of scanned exam errors to the split PDF logs and pages of the current exam template (#8345)
 - Limited tag creation to groupings in the current course, and limited the API tag list to assignments in the current course (#8319)
 - Limited LTI roster and grade sync requests to hosts in the `lti.domains` setting (#8286)
 - Restricted graders to downloading submission files from the groups they grade, and limited downloads to the current assignment (#8268)
