@@ -24,6 +24,7 @@ class AssignmentsController < ApplicationController
     assignment = record
     @assignment = assignment.is_peer_review? ? assignment.parent_assignment : assignment
     unless allowed_to?(:see_hidden?)
+      log_access_denied(rule: :see_hidden?)
       render 'shared/http_status',
              formats: [:html],
              locals: {
@@ -71,6 +72,7 @@ class AssignmentsController < ApplicationController
     assignment = record
     @assignment = assignment.is_peer_review? ? assignment : assignment.pr_assignment
     if @assignment.nil? || !allowed_to?(:see_hidden?)
+      log_access_denied(rule: :see_hidden?) if @assignment
       render 'shared/http_status',
              formats: [:html],
              locals: {
