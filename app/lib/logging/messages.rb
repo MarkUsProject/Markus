@@ -17,6 +17,7 @@ module Logging
     MARKS_RELEASED = 'Marks released'.freeze
     MARKS_UNRELEASED = 'Marks unreleased'.freeze
     TEST_RESULTS_PROCESSING_FAILED = 'Test results processing failed'.freeze
+    TEST_RESULTS_COLLECTION_FAILED = 'Test results collection failed'.freeze
 
     # Groups
     GROUP_CREATED = 'Group created'.freeze
