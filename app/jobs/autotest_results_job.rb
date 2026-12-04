@@ -8,7 +8,11 @@ class AutotestResultsJob < AutotestJob
   end
 
   around_perform do |job, block|
-    self.class.set(wait: 5.seconds).perform_later(*job.arguments) if block.call
+    # Poll again while there are test runs in progress, including runs created during this poll (their AutotestRunJob
+    # could not enqueue this job while this job held the lock). The next job gets all 3 retries again.
+    self.class.set(wait: 5.seconds).perform_later if block.call || TestRun.in_progress.exists?
+  rescue LimitExceededException
+    raise # AutotestJob tries again in a minute, once the autotester's rate limit has reset
   rescue StandardError
     # if the job failed, retry 3 times
     kwargs = job.arguments.first || { _retry: 3 }
