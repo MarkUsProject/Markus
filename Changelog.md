@@ -47,6 +47,7 @@
 - Added additional details to the account settings and renamed the Settings dropdown to Account (#8207)
 
 ### 🐛 Bug fixes
+- Fixed some groups' tests being run twice when the autotester's rate limit was reached partway through sending a large batch of tests (#8331)
 - Fixed PDF annotation boxes going away after a grader resizes the file pane (#8321)
 - Disabled editing and deleting annotation texts on the annotations page once they have been used in a released result or a submission with a remark request (#8320)
 - Fixed git repository files being left open during bulk operations over many groups, which could exceed the open file limit (#8318)
