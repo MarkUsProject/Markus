@@ -328,6 +328,25 @@ describe MainController do
       expect(response).to redirect_to course_assignments_path(session[:role_switch_course_id])
     end
 
+    context 'when another user logs in' do
+      before do
+        @controller = MainController.new
+        post :login, params: { user_login: instructor2.user_name, user_password: 'a' }
+      end
+
+      it 'should unset the session user_name' do
+        expect(session[:user_name]).to be_nil
+      end
+
+      it 'should unset the session role_switch_course_id' do
+        expect(session[:role_switch_course_id]).to be_nil
+      end
+
+      it 'should set the session real_user to the new user' do
+        expect(session[:real_user_name]).to eq instructor2.user_name
+      end
+    end
+
     it 'flashes a forbidden error message on attempt to access another course' do
       @controller = CoursesController.new
       get :show, params: { id: course2.id }
