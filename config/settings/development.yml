@@ -47,6 +47,9 @@ jupyter_server:
     - "http://127.0.0.1:8888"
 docs_url: http://localhost:4000
 
+rack_attack:
+  enabled: true
+
 lti:
   adapter_file: <%= "#{::Rails.root}/config/dummy_lti_config.rb" %>
   domains: <%= %w[host.docker.internal] %>
