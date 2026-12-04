@@ -32,6 +32,8 @@ class ApplicationController < ActionController::Base
   before_action :check_course_switch
   # check for AJAX requests
   after_action :flash_to_headers
+  # log access denials that an action responds to itself
+  after_action :log_access_denied, if: :access_denied_response?
 
   # Define default URL options to include the locale if the user is not logged in
   def default_url_options(_options = {})
@@ -107,7 +109,8 @@ class ApplicationController < ActionController::Base
     end
   end
 
-  def user_not_authorized
+  def user_not_authorized(exception)
+    log_access_denied(policy: exception.policy.name, rule: exception.rule)
     return redirect_to root_path unless current_user
 
     locals = { code: '403', message: HttpStatusHelper::ERROR_CODE['message']['403'] }

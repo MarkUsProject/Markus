@@ -16,6 +16,8 @@ module Api
     verify_authorized
     rescue_from ActionPolicy::Unauthorized, with: :user_not_authorized
     before_action { authorize! }
+    # log access denials that an action responds to itself
+    after_action :log_access_denied, if: :access_denied_response?
 
     AUTHTYPE = 'MarkUsAuth'.freeze
     AUTH_TOKEN_REGEX = /#{AUTHTYPE} ([^\s,]+)/
@@ -103,7 +105,9 @@ module Api
       false
     end
 
-    def user_not_authorized
+    # Render a 403 error. The exception is nil when the API key is missing or unknown.
+    def user_not_authorized(exception = nil)
+      log_access_denied(policy: exception.policy.name, rule: exception.rule) if exception
       render 'shared/http_status',
              locals: { code: '403', message: HttpStatusHelper::ERROR_CODE['message']['403'] },
              status: :forbidden,
