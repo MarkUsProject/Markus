@@ -84,7 +84,24 @@ module SessionHandler
     return page_not_found if request.path_parameters[:id] && record.nil?
     return page_not_found if parent_params.length != parent_records.compact.length
     records = [record, *parent_records].compact
-    page_not_found if records.any? { |r| !r.is_a?(Course) && r.try(:course) != current_course }
+    denied_record = records.find { |r| !r.is_a?(Course) && r.try(:course) != current_course }
+    return if denied_record.nil?
+
+    log_access_denied(record_type: denied_record.class.name, record_id: denied_record.id) if logged_in?
+    page_not_found
+  end
+
+  # Log that the current user was refused access to the current action
+  def log_access_denied(**details)
+    logger.warn(Logging::Messages::ACCESS_DENIED,
+                user_id: current_user&.id, real_user_id: real_user&.id,
+                controller: controller_path, action: action_name,
+                path_params: request.path_parameters.except(:controller, :action), **details)
+  end
+
+  # Check if the response refuses the request for lack of permission
+  def access_denied_response?
+    response.forbidden? || response.unauthorized?
   end
 
   # Check if there's any user associated with this session
