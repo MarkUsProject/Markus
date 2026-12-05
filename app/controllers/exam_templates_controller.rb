@@ -232,14 +232,21 @@ class ExamTemplatesController < ApplicationController
     @exam_template = record
     @assignment = @exam_template.assignment
     @error_files = []
-    @split_pdf_log = @exam_template.split_pdf_logs.find_by(id: params[:split_pdf_log_id])
-    return page_not_found if @split_pdf_log.nil?
+    @split_pdf_log = @exam_template.split_pdf_logs.find(params[:split_pdf_log_id])
     if params[:split_page_id]
-      @next_error = @split_pdf_log.split_pages.find_by(id: params[:split_page_id])
-      return page_not_found if @next_error.nil?
+      @next_error = @split_pdf_log.split_pages
+                                  .find(params[:split_page_id])
+      unless @next_error.status.start_with? 'ERROR'
+        @next_error = @split_pdf_log.split_pages.order(:id)
+                                    .find_by('status LIKE ?', 'ERROR%')
+      end
+    else
+      @next_error = @split_pdf_log.split_pages.order(:id)
+                                  .find_by('status LIKE ?', 'ERROR%')
     end
-    @next_error = first_error_page(@split_pdf_log) unless @next_error&.status&.start_with?('ERROR')
-    flash_message(:success, t('exam_templates.assign_scans.done')) if @next_error.nil?
+    if @next_error.nil?
+      flash_message(:success, t('exam_templates.assign_scans.done'))
+    end
   end
 
   def error_pages
@@ -273,14 +280,10 @@ class ExamTemplatesController < ApplicationController
 
   def fix_error
     exam_template = record
-    split_pdf_log = exam_template.split_pdf_logs.find_by(id: params[:split_pdf_log_id])
-    return page_not_found if split_pdf_log.nil?
-    split_page_id = Integer(params[:split_page_id].to_s, 10, exception: false)
+    split_pdf_log = exam_template.split_pdf_logs.find(params[:split_pdf_log_id])
+    split_page = split_pdf_log.split_pages.find(params[:split_page_id])
 
     if params[:commit] == 'Save'
-      split_page = split_pdf_log.split_pages.find_by(id: split_page_id)
-      return page_not_found if split_page.nil?
-
       copy_number = params[:copy_number]
       page_number = params[:page_number]
       filename = "#{split_page.id}.pdf"
@@ -295,12 +298,22 @@ class ExamTemplatesController < ApplicationController
       end
     end
 
-    # Loop back to the first error page when none comes after this one.
-    next_error = first_error_page(split_pdf_log, after: split_page_id.to_i) || first_error_page(split_pdf_log)
-    return render plain: "#{next_error.id}.pdf" if next_error
+    next_error = split_pdf_log.split_pages.order(:id)
+                              .where('id > ?', split_page.id)
+                              .find_by('status LIKE ?', 'ERROR%')
 
-    flash_now(:success, t('exam_templates.assign_scans.done'))
-    render plain: ''
+    # Try looping back to the first split page error.
+    if next_error.nil?
+      next_error = split_pdf_log.split_pages.order(:id)
+                                .find_by('status LIKE ?', 'ERROR%')
+    end
+
+    if next_error.nil?
+      flash_now(:success, t('exam_templates.assign_scans.done'))
+      render plain: ''
+    else
+      render plain: "#{next_error.id}.pdf"
+    end
   end
 
   def exam_template_params
@@ -321,12 +334,5 @@ class ExamTemplatesController < ApplicationController
             :crop_width,
             :crop_height
           )
-  end
-
-  private
-
-  # The first split page of +split_pdf_log+ in error, after the page with id +after+.
-  def first_error_page(split_pdf_log, after: 0)
-    split_pdf_log.split_pages.where('id > ?', after).order(:id).find_by('status LIKE ?', 'ERROR%')
   end
 end

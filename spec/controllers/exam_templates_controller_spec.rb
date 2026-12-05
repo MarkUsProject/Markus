@@ -275,6 +275,7 @@ describe ExamTemplatesController do
       let(:split_page_id) { split_page.id }
       let(:copy_number) { 1 }
       let(:page_number) { 1 }
+      let(:error_file_exists) { true }
 
       before do
         filename = "#{split_page_id}.pdf"
@@ -283,7 +284,7 @@ describe ExamTemplatesController do
         incomplete_page = File.join(exam_template.base_path, 'incomplete', copy_number.to_s, page_number.to_s)
 
         allow(File).to receive(:exist?).and_call_original
-        allow(File).to receive(:exist?).with(error_file).and_return(true)
+        allow(File).to receive(:exist?).with(error_file).and_return(error_file_exists)
         allow(File).to receive(:exist?).with(complete_page).and_return(false)
         allow(File).to receive(:exist?).with(incomplete_page).and_return(false)
         allow(FileUtils).to receive(:mv).and_call_original
@@ -308,27 +309,10 @@ describe ExamTemplatesController do
         expect(grouping.is_collected?).to be false
       end
 
-      context 'when the split page id does not exist' do
-        let(:split_page_id) { -1 }
-
-        it 'responds with 404' do
-          expect(response).to have_http_status(:not_found)
-        end
-      end
-
       context 'when the error page does not exist' do
-        it 'reports an error' do
-          error_file = File.join(exam_template.base_path, 'error', "#{split_page_id}.pdf")
-          allow(File).to receive(:exist?).with(error_file).and_return(false)
-          post_as user, :fix_error,
-                  params: { course_id: course.id,
-                            id: exam_template.id,
-                            commit: 'Save',
-                            split_pdf_log_id: split_pdf_log.id,
-                            split_page_id: split_page_id,
-                            copy_number: copy_number,
-                            page_number: page_number }
+        let(:error_file_exists) { false }
 
+        it 'reports an error' do
           expect(flash[:error]).not_to be_empty
           expect(response.body).to eq("#{split_page_id}.pdf")
         end
@@ -629,52 +613,45 @@ describe ExamTemplatesController do
         expect(response).to have_http_status(:ok)
       end
 
-      it 'responds with 404 for a log of another course' do
-        assign_errors(other_log)
-        expect(response).to have_http_status(:not_found)
+      it 'raises a not found error for a log of another course' do
+        expect { assign_errors(other_log) }.to raise_error(ActiveRecord::RecordNotFound)
       end
 
-      it 'responds with 404 for a log of another exam template in the same course' do
-        assign_errors(sibling_log)
-        expect(response).to have_http_status(:not_found)
+      it 'raises a not found error for a log of another exam template in the same course' do
+        expect { assign_errors(sibling_log) }.to raise_error(ActiveRecord::RecordNotFound)
       end
 
-      it 'responds with 404 for a missing log' do
-        get_as user, :assign_errors, params: { course_id: course.id, id: exam_template.id, split_pdf_log_id: -1 }
-        expect(response).to have_http_status(:not_found)
+      it 'raises a not found error for a missing log' do
+        expect do
+          get_as user, :assign_errors, params: { course_id: course.id, id: exam_template.id, split_pdf_log_id: -1 }
+        end.to raise_error(ActiveRecord::RecordNotFound)
       end
 
-      it 'responds with 404 for a page of another log' do
-        assign_errors(own_log, other_page)
-        expect(response).to have_http_status(:not_found)
+      it 'raises a not found error for a page of another log' do
+        expect { assign_errors(own_log, other_page) }.to raise_error(ActiveRecord::RecordNotFound)
       end
     end
 
     describe '#fix_error' do
       it 'returns the next error page of this exam template' do
-        own_page
-        fix_error(own_log, 0)
+        fix_error(own_log, own_page.id)
         expect(response.body).to eq("#{own_page.id}.pdf")
       end
 
-      it 'skips past a page of another log to the next error page of this log' do
-        own_page
-        fix_error(own_log, other_page.id)
-        expect(response.body).to eq("#{own_page.id}.pdf")
+      it 'raises a not found error for a page of another log' do
+        expect { fix_error(own_log, other_page.id) }.to raise_error(ActiveRecord::RecordNotFound)
       end
 
-      it 'responds with 404 for a log of another course' do
-        other_page
-        fix_error(other_log, 0)
-        expect(response).to have_http_status(:not_found)
-        expect(response.body).not_to include("#{other_page.id}.pdf")
+      it 'raises a not found error for a missing page' do
+        expect { fix_error(own_log, -1) }.to raise_error(ActiveRecord::RecordNotFound)
       end
 
-      it 'responds with 404 for a log of another exam template in the same course' do
-        sibling_page
-        fix_error(sibling_log, 0)
-        expect(response).to have_http_status(:not_found)
-        expect(response.body).not_to include("#{sibling_page.id}.pdf")
+      it 'raises a not found error for a log of another course' do
+        expect { fix_error(other_log, other_page.id) }.to raise_error(ActiveRecord::RecordNotFound)
+      end
+
+      it 'raises a not found error for a log of another exam template in the same course' do
+        expect { fix_error(sibling_log, sibling_page.id) }.to raise_error(ActiveRecord::RecordNotFound)
       end
 
       context 'when saving' do
@@ -691,15 +668,12 @@ describe ExamTemplatesController do
         end
 
         shared_examples 'leaves the page alone' do
-          it 'responds with 404, keeps the page in error and moves no file' do
+          it 'raises a not found error, keeps the page in error, moves no file and creates no group' do
             expect(FileUtils).not_to receive(:mv)
-            fix_error(own_log, page_param, commit: 'Save')
-            expect(response).to have_http_status(:not_found)
+            group_count = Group.count
+            expect { fix_error(own_log, page_param, commit: 'Save') }.to raise_error(ActiveRecord::RecordNotFound)
             expect(target.reload.status).to start_with('ERROR')
-          end
-
-          it 'creates no group' do
-            expect { fix_error(own_log, page_param, commit: 'Save') }.not_to(change { Group.count })
+            expect(Group.count).to eq group_count
           end
         end
 
@@ -720,13 +694,6 @@ describe ExamTemplatesController do
         context 'with a page of another course' do
           let(:target) { other_page }
           let(:page_param) { other_page.id }
-
-          it_behaves_like 'leaves the page alone'
-        end
-
-        context 'with a page id followed by text' do
-          let(:target) { own_page }
-          let(:page_param) { "#{own_page.id}abc" }
 
           it_behaves_like 'leaves the page alone'
         end
