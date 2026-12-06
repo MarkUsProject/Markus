@@ -18,6 +18,21 @@ describe ApplicationHelper do
       helper.flash_message(:error, text, flash_hash)
       expect(flash_hash[:error].first).not_to include('<br/>')
     end
+
+    it 'escapes HTML in the message' do
+      helper.flash_message(:error, '<img src=x onerror=alert(1)> it\'s "q" &', flash_hash)
+      expect(flash_hash[:error]).to eq ['<p>&lt;img src=x onerror=alert(1)&gt; it&#39;s &quot;q&quot; &amp;</p>']
+    end
+
+    it 'converts newlines to line breaks after escaping' do
+      helper.flash_message(:error, "<b>one</b>\ntwo", flash_hash)
+      expect(flash_hash[:error]).to eq ['<p>&lt;b&gt;one&lt;/b&gt;<br/>two</p>']
+    end
+
+    it 'keeps a message marked as html safe' do
+      helper.flash_message(:error, '<strong>bold</strong>'.html_safe, flash_hash)
+      expect(flash_hash[:error]).to eq ['<p><strong>bold</strong></p>']
+    end
   end
 
   describe '#inline_svg_data_uris' do

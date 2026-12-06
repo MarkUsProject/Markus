@@ -85,7 +85,7 @@ class ApplicationController < ActionController::Base
     [:error, :success, :warning, :notice].each do |key|
       unless flash[key].nil?
         if flash[key].is_a?(Array)
-          str = flash[key].join(';')
+          str = flash[key].join
         else
           str = flash[key]
         end
