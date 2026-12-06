@@ -108,11 +108,13 @@ module SessionHandler
   # If not, then user is redirected to login page for authentication.
   def authenticate
     if logged_in? && !session_expired?
+      log_remote_authenticated if remote_auth?
       refresh_timeout
     else
       remote_login_error = remote_auth? && remote_user_name
       clear_session
       if remote_login_error
+        log_remote_authentication_failed
         flash_message(:error,
                       I18n.t('main.external_authentication_user_not_found',
                              name: Settings.remote_auth_login_name ||
@@ -128,6 +130,20 @@ module SessionHandler
         redirect_to root_path
       end
     end
+  end
+
+  # Log the first request of a remote session, and any request after the remote user changes
+  def log_remote_authenticated
+    return if session[:remote_login_logged] == real_user.user_name
+
+    logger.info(Logging::Messages::REMOTE_USER_AUTHENTICATED, user_id: real_user.id, user_name: real_user.user_name)
+    session[:remote_login_logged] = real_user.user_name
+  end
+
+  # Log that the remote user named by the header does not exist. The header is client text, so it is capped.
+  def log_remote_authentication_failed
+    logger.warn(Logging::Messages::USER_AUTHENTICATION_FAILED,
+                user_name: remote_user_name.truncate(100), details: 'Remote user not found')
   end
 
   # Refreshes the timeout for this session to be

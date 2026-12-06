@@ -3,6 +3,7 @@
 ## [unreleased]
 
 ### 🛡️ Security
+- Logged remote authentication sign-ins once per session, and unknown remote users as warnings (#8355)
 - Limited fixing of scanned exam errors to the split PDF logs and pages of the current exam template (#8345)
 - Added `rack-attack` dependency to throttle login requests (#8306)
 - Limited tag creation to groupings in the current course, and limited the API tag list to assignments in the current course (#8319)
