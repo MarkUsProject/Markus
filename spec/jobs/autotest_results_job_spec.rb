@@ -89,6 +89,10 @@ describe AutotestResultsJob do
             expect_any_instance_of(ActiveJob::ConfiguredJob).to receive(:perform_later).once
             subject
           end
+
+          it 'should give the next job all of its retries' do
+            expect { AutotestResultsJob.perform_now(_retry: 1) }.to have_enqueued_job(AutotestResultsJob).with(no_args)
+          end
         end
 
         shared_examples 'getting results' do
@@ -271,6 +275,29 @@ describe AutotestResultsJob do
           end
 
           it_behaves_like 'web socket table update'
+        end
+
+        context 'when all of the statuses are "finished"' do
+          let(:status_return) { { 1 => 'finished', 2 => 'finished', 3 => 'finished' } }
+
+          before do
+            allow_any_instance_of(AutotestResultsJob).to receive(:results) do |_job, _assignment, test_run|
+              test_run.update!(status: :complete)
+            end
+          end
+
+          it 'should not schedule another job' do
+            expect { subject }.not_to have_enqueued_job(AutotestResultsJob)
+          end
+
+          it 'should schedule another job if a test run was started during this one' do
+            allow_any_instance_of(AutotestResultsJob).to receive(:statuses) do
+              # the AutotestRunJob that started this test run could not enqueue a job while this one was running
+              create(:test_run, grouping: grouping, status: :in_progress)
+              status_return
+            end
+            expect { subject }.to have_enqueued_job(AutotestResultsJob)
+          end
         end
 
         context 'when there is a test run with the same autotest_test_id in a different course' do
