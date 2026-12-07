@@ -4,7 +4,6 @@
    local_secondary = remote_login && Settings.local_auth_login_secondary
    # In the secondary layout the local form is collapsed, except after a failed local attempt
    local_attempt = local_assigns.key?(:user_login)
-   local_form_focus = !local_secondary || local_attempt
    local_login_label = t('main.login_with',
                          name: Settings.local_auth_login_name || t('main.local_authentication_default_name')) %>
 
@@ -26,39 +25,6 @@
   <% end %>
 <% end %>
 
-<% remote_login_button = capture do %>
-  <div class="login-selector">
-    <a class="button"
-       href="<%= login_remote_auth_main_index_path %>"><%= t('main.login_with',
-           name: Settings.remote_auth_login_name || t('main.external_authentication_default_name') ) %></a>
-  </div>
-<% end %>
-
-<% local_login_form = capture do %>
-  <%= form_tag({ action: 'login' },
-               { id: 'local-login-form', class: remote_login && !local_secondary ? 'no-display' : '' }) do %>
-    <%= text_field_tag 'user_login',
-                       nil,
-                       placeholder: User.human_attribute_name(:user_name),
-                       'aria-label': User.human_attribute_name(:user_name),
-                       autocomplete: 'off',
-                       autocorrect: 'off',
-                       autocapitalize: 'off',
-                       autofocus: local_form_focus && user_login.blank?,
-                       value: user_login %>
-    <%= password_field_tag 'user_password',
-                           nil,
-                           placeholder: t('main.password'),
-                           'aria-label': t('main.password'),
-                           autofocus: local_form_focus && user_login.present?,
-                           autocomplete: 'off' %>
-    <div class='submit'>
-      <%= submit_tag t('main.log_in'),
-                     data: { disable_with: t('main.logging_in') } %>
-    </div>
-  <% end %>
-<% end %>
-
 <main class='login'>
   <div class='login-image'></div>
 
@@ -68,11 +34,12 @@
 
   <div class='login-form'>
     <% if local_secondary %>
-      <%= remote_login_button %>
+      <%= render partial: 'remote_login_button' %>
       <% if Settings.validate_file %>
         <%= tag.details(class: 'local-login', open: local_attempt) do %>
           <summary id='local-login-selector'><%= local_login_label %></summary>
-          <%= local_login_form %>
+          <%= render partial: 'local_login_form',
+                     locals: { user_login: user_login, hidden: false, focus: local_attempt } %>
         <% end %>
       <% end %>
     <% else %>
@@ -82,13 +49,14 @@
             <a class="button" id="local-login-selector"><%= local_login_label %></a>
           </div>
         <% end %>
-        <%= local_login_form %>
+        <%= render partial: 'local_login_form',
+                   locals: { user_login: user_login, hidden: remote_login, focus: true } %>
         <% if remote_login %>
           <div id='login-or-container'><h4 id="login-or"><%= I18n.t('or').upcase %></h4></div>
         <% end %>
       <% end %>
       <% if remote_login %>
-        <%= remote_login_button %>
+        <%= render partial: 'remote_login_button' %>
       <% end %>
     <% end %>
   </div>
