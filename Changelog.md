@@ -24,6 +24,7 @@
 
 ### ✨ New features and improvements
 - Added start and end date fields as columns in the admin course list (#8327)
+- Added a `local_auth_login_secondary` setting that makes remote authentication the primary action on the login page and moves local login to a collapsed option below it (#8325)
 - Named row selection checkboxes after their row's header cell, e.g. "Select row c5bennet", for screen readers (#8308)
 - Named tables for screen readers and started their loading and row count announcements with the table's name (#8307)
 - Announced table loading and the number of rows shown to screen readers (#8290)
