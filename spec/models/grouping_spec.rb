@@ -852,6 +852,43 @@ describe Grouping do
             expect(@grouping.accepted_student_memberships.count).to eq(2)
           end
 
+          it 'adds a student by username regardless of the case entered' do
+            members = [@student01.user_name.upcase]
+            errors, invited = @grouping.invite(members, StudentMembership::STATUSES[:accepted],
+                                               invoked_by_instructor: true)
+            expect(errors).to be_empty
+            expect(invited).to contain_exactly(@student01)
+            expect(@grouping.accepted_student_memberships.count).to eq(1)
+          end
+
+          it 'adds a student by username when the stored username has uppercase letters' do
+            student = create(:student, user: create(:end_user, user_name: 'Pate3063'))
+            errors, invited = @grouping.invite(['pate3063'], StudentMembership::STATUSES[:accepted],
+                                               invoked_by_instructor: true)
+            expect(errors).to be_empty
+            expect(invited).to contain_exactly(student)
+          end
+
+          it 'adds the student whose username matches exactly when usernames differ only by case' do
+            create(:student, user: create(:end_user, user_name: 'pate3063'))
+            exact = create(:student, user: create(:end_user, user_name: 'Pate3063'))
+            errors, invited = @grouping.invite(['Pate3063'], StudentMembership::STATUSES[:accepted],
+                                               invoked_by_instructor: true)
+            expect(errors).to be_empty
+            expect(invited).to contain_exactly(exact)
+          end
+
+          it 'returns an error when the username entered matches several students only by case' do
+            create(:student, user: create(:end_user, user_name: 'pate3063'))
+            create(:student, user: create(:end_user, user_name: 'Pate3063'))
+            errors, invited = @grouping.invite(['PATE3063'], StudentMembership::STATUSES[:accepted],
+                                               invoked_by_instructor: true)
+            expect(errors).to contain_exactly(
+              I18n.t('groups.invite_member.errors.user_name_not_found', user_name: 'PATE3063')
+            )
+            expect(invited).to be_empty
+          end
+
           it 'returns an error when no student matching the username entered could be found' do
             members = ['test123']
             errors, _ = @grouping.invite(members, StudentMembership::STATUSES[:accepted], invoked_by_instructor: true)

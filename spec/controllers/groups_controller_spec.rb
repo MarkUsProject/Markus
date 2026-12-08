@@ -1481,6 +1481,14 @@ describe GroupsController do
         end.to change { ActionMailer::Base.deliveries.count }.by(1)
       end
 
+      it 'should invite a student whose user name is entered with uppercase letters' do
+        post_as @current_student, :invite_member,
+                params: { course_id: course.id, invite_member: @student.user_name.capitalize,
+                          assignment_id: @assignment.id }
+        expect(flash[:error]).to be_nil
+        expect(@grouping.pending_students).to include(@student)
+      end
+
       it 'should send an email to every student invited to a grouping if more than one are' do
         @another_student = create(:student, user: create(:end_user, user_name: 'c9test3'))
         expect do
