@@ -37,17 +37,10 @@ export function renderFlash(event, request, headers) {
         flashMessage = headers.get(`X-Message-${key}`);
       }
       if (flashMessage) {
-        const messages = flashMessage.split(";");
         const contents = flashDiv.getElementsByClassName("flash-content")[0] || flashDiv;
         contents.innerHTML = "";
-        if (messages.length) {
-          messages.forEach(message => {
-            contents.insertAdjacentHTML("beforeend", message);
-          });
-          flashDiv.style.display = "block";
-        } else {
-          flashDiv.style.display = "none";
-        }
+        contents.insertAdjacentHTML("beforeend", flashMessage);
+        flashDiv.style.display = "block";
       }
     }
   });

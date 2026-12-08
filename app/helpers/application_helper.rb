@@ -18,12 +18,20 @@ module ApplicationHelper
     # If a flash with that type doesn't exist, create a new array
     flash_type[type] ||= []
     content = if kwargs.empty?
-                "<p>#{text.to_s.truncate(MAX_FLASH_MESSAGE_LENGTH).gsub("\n", '<br/>')}</p>"
+                "<p>#{flash_html(text)}</p>"
               else
                 render_to_string(**kwargs).split("\n").join
               end
     # If the message doesn't already exist, add it
     flash_type[type].push(content) unless flash_type[type].include?(content)
+  end
+
+  # Returns the text of a flash message as HTML. Text marked html_safe (such as a translation of a key
+  # ending in _html) is kept as it is. Any other text is truncated, then escaped.
+  def flash_html(text)
+    text = text.to_s
+    text = ERB::Util.html_escape(text.truncate(MAX_FLASH_MESSAGE_LENGTH)) unless text.html_safe?
+    text.to_str.gsub("\n", '<br/>')
   end
 
   # A version of flash_message using flash.now instead. This makes the flash

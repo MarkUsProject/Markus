@@ -478,6 +478,11 @@ describe CoursesController do
     end
     let!(:assignment) { create(:assignment) }
 
+    it 'escapes HTML in the flash message for an unrecognized format' do
+      get_as instructor, :download_assignments, params: { id: course.id, format: '<img src=x>' }
+      expect(flash[:error].join).to include('&lt;img src=x&gt;')
+    end
+
     it 'responds with appropriate status' do
       get_as instructor, :download_assignments, params: { id: course.id, format: 'csv' }
       expect(response).to have_http_status(:ok)

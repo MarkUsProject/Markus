@@ -39,8 +39,14 @@ const renderFlashMessages = message_data => {
   });
 };
 
+const escapeHtml = text => {
+  const div = document.createElement("div");
+  div.textContent = text;
+  return div.innerHTML;
+};
+
 const flashMessage = (message, key) => {
-  message = `<p>${message.replaceAll("\n", "<br/>")}</p>`;
+  message = `<p>${escapeHtml(message).replaceAll("\n", "<br/>")}</p>`;
   const flashDiv = document.getElementsByClassName(key)[0];
   const contents = flashDiv.getElementsByClassName("flash-content")[0] || flashDiv;
   contents.innerHTML = "";

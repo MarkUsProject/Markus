@@ -3,6 +3,7 @@
 ## [unreleased]
 
 ### 🛡️ Security
+- Escaped HTML in flash messages, and changed the flash message response headers to hold the messages with no separator (#8356)
 - Limited fixing of scanned exam errors to the split PDF logs and pages of the current exam template (#8345)
 - Added `rack-attack` dependency to throttle login requests (#8306)
 - Limited tag creation to groupings in the current course, and limited the API tag list to assignments in the current course (#8319)

@@ -55,7 +55,7 @@ class AssignmentsController < ApplicationController
     unless @grouping.nil?
       flash_message(:warning, I18n.t('assignments.starter_file.changed_warning')) if @grouping.starter_file_changed
       if @assignment.is_timed && !@grouping.start_time.nil? && !@grouping.past_collection_date?
-        flash_message(:note, I18n.t('assignments.timed.started_message_html'))
+        flash_message(:note, t('assignments.timed.started_message_html'))
         unless @assignment.starter_file_updated_at.nil?
           flash_message(:note, I18n.t('assignments.timed.starter_file_prompt'))
         end
@@ -456,7 +456,7 @@ class AssignmentsController < ApplicationController
     assignment = record
     if assignment.groupings.exists?
       flash_message(:warning,
-                    I18n.t('assignments.starter_file.groupings_exist_warning_html'))
+                    t('assignments.starter_file.groupings_exist_warning_html'))
     end
     file_data = assignment.starter_file_groups.order(:id).map do |g|
       { id: g.id,
