@@ -57,6 +57,12 @@ class AutotestResultsJob < AutotestJob
       updated_users.each do |user|
         updated_assignment_batch_runs[user] << assignment_id
       end
+    rescue LimitExceededException
+      raise # AutotestJob tries again in a minute, once the autotester's rate limit has reset
+    rescue StandardError => e
+      # Keep collecting the other assignments' results, and try this assignment again in the next poll
+      outstanding_results = true
+      logger.error(Logging::Messages::TEST_RESULTS_COLLECTION_FAILED, assignment_id: assignment_id, details: e.message)
     end
 
     updated_assignment_batch_runs.each do |user, assignment_ids|
