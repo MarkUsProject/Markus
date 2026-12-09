@@ -341,19 +341,63 @@ describe AutotestResultsJob do
           end
         end
       end
+
+      context 'when the request for an assignment polled before this one fails' do
+        let(:url) { assignment.course.autotest_setting.url }
+        let(:failing_assignment) do
+          create(:assignment, due_date: assignment.due_date - 1.day,
+                              assignment_properties_attributes: { remote_autotest_settings_id: 11 })
+        end
+        let!(:failing_test_run) do
+          create(:test_run, grouping: create(:grouping, assignment: failing_assignment),
+                            status: :in_progress, autotest_test_id: 4)
+        end
+
+        before do
+          stub_request(:get, "#{url}/settings/11/tests/status").to_timeout
+          stub_request(:get, "#{url}/settings/10/tests/status")
+            .to_return(body: { 1 => 'finished', 2 => 'finished', 3 => 'finished' }.to_json)
+          stub_request(:get, %r{\A#{url}/settings/10/test/\d\z})
+            .to_return(body: { status: 'finished', test_groups: [] }.to_json)
+        end
+
+        it 'should still get the results for this assignment' do
+          subject
+          expect(test_runs.map { |test_run| test_run.reload.status }).to all(eq 'complete')
+        end
+
+        it 'should poll the failing assignment again in 5 seconds' do
+          expect(AutotestResultsJob).to receive(:set).with(wait: 5.seconds).once.and_call_original
+          subject
+          expect(failing_test_run.reload.status).to eq 'in_progress'
+        end
+      end
     end
 
     context 'when tests are not set up' do
+      it 'should log the error and leave the test runs in progress' do
+        expect { subject }.to log_semantic_logger_event(
+          level: :error,
+          message: Logging::Messages::TEST_RESULTS_COLLECTION_FAILED,
+          payload: { assignment_id: assignment.id, details: I18n.t('automated_tests.settings_not_setup') }
+        )
+        expect(test_runs.map { |test_run| test_run.reload.status }).to all(eq 'in_progress')
+      end
+    end
+
+    context 'when the test runs in progress cannot be read' do
+      before { allow(Assignment).to receive(:joins).and_raise('could not connect to the database') }
+
       it 'should try again with reduced retries' do
-        expect { subject }.to raise_error(I18n.t('automated_tests.settings_not_setup'))
+        expect { subject }.to raise_error('could not connect to the database')
       end
 
       it 'stores the error in the job status' do
         job = AutotestResultsJob.new
-        expect { job.perform_now }.to raise_error(I18n.t('automated_tests.settings_not_setup'))
+        expect { job.perform_now }.to raise_error('could not connect to the database')
         expect(job.status.to_h).to include(
           status: :failed,
-          exception: { class: 'RuntimeError', message: I18n.t('automated_tests.settings_not_setup') }
+          exception: { class: 'RuntimeError', message: 'could not connect to the database' }
         )
       end
     end
