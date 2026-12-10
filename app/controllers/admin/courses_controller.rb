@@ -2,7 +2,7 @@ module Admin
   class CoursesController < ApplicationController
     include AutomatedTestsHelper::AutotestApi
 
-    DEFAULT_FIELDS = [:id, :name, :is_hidden, :display_name].freeze
+    DEFAULT_FIELDS = [:id, :name, :is_hidden, :display_name, :start_at, :end_at].freeze
     before_action { authorize! }
 
     respond_to :html
