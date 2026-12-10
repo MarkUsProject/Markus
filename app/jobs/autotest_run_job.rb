@@ -25,16 +25,19 @@ class AutotestRunJob < AutotestJob
     unless user.nil?
       TestRunsChannel.broadcast_to(user, { **status.to_h, job_class: 'AutotestRunJob' })
     end
+  rescue LimitExceededException => e
+    status.catch_exception(e)
+    unless user.nil?
+      TestRunsChannel.broadcast_to(user, { **status.to_h, job_class: 'AutotestRunJob' })
+    end
+    # Send the groups that have not been sent yet once the autotester's rate limit has reset.
+    self.class.set(wait: 1.minute).perform_later(host_with_port, role_id, assignment_id, unsent_group_ids,
+                                                 user: user, collected: collected)
   rescue StandardError => e
     status.catch_exception(e)
     unless user.nil?
       TestRunsChannel.broadcast_to(user, { **status.to_h, job_class: 'AutotestRunJob' })
     end
-    raise e unless e.is_a?(LimitExceededException)
-
-    # Send the groups that have not been sent yet once the autotester's rate limit has reset. (AutotestJob would send
-    # every group again, so the groups sent before the rate limit was hit would be tested twice.)
-    self.class.set(wait: 1.minute).perform_later(host_with_port, role_id, assignment_id, unsent_group_ids,
-                                                 user: user, collected: collected)
+    raise e
   end
 end
