@@ -308,7 +308,8 @@ module AutomatedTestsHelper
 
     # Gets the feedback file data from the autotester for +test_run+ and adds it to the +results+ hash.
     # A feedback file that cannot be fetched is left out, so that the test results are still saved
-    # (the autotester has already discarded them).
+    # (the autotester has already discarded them), and a message about it is added to the results' error,
+    # which becomes the test run's problems.
     def add_feedback_data(results, settings_id, test_run, autotest_setting)
       return if results['test_groups'].blank?
 
@@ -326,6 +327,8 @@ module AutomatedTestsHelper
           false
         rescue StandardError => e
           logger.error(Logging::Messages::FEEDBACK_FILE_RETRIEVAL_FAILED, test_run_id: test_run.id, details: e.message)
+          problem = I18n.t('automated_tests.results.feedback_file_retrieval_failed', filename: feedback['filename'])
+          results['error'] = [results['error'].presence, problem].compact.join("\n")
           true
         end
       end

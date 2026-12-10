@@ -141,12 +141,16 @@ describe AutotestResultsJob do
             context 'when a feedback file cannot be fetched' do
               let(:result_url) { "#{assignment.course.autotest_setting.url}/settings/10/test/2" }
               let(:test_run) { test_runs.second }
+              let(:error) { nil }
+              let(:problem) do
+                I18n.t('automated_tests.results.feedback_file_retrieval_failed', filename: 'feedback.txt')
+              end
 
               before do
                 test = { name: 'test_sum', status: 'pass', marks_earned: 1, marks_total: 1, output: 'ok', time: 1 }
                 feedback = { filename: 'feedback.txt', mime_type: 'text/plain', compression: 'gzip', id: 7 }
                 test_group = create(:test_group, assignment: assignment)
-                result = { status: 'finished',
+                result = { status: 'finished', error: error,
                            test_groups: [{ extra_info: { test_group_id: test_group.id }, tests: [test],
                                            feedback: [feedback] }] }
                 stub_request(:get, result_url).to_return(body: result.to_json)
@@ -159,6 +163,20 @@ describe AutotestResultsJob do
                 expect(test_run.reload.status).to eq 'complete'
                 expect(test_run.test_group_results.flat_map { |r| r.test_results.pluck(:name) }).to eq ['test_sum']
                 expect(test_run.feedback_files).to be_empty
+              end
+
+              it 'should add a message to the test run problems' do
+                subject
+                expect(test_run.reload.problems).to eq problem
+              end
+
+              context 'when the autotester also reported an error' do
+                let(:error) { 'Timeout' }
+
+                it 'should add the message after the error' do
+                  subject
+                  expect(test_run.reload.problems).to eq "Timeout\n#{problem}"
+                end
               end
 
               it 'should log the error' do
