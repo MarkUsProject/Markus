@@ -3,6 +3,8 @@
 ## [unreleased]
 
 ### 🛡️ Security
+- Limited fixing of scanned exam errors to the split PDF logs and pages of the current exam template (#8345)
+- Added `rack-attack` dependency to throttle login requests (#8306)
 - Limited tag creation to groupings in the current course, and limited the API tag list to assignments in the current course (#8319)
 - Limited LTI roster and grade sync requests to hosts in the `lti.domains` setting (#8286)
 - Restricted graders to downloading submission files from the groups they grade, and limited downloads to the current assignment (#8268)
@@ -20,6 +22,8 @@
 - Scanned exams and Jupyter notebook rendering are now controlled by the `scanned_exams.enabled` (renamed from `scanned_exams.enable`) and `nbconvert_enabled` settings (both enabled by default) (#8208)
 
 ### ✨ New features and improvements
+- Added start and end date fields as columns in the admin course list (#8327)
+- Added a `local_auth_login_secondary` setting that makes remote authentication the primary action on the login page and moves local login to a collapsed option below it (#8325)
 - Named row selection checkboxes after their row's header cell, e.g. "Select row c5bennet", for screen readers (#8308)
 - Named tables for screen readers and started their loading and row count announcements with the table's name (#8307)
 - Announced table loading and the number of rows shown to screen readers (#8290)
@@ -46,6 +50,7 @@
 
 ### 🐛 Bug fixes
 - Fixed the collection of autotest results stopping while tests were still running, after the autotester's rate limit was reached, after a few autotester errors, or when tests were started during a collection (#8330)
+- Fixed a failed autotester request for one assignment stopping the collection of test results for every course (#8328)
 - Fixed PDF annotation boxes going away after a grader resizes the file pane (#8321)
 - Disabled editing and deleting annotation texts on the annotations page once they have been used in a released result or a submission with a remark request (#8320)
 - Fixed git repository files being left open during bulk operations over many groups, which could exceed the open file limit (#8318)
