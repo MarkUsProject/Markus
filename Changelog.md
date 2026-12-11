@@ -49,6 +49,7 @@
 - Added additional details to the account settings and renamed the Settings dropdown to Account (#8207)
 
 ### 🐛 Bug fixes
+- Fixed the collection of autotest results stopping while tests were still running, after the autotester's rate limit was reached, after a few autotester errors, or when tests were started during a collection (#8330)
 - Fixed test results being lost when one of their feedback files could not be fetched from the autotester (#8329)
 - Fixed a failed autotester request for one assignment stopping the collection of test results for every course (#8328)
 - Fixed PDF annotation boxes going away after a grader resizes the file pane (#8321)

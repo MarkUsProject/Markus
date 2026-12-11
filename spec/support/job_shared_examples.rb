@@ -21,18 +21,16 @@ shared_examples 'background job' do
 end
 
 shared_examples 'autotest jobs' do
-  xcontext 'and the rate limit has been hit' do
-    # TODO: callbacks are not called when calling perform_now. Figure out a better way to test this
+  context 'and the rate limit has been hit' do
     before do
-      allow_any_instance_of(described_class).to receive(:send_request).and_raise(
+      allow_any_instance_of(described_class).to receive(:send_request!).and_raise(
         AutomatedTestsHelper::AutotestApi::LimitExceededException
       )
     end
 
     it 'reschedules the job one minute later' do
-      expect(described_class).to receive(:set).with(wait: 1.minute).once.and_call_original
-      expect_any_instance_of(ActiveJob::ConfiguredJob).to receive(:perform_later).once
-      subject
+      expect { subject }.to have_enqueued_job(described_class).exactly(:once)
+                                                              .at(a_value_within(1.second).of(1.minute.from_now))
     end
   end
 end
