@@ -5,6 +5,7 @@ module Logging
     # Users
     USER_AUTHENTICATED = 'User authenticated'.freeze
     USER_AUTHENTICATION_FAILED = 'User authentication failed'.freeze
+    REMOTE_USER_AUTHENTICATED = 'Remote user authenticated'.freeze
     USER_LOGGED_OUT = 'User logged out'.freeze
     ROLE_SWITCH_STARTED = 'Role switch started'.freeze
     ROLE_SWITCH_ENDED = 'Role switch ended'.freeze
