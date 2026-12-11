@@ -54,6 +54,7 @@ en:
     results:
       extra_malformed: "Malformed results discarded by server: \n%{extra}\n"
       extra_stderr: "Messages on stderr: \n%{extra}\n"
+      feedback_file_retrieval_failed: Feedback file %{filename} could not be retrieved from the automated tester.
     run_tests: Run tests
     settings_not_setup: 'Cannot find test script files: please upload some before running tests'
     specs_file_upload_message: File must be a valid json file
