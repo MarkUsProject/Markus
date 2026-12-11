@@ -16,6 +16,7 @@ module Logging
     MARK_UPDATE_FAILED = 'Mark update failed'.freeze
     MARKS_RELEASED = 'Marks released'.freeze
     MARKS_UNRELEASED = 'Marks unreleased'.freeze
+    FEEDBACK_FILE_RETRIEVAL_FAILED = 'Feedback file retrieval failed'.freeze
     TEST_RESULTS_PROCESSING_FAILED = 'Test results processing failed'.freeze
     TEST_RESULTS_COLLECTION_FAILED = 'Test results collection failed'.freeze
 
