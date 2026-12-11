@@ -3,6 +3,7 @@
 ## [unreleased]
 
 ### 🛡️ Security
+- Started a new session when a user logs in, so a session from before login is never reused after it (#8347)
 - Limited fixing of scanned exam errors to the split PDF logs and pages of the current exam template (#8345)
 - Added `rack-attack` dependency to throttle login requests (#8306)
 - Limited tag creation to groupings in the current course, and limited the API tag list to assignments in the current course (#8319)
