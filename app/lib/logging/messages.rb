@@ -8,6 +8,7 @@ module Logging
     USER_LOGGED_OUT = 'User logged out'.freeze
     ROLE_SWITCH_STARTED = 'Role switch started'.freeze
     ROLE_SWITCH_ENDED = 'Role switch ended'.freeze
+    ACCESS_DENIED = 'Access denied'.freeze
 
     # Grading
     VIEWED_SUBMISSION = 'Viewed submission'.freeze
