@@ -112,6 +112,33 @@ describe AutotestRunJob do
             expect_any_instance_of(AutotestRunJob).to receive(:run_tests).exactly(4).times
             subject
           end
+
+          context 'when the rate limit is hit after the first groups have been sent' do
+            before do
+              requests = 0
+              test_id = 0
+              allow_any_instance_of(AutotestRunJob).to receive(:send_request!) do |_job, req|
+                requests += 1
+                raise AutomatedTestsHelper::AutotestApi::LimitExceededException if requests == 2
+
+                OpenStruct.new(body: { test_ids: JSON.parse(req.body)['test_data'].map { test_id += 1 } }.to_json)
+              end
+            end
+
+            it 'should send the other groups a minute later' do
+              subject
+              expect(AutotestRunJob).to have_been_enqueued
+                .with(host_with_port, role.id, assignment.id, groups.drop(2).map(&:id),
+                      user: role.user, collected: collected)
+                .at(a_value_within(1.second).of(1.minute.from_now))
+            end
+
+            it 'should create one test run for each group' do
+              subject
+              perform_enqueued_jobs(only: AutotestRunJob)
+              expect(TestRun.group(:grouping_id).count).to eq(groupings.to_h { |grouping| [grouping.id, 1] })
+            end
+          end
         end
 
         it 'should create a test run with a batch' do

@@ -10,8 +10,10 @@ class AutotestRunJob < AutotestJob
     test_batch = group_ids.size > 1 ? TestBatch.create(course: role.course) : nil # create 1 batch object if needed
     assignment = Assignment.find(assignment_id)
 
+    unsent_group_ids = group_ids
     group_ids.each_slice(Settings.autotest.max_batch_size) do |group_id_slice|
       run_tests(assignment, host_with_port, group_id_slice, role, collected: collected, batch: test_batch)
+      unsent_group_ids -= group_id_slice
     end
     AutotestResultsJob.perform_later
     unless user.nil?
@@ -23,6 +25,14 @@ class AutotestRunJob < AutotestJob
     unless user.nil?
       TestRunsChannel.broadcast_to(user, { **status.to_h, job_class: 'AutotestRunJob' })
     end
+  rescue LimitExceededException => e
+    status.catch_exception(e)
+    unless user.nil?
+      TestRunsChannel.broadcast_to(user, { **status.to_h, job_class: 'AutotestRunJob' })
+    end
+    # Send the groups that have not been sent yet once the autotester's rate limit has reset.
+    self.class.set(wait: 1.minute).perform_later(host_with_port, role_id, assignment_id, unsent_group_ids,
+                                                 user: user, collected: collected)
   rescue StandardError => e
     status.catch_exception(e)
     unless user.nil?

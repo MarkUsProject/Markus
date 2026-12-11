@@ -62,8 +62,6 @@ class MainController < ApplicationController
       return
     end
 
-    session[:auth_type] = 'local'
-
     found_user = User.find_by(user_name: params[:user_login])
     if found_user.nil? || !(found_user.admin_user? || found_user.end_user?)
       flash_now(:error, Settings.validate_user_not_allowed_message || I18n.t('main.login_failed'))
@@ -71,10 +69,11 @@ class MainController < ApplicationController
       return
     end
 
-    self.real_user = found_user
-
+    # Start a new session so that a session id set before login is never reused after it
     uri = session[:redirect_uri]
-    session[:redirect_uri] = nil
+    reset_session
+    session[:auth_type] = 'local'
+    self.real_user = found_user
     refresh_timeout
     # redirect to last visited page or to main page
     if cookies.encrypted[:lti_data].present?
@@ -93,6 +92,7 @@ class MainController < ApplicationController
   def login_remote_auth
     return page_not_found if Settings.remote_auth_login_url.blank?
 
+    reset_session
     session[:auth_type] = 'remote'
     redirect_to Settings.remote_auth_login_url, allow_other_host: true
   end

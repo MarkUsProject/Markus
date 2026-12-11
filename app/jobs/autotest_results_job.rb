@@ -8,7 +8,14 @@ class AutotestResultsJob < AutotestJob
   end
 
   around_perform do |job, block|
-    self.class.set(wait: 5.seconds).perform_later(*job.arguments) if block.call
+    block.call
+    # Poll again while there are test runs in progress, including runs created during this poll (their AutotestRunJob
+    # could not enqueue this job while this job held the lock). The next job gets all 3 retries again.
+    self.class.set(wait: 5.seconds).perform_later if TestRun.in_progress.exists?
+  rescue LimitExceededException
+    # Skip retries if the autotester's rate limit has been reached, and instead
+    # rely on the retry behaviour inherited from AutotestJob.
+    raise
   rescue StandardError
     # if the job failed, retry 3 times
     kwargs = job.arguments.first || { _retry: 3 }
@@ -19,7 +26,6 @@ class AutotestResultsJob < AutotestJob
   def self.show_status(_status); end
 
   def perform(_retry: 3)
-    outstanding_results = false
     ids = Assignment.joins(groupings: :test_runs)
                     .where('test_runs.status': TestRun.statuses[:in_progress])
                     .pluck('assessments.id', 'test_runs.id')
@@ -36,27 +42,30 @@ class AutotestResultsJob < AutotestJob
       statuses(assignment, test_runs).each do |autotest_test_id, test_run_status|
         # statuses from rq: https://python-rq.org/docs/jobs/#retrieving-a-job-from-redis
         test_run_status = 'not_found' if test_run_status.nil?
-        if %(started queued deferred).include? test_run_status
-          outstanding_results = true
+        next if %(started queued deferred).include? test_run_status
+
+        test_run = test_runs.find_by(autotest_test_id: autotest_test_id)
+        if %(finished failed).include? test_run_status
+          results(test_run.grouping.assignment, test_run) unless test_run.nil?
         else
-          test_run = test_runs.find_by(autotest_test_id: autotest_test_id)
-          if %(finished failed).include? test_run_status
-            results(test_run.grouping.assignment, test_run) unless test_run.nil?
+          test_run&.failure(test_run_status)
+        end
+        unless test_run.nil?
+          if test_run.test_batch_id.nil?
+            TestRunsChannel.broadcast_to(test_run.role.user, { status: 'completed', job_class: 'AutotestResultsJob' })
           else
-            test_run&.failure(test_run_status)
-          end
-          unless test_run.nil?
-            if test_run.test_batch_id.nil?
-              TestRunsChannel.broadcast_to(test_run.role.user, { status: 'completed', job_class: 'AutotestResultsJob' })
-            else
-              updated_users << test_run.role.user
-            end
+            updated_users << test_run.role.user
           end
         end
       end
       updated_users.each do |user|
         updated_assignment_batch_runs[user] << assignment_id
       end
+    rescue LimitExceededException
+      raise # AutotestJob tries again in a minute, once the autotester's rate limit has reset
+    rescue StandardError => e
+      # Keep collecting the other assignments' results, and try this assignment again in the next poll
+      logger.error(Logging::Messages::TEST_RESULTS_COLLECTION_FAILED, assignment_id: assignment_id, details: e.message)
     end
 
     updated_assignment_batch_runs.each do |user, assignment_ids|
@@ -66,7 +75,6 @@ class AutotestResultsJob < AutotestJob
                                      assignment_ids: assignment_ids,
                                      update_table: true })
     end
-    outstanding_results
   ensure
     redis = Redis::Namespace.new(Rails.root.to_s, redis: Resque.redis)
     if redis.get('autotest_results') == self.job_id
