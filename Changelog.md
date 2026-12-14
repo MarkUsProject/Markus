@@ -3,6 +3,7 @@
 ## [unreleased]
 
 ### 🛡️ Security
+- Required an admin login for the Resque dashboard when the scheduler is not initialized (#8364)
 - Logged remote authentication sign-ins once per session, and unknown remote users as warnings (#8355)
 - Started a new session when a user logs in, so a session from before login is never reused after it (#8347)
 - Limited fixing of scanned exam errors to the split PDF logs and pages of the current exam template (#8345)
