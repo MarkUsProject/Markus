@@ -21,6 +21,32 @@ describe ApplicationJob do
     end
   end
 
+  describe '.from_status' do
+    it 'returns the job class named in the status' do
+      expect(ApplicationJob.from_status({ job_class: 'SplitPdfJob' })).to eq SplitPdfJob
+    end
+
+    it 'accepts a class left in the cache by an older version' do
+      expect(ApplicationJob.from_status({ job_class: SplitPdfJob })).to eq SplitPdfJob
+    end
+
+    it 'resolves a namespaced job name' do
+      stub_const('Outer::NamedJob', Class.new(ApplicationJob))
+      expect(ApplicationJob.from_status({ job_class: 'Outer::NamedJob' })).to eq Outer::NamedJob
+    end
+
+    [nil, '', 'File', 'Kernel', 'ApplicationController', 'NoSuchJob', 'system("ls")', 'split_pdf_job',
+     123].each do |value|
+      it "returns nil for #{value.inspect}" do
+        expect(ApplicationJob.from_status({ job_class: value })).to be_nil
+      end
+    end
+  end
+
+  it 'stores the job class name, not the class, in the status' do
+    expect(SplitPdfJob.new.tap { |job| job.run_callbacks(:enqueue) { true } }.status[:job_class]).to eq 'SplitPdfJob'
+  end
+
   [AutoMatchJob, CreateGroupsJob, DownloadSubmissionsJob, SplitPdfJob, SubmissionsJob].each do |job|
     it "#{job} accesses repositories in bulk" do
       expect(job.__callbacks[:perform].map(&:kind)).to include(:around)
