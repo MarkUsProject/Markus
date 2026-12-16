@@ -3,6 +3,7 @@
 ## [unreleased]
 
 ### 🛡️ Security
+- Escaped the autotest URL when the course form is updated after a URL change (#8366)
 - Logged remote authentication sign-ins once per session, and unknown remote users as warnings (#8355)
 - Started a new session when a user logs in, so a session from before login is never reused after it (#8347)
 - Escaped HTML in flash messages, and changed the flash message response headers to hold the messages with no separator (#8356)
