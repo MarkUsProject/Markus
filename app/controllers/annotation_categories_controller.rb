@@ -182,8 +182,7 @@ class AnnotationCategoriesController < ApplicationController
                 filename: "#{@assignment.short_identifier}_annotations.yml",
                 disposition: 'attachment'
     else
-      flash[:error] = t('download_errors.unrecognized_format',
-                        file_format: params[:format])
+      flash_message(:error, t('download_errors.unrecognized_format', file_format: params[:format]))
       redirect_to action: 'index',
                   id: params[:id]
     end
