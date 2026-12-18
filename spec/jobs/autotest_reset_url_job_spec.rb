@@ -48,6 +48,15 @@ describe AutotestResetUrlJob do
       end
     end
 
+    context 'when the url is not a web address' do
+      let(:url) { 'file:///etc/passwd' }
+
+      it 'raises an error and leaves the course setting unchanged' do
+        expect { subject }.to raise_error(ActiveRecord::RecordInvalid)
+        expect(course.reload.autotest_setting).to be_nil
+      end
+    end
+
     context 'when no autotest setting already exists for that url' do
       it 'should create a new autotest setting' do
         expect { subject }.to(change { AutotestSetting.where(url: url).count }.from(0).to(1))
