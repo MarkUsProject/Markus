@@ -25,6 +25,7 @@
 - Scanned exams and Jupyter notebook rendering are now controlled by the `scanned_exams.enabled` (renamed from `scanned_exams.enable`) and `nbconvert_enabled` settings (both enabled by default) (#8208)
 
 ### ✨ New features and improvements
+- Made precompiled CSS independent of the relative URL root, by inlining CSS images and KaTeX fonts and declaring the Open Sans fonts in the page layout (#8371)
 - Added start and end date fields as columns in the admin course list (#8327)
 - Added a `local_auth_login_secondary` setting that makes remote authentication the primary action on the login page and moves local login to a collapsed option below it (#8325)
 - Named row selection checkboxes after their row's header cell, e.g. "Select row c5bennet", for screen readers (#8308)

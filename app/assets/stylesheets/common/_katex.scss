@@ -1,0 +1,8 @@
+// KaTeX styles, built from source so that only the woff2 fonts are referenced.
+// webpack inlines these fonts as data URIs (see webpack.common.js), and every
+// supported browser handles woff2, so the woff and ttf fallbacks are dropped.
+@use 'katex/src/styles/katex' with (
+  $font-folder: 'katex/dist/fonts',
+  $use-woff: false,
+  $use-ttf: false
+);

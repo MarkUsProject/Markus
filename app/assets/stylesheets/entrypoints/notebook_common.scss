@@ -1,7 +1,6 @@
 @use 'jupyterlab';
 @use 'jupyterlab-extra';
 
-@use 'fonts';
 @use 'common/jupyterlab-markus-custom';
 
-@use 'katex/dist/katex';
+@use 'common/katex';
