@@ -86,6 +86,7 @@
 - Added a Logging page to the administrator documentation (#8204)
 
 ### 🔧 Internal changes
+- Bundled only the jQuery UI widgets that are used (autocomplete, menu and sortable) (#8381)
 - Stopped transpiling application JavaScript to ES5, reducing the bundle size (#8379)
 - Fixed the i18n-js pattern that excludes faker translations from `translations.json` (#8378)
 - Fixed flaky `Api::GroupsController` `test_runs` spec by not depending on the order of test group results (#8376)
