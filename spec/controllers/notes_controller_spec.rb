@@ -368,6 +368,14 @@ describe NotesController do
         expect(assigns(:students)).to be_nil
       end
 
+      it 'rejects a noteable_type that is not allowed' do
+        expect do
+          post_as @instructor, :create, params: { course_id: course.id, noteable_type: 'User',
+                                                  note: { notes_message: 'hi', noteable_id: @instructor.user_id } }
+        end.not_to(change { Note.count })
+        expect(response).to have_http_status :unprocessable_content
+      end
+
       it 'with good Grouping data' do
         grouping = create(:grouping)
         @notes = Note.count

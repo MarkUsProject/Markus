@@ -3,10 +3,12 @@
 ## [unreleased]
 
 ### 🛡️ Security
+- Limited the note type on note creation to grouping, student, and assignment notes (#8361)
 - Logged remote authentication sign-ins once per session, and unknown remote users as warnings (#8355)
 - Started a new session when a user logs in, so a session from before login is never reused after it (#8347)
 - Escaped HTML in flash messages, and changed the flash message response headers to hold the messages with no separator (#8356)
 - Limited fixing of scanned exam errors to the split PDF logs and pages of the current exam template (#8345)
+- Logged a warning each time a user is denied access, naming the user, the page, and the permission rule (#8351)
 - Added `rack-attack` dependency to throttle login requests (#8306)
 - Limited tag creation to groupings in the current course, and limited the API tag list to assignments in the current course (#8319)
 - Limited LTI roster and grade sync requests to hosts in the `lti.domains` setting (#8286)
@@ -82,6 +84,7 @@
 
 ### 🔧 Internal changes
 - Merged the `application_webpack` stylesheet into `application.scss` (#8373)
+- Fixed flaky `next_grouping` submission date specs by setting explicit submission timestamps (#8372)
 - Improved the speed of collecting submissions by creating each new result's blank marks with one insert instead of one save per criterion (#8324)
 - Improved the speed of the grades summary CSV and API by loading all students' users, groups, results and marks together instead of one student at a time (#8323)
 - Cleared browser data between system tests in a way Chrome 158 accepts (#8326)
