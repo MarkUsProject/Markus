@@ -29,7 +29,8 @@ module.exports = {
         test: /\.(sass|scss|css)$/i,
         use: [
           MiniCssExtractPlugin.loader,
-          "css-loader",
+          // importLoaders: 1 runs postcss-loader on CSS files brought in with @import
+          {loader: "css-loader", options: {importLoaders: 1}},
           {loader: "postcss-loader"},
           {
             loader: "sass-loader",
