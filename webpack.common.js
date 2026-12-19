@@ -27,11 +27,6 @@ module.exports = {
         test: /\.(sass|scss|css)$/i,
         use: [
           MiniCssExtractPlugin.loader,
-          // css-loader resolves url() references in CSS (relative to the entry file first, then
-          // through resolve.modules below), and the asset rule inlines them as data URIs, so
-          // Propshaft has nothing to rewrite and the CSS does not depend on the relative URL root
-          // at build time. The Open Sans fonts are too large to inline, so their @font-face rules
-          // are in app/views/layouts/_fonts.html.erb instead.
           "css-loader",
           {loader: "postcss-loader"},
           {
