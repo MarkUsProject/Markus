@@ -13,8 +13,10 @@ window.renderMathInElement = renderMathInElement;
 // jquery (should be the first to be loaded, as many other libs depend on it)
 import $ from "jquery";
 window.$ = window.jQuery = $;
-import "jquery-ui/dist/jquery-ui";
-import "ui-contextmenu";
+// Only the jQuery UI widgets that are used; each one imports its own dependencies.
+import "jquery-ui/ui/widgets/autocomplete"; // groups/assign_scans, exam_templates/_assign_errors
+import "jquery-ui/ui/widgets/sortable"; // criteria, annotation categories and annotation texts
+import "ui-contextmenu"; // imports jquery-ui/ui/widgets/menu
 
 // Callbacks for AJAX events (both jQuery and ujs).
 import * as ajax_events from "./common/ajax_events";
