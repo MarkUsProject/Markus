@@ -3,6 +3,7 @@
 ## [unreleased]
 
 ### 🛡️ Security
+- Limited the note type on note creation to grouping, student, and assignment notes (#8361)
 - Logged remote authentication sign-ins once per session, and unknown remote users as warnings (#8355)
 - Started a new session when a user logs in, so a session from before login is never reused after it (#8347)
 - Escaped HTML in flash messages, and changed the flash message response headers to hold the messages with no separator (#8356)
