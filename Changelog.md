@@ -85,6 +85,7 @@
 - Added a Logging page to the administrator documentation (#8204)
 
 ### 🔧 Internal changes
+- Fixed flaky `bulk_access` spec by counting only the open files of its own git repositories (#8375)
 - Merged the `application_webpack` stylesheet into `application.scss` (#8373)
 - Fixed flaky `next_grouping` submission date specs by setting explicit submission timestamps (#8372)
 - Improved the speed of collecting submissions by creating each new result's blank marks with one insert instead of one save per criterion (#8324)
