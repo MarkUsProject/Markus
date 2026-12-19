@@ -2,13 +2,16 @@
 <html lang="<%= I18n.locale %>">
   <head>
     <% if @file_type == 'jupyter-notebook' %>
+      <%= stylesheet_link_tag 'fonts' %>
       <%= stylesheet_link_tag 'notebook_common' %>
+      <%= stylesheet_link_tag 'katex' %>
       <% if @current_user&.theme == 'dark' %>
         <%= stylesheet_link_tag 'notebook_dark' %>
       <% else %>
         <%= stylesheet_link_tag 'notebook_light' %>
       <% end %>
     <% elsif @file_type == 'rmarkdown' %>
+      <%= stylesheet_link_tag 'fonts' %>
       <%= stylesheet_link_tag 'rmd' %>
       <% if @current_user&.theme == 'dark' %>
         <%= stylesheet_link_tag 'rmd_dark' %>
