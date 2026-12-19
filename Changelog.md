@@ -86,6 +86,7 @@
 - Added a Logging page to the administrator documentation (#8204)
 
 ### 🔧 Internal changes
+- Stopped transpiling application JavaScript to ES5, reducing the bundle size (#8379)
 - Fixed flaky `Api::GroupsController` `test_runs` spec by not depending on the order of test group results (#8376)
 - Fixed flaky `bulk_access` spec by counting only the open files of its own git repositories (#8375)
 - Merged the `application_webpack` stylesheet into `application.scss` (#8373)
