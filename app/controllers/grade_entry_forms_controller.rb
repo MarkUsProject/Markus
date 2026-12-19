@@ -64,6 +64,7 @@ class GradeEntryFormsController < ApplicationController
   def student_interface
     @grade_entry_form = record
     unless allowed_to?(:see_hidden?)
+      log_access_denied(rule: :see_hidden?)
       render 'shared/http_status',
              formats: [:html],
              locals: {

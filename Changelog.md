@@ -7,6 +7,7 @@
 - Started a new session when a user logs in, so a session from before login is never reused after it (#8347)
 - Escaped HTML in flash messages, and changed the flash message response headers to hold the messages with no separator (#8356)
 - Limited fixing of scanned exam errors to the split PDF logs and pages of the current exam template (#8345)
+- Logged a warning each time a user is denied access, naming the user, the page, and the permission rule (#8351)
 - Added `rack-attack` dependency to throttle login requests (#8306)
 - Limited tag creation to groupings in the current course, and limited the API tag list to assignments in the current course (#8319)
 - Limited LTI roster and grade sync requests to hosts in the `lti.domains` setting (#8286)
