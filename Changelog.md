@@ -58,6 +58,7 @@
 - Added additional details to the account settings and renamed the Settings dropdown to Account (#8207)
 
 ### 🐛 Bug fixes
+- Fixed autocomplete menus (e.g. page numbers when fixing scan errors) stretching wider than their input (#8382)
 - Fixed some groups' tests being run twice when the autotester's rate limit was reached partway through sending a large batch of tests (#8331)
 - Fixed the collection of autotest results stopping while tests were still running, after the autotester's rate limit was reached, after a few autotester errors, or when tests were started during a collection (#8330)
 - Fixed test results being lost when one of their feedback files could not be fetched from the autotester (#8329)
