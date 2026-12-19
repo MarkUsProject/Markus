@@ -29,6 +29,7 @@
 - Scanned exams and Jupyter notebook rendering are now controlled by the `scanned_exams.enabled` (renamed from `scanned_exams.enable`) and `nbconvert_enabled` settings (both enabled by default) (#8208)
 
 ### ✨ New features and improvements
+- Reduced the size of the inlined Open Sans fonts by using `@fontsource-variable/open-sans` and including only its Latin and Latin Extended subsets (#8377)
 - Made precompiled CSS independent of the relative URL root, by inlining CSS images and fonts (#8371)
 - Added start and end date fields as columns in the admin course list (#8327)
 - Added a `local_auth_login_secondary` setting that makes remote authentication the primary action on the login page and moves local login to a collapsed option below it (#8325)
