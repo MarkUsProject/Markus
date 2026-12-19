@@ -10,6 +10,8 @@ module.exports = {
     light_theme: "./app/javascript/light_theme.js",
     "pdf.worker": "pdfjs-dist/build/pdf.worker.mjs",
     application: "./app/assets/stylesheets/entrypoints/application.scss",
+    fonts: "./app/assets/stylesheets/entrypoints/fonts.scss",
+    katex: "./app/assets/stylesheets/entrypoints/katex.scss",
     notebook_common: "./app/assets/stylesheets/entrypoints/notebook_common.scss",
     notebook_dark: "./app/assets/stylesheets/entrypoints/notebook_dark.scss",
     notebook_light: "./app/assets/stylesheets/entrypoints/notebook_light.scss",

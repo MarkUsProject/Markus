@@ -1,4 +1,6 @@
-/* Fonts */
+// Open Sans, inlined as data URIs by webpack (see webpack.common.js).
+// This is a separate stylesheet, linked from the layouts, so that the inlined
+// fonts are downloaded and cached once for pages and notebook iframes alike.
 @font-face {
   font-family: 'Open Sans';
   font-style: normal;

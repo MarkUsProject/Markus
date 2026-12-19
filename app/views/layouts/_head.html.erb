@@ -7,7 +7,9 @@
 <!-- The following meta tag is used by the styled-components dependency.
      See https://styled-components.com/docs/advanced#security -->
 <meta property="csp-nonce" content="<%= content_security_policy_nonce %>">
+<%= stylesheet_link_tag 'fonts' %>
 <%= stylesheet_link_tag 'application' %>
+<%= stylesheet_link_tag 'katex' %>
 <%= stylesheet_link_tag 'application_webpack' %>
 <% if @current_user&.theme == 'dark' %>
   <%= stylesheet_link_tag 'dark_theme' %>
