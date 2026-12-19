@@ -1,7 +1,6 @@
 <!DOCTYPE html>
 <html lang="<%= I18n.locale %>">
   <head>
-    <%= render 'layouts/fonts' if @file_type.in?(%w[jupyter-notebook rmarkdown]) %>
     <% if @file_type == 'jupyter-notebook' %>
       <%= stylesheet_link_tag 'notebook_common' %>
       <% if @current_user&.theme == 'dark' %>
