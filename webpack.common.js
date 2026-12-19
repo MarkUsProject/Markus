@@ -29,7 +29,14 @@ module.exports = {
         test: /\.(sass|scss|css)$/i,
         use: [
           MiniCssExtractPlugin.loader,
-          "css-loader",
+          {
+            loader: "css-loader",
+            options: {
+              // Load one loader (postcss-loader) after css-loader.
+              // This ensures imported library CSS gets autoprefixer without Sass reprocessing it.
+              importLoaders: 1,
+            },
+          },
           {loader: "postcss-loader"},
           {
             loader: "sass-loader",
