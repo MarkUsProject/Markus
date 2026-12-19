@@ -7,7 +7,6 @@
 // To reference this file, add <%= javascript_include_tag 'application_webpack' %> to the appropriate
 // layout file, like app/views/layouts/application.html.erb
 
-import "katex/dist/katex.css";
 import {renderMathInElement} from "./common/math_helper";
 window.renderMathInElement = renderMathInElement;
 

@@ -6,7 +6,7 @@ module Api
     include SessionHandler
     include ActionPolicy::Controller
 
-    before_action :check_format, :check_record, :authenticate
+    before_action :check_format, :authenticate, :check_record
     # codeql[rb/csrf-protection-disabled] -- authenticated via header token, not cookies, so CSRF does not apply
     skip_before_action :verify_authenticity_token
 
@@ -16,6 +16,8 @@ module Api
     verify_authorized
     rescue_from ActionPolicy::Unauthorized, with: :user_not_authorized
     before_action { authorize! }
+    # log access denials that an action responds to itself
+    after_action :log_access_denied, if: :access_denied_response?
 
     AUTHTYPE = 'MarkUsAuth'.freeze
     AUTH_TOKEN_REGEX = /#{AUTHTYPE} ([^\s,]+)/
@@ -103,7 +105,10 @@ module Api
       false
     end
 
-    def user_not_authorized
+    # Render a 403 error. The exception is nil when the API key is missing or unknown;
+    # that case is logged without the key.
+    def user_not_authorized(exception = nil)
+      log_access_denied(**{ policy: exception&.policy&.name, rule: exception&.rule }.compact)
       render 'shared/http_status',
              locals: { code: '403', message: HttpStatusHelper::ERROR_CODE['message']['403'] },
              status: :forbidden,

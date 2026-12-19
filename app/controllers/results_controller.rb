@@ -5,8 +5,9 @@ class ResultsController < ApplicationController
   authorize :criterion_id, through: :criterion_id_param
 
   content_security_policy only: [:edit, :view_marks] do |p|
-    # required because heic-convert creates an image as a blob
-    p.img_src :self, :blob
+    # blob: is required because heic-convert creates an image as a blob;
+    # data: is for the images that webpack inlines into the compiled CSS
+    p.img_src :self, :blob, :data
     p.frame_src(*SubmissionsController::PERMITTED_IFRAME_SRC)
   end
 

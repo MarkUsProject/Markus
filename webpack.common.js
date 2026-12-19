@@ -10,6 +10,8 @@ module.exports = {
     light_theme: "./app/javascript/light_theme.js",
     "pdf.worker": "pdfjs-dist/build/pdf.worker.mjs",
     application: "./app/assets/stylesheets/entrypoints/application.scss",
+    fonts: "./app/assets/stylesheets/entrypoints/fonts.scss",
+    katex: "./app/assets/stylesheets/entrypoints/katex.scss",
     notebook_common: "./app/assets/stylesheets/entrypoints/notebook_common.scss",
     notebook_dark: "./app/assets/stylesheets/entrypoints/notebook_dark.scss",
     notebook_light: "./app/assets/stylesheets/entrypoints/notebook_light.scss",
@@ -27,9 +29,7 @@ module.exports = {
         test: /\.(sass|scss|css)$/i,
         use: [
           MiniCssExtractPlugin.loader,
-          // url: false — asset URLs in CSS (fonts, images) are resolved by Rails/Propshaft at
-          // serve time, not by webpack. Without this, css-loader tries to bundle them and fails.
-          {loader: "css-loader", options: {url: false}},
+          "css-loader",
           {loader: "postcss-loader"},
           {
             loader: "sass-loader",
@@ -49,7 +49,7 @@ module.exports = {
       },
       {
         test: /\.(png|jpe?g|gif|eot|woff2|woff|ttf|svg|ico)$/i,
-        type: "asset/resource",
+        type: "asset/inline",
       },
     ],
   },
@@ -63,8 +63,6 @@ module.exports = {
     new MiniCssExtractPlugin(),
     new CopyWebpackPlugin({
       patterns: [
-        {from: "node_modules/katex/dist/fonts", to: "fonts"},
-        {from: "node_modules/pdfjs-dist/web/images", to: "images"},
         // pdf.js >= 6 ships its image decoders (JBIG2, JPEG 2000) and colour management
         // as separate wasm modules that it fetches at runtime, appending the file name
         // itself to the `wasmUrl` passed to getDocument(). Propshaft only serves
