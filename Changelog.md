@@ -86,6 +86,7 @@
 - Added a Logging page to the administrator documentation (#8204)
 
 ### 🔧 Internal changes
+- Fixed stylelint errors in `_reset.scss` by replacing vendor-prefixed properties with standard ones (#8380)
 - Stopped transpiling application JavaScript to ES5, reducing the bundle size (#8379)
 - Fixed the i18n-js pattern that excludes faker translations from `translations.json` (#8378)
 - Fixed flaky `Api::GroupsController` `test_runs` spec by not depending on the order of test group results (#8376)
