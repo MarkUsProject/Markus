@@ -16,8 +16,8 @@ class LtiDeploymentsController < ApplicationController
       head :unprocessable_content
       return
     end
-    nonce = rand(10 ** 30).to_s.rjust(30, '0')
-    session_nonce = rand(10 ** 30).to_s.rjust(30, '0')
+    nonce = SecureRandom.hex(32)
+    session_nonce = SecureRandom.hex(32)
     lti_launch_data = {}
     lti_launch_data[:client_id] = params[:client_id]
     lti_launch_data[:iss] = params[:iss]
