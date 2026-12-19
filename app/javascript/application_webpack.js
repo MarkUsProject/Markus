@@ -7,7 +7,6 @@
 // To reference this file, add <%= javascript_include_tag 'application_webpack' %> to the appropriate
 // layout file, like app/views/layouts/application.html.erb
 
-import "katex/dist/katex.css";
 import {renderMathInElement} from "./common/math_helper";
 window.renderMathInElement = renderMathInElement;
 
@@ -53,7 +52,6 @@ window.I18n.locale = I18N_LOCALE;
 
 // Cropper.js
 import Cropper from "cropperjs";
-import "cropperjs/dist/cropper.css";
 window.Cropper = Cropper;
 
 // chart.js
@@ -66,7 +64,6 @@ window.flatpickr = flatpickr;
 // prism
 window.Prism = window.Prism || {};
 window.Prism.manual = true;
-import "prismjs/plugins/line-numbers/prism-line-numbers.css";
 
 // pdf.js
 import * as pdfjs from "pdfjs-dist";
@@ -74,8 +71,6 @@ import * as pdfjsViewer from "pdfjs-dist/web/pdf_viewer.mjs";
 
 window.pdfjs = pdfjs;
 window.pdfjsViewer = pdfjsViewer;
-
-import "pdfjs-dist/web/pdf_viewer.css";
 
 window.Routes = require("./routes");
 window.Routes.configure({

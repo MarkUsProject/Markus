@@ -223,7 +223,7 @@ class GroupsController < ApplicationController
   def next_grouping
     # TODO: is this actually a route that is called from anywhere or just a helper method?
     if params[:a_id].present?
-      @assignment = Assignment.find(params[:a_id])
+      @assignment = current_course.assignments.find(params[:a_id])
     end
     next_grouping = Grouping.get_assign_scans_grouping(@assignment, params[:g_id])
     if next_grouping.nil?
