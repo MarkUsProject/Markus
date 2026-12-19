@@ -86,6 +86,7 @@
 
 ### 🔧 Internal changes
 - Fixed flaky `Api::GroupsController` `test_runs` spec by not depending on the order of test group results (#8376)
+- Fixed flaky `bulk_access` spec by counting only the open files of its own git repositories (#8375)
 - Merged the `application_webpack` stylesheet into `application.scss` (#8373)
 - Fixed flaky `next_grouping` submission date specs by setting explicit submission timestamps (#8372)
 - Improved the speed of collecting submissions by creating each new result's blank marks with one insert instead of one save per criterion (#8324)
