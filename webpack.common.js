@@ -27,9 +27,12 @@ module.exports = {
         test: /\.(sass|scss|css)$/i,
         use: [
           MiniCssExtractPlugin.loader,
-          // url: false — asset URLs in CSS (fonts, images) are resolved by Rails/Propshaft at
-          // serve time, not by webpack. Without this, css-loader tries to bundle them and fails.
-          {loader: "css-loader", options: {url: false}},
+          // css-loader resolves url() references in CSS (relative to the entry file first, then
+          // through resolve.modules below), and the asset rule inlines them as data URIs, so
+          // Propshaft has nothing to rewrite and the CSS does not depend on the relative URL root
+          // at build time. The Open Sans fonts are too large to inline, so their @font-face rules
+          // are in app/views/layouts/_fonts.html.erb instead.
+          "css-loader",
           {loader: "postcss-loader"},
           {
             loader: "sass-loader",
@@ -49,7 +52,7 @@ module.exports = {
       },
       {
         test: /\.(png|jpe?g|gif|eot|woff2|woff|ttf|svg|ico)$/i,
-        type: "asset/resource",
+        type: "asset/inline",
       },
     ],
   },
@@ -63,8 +66,6 @@ module.exports = {
     new MiniCssExtractPlugin(),
     new CopyWebpackPlugin({
       patterns: [
-        {from: "node_modules/katex/dist/fonts", to: "fonts"},
-        {from: "node_modules/pdfjs-dist/web/images", to: "images"},
         // pdf.js >= 6 ships its image decoders (JBIG2, JPEG 2000) and colour management
         // as separate wasm modules that it fetches at runtime, appending the file name
         // itself to the `wasmUrl` passed to getDocument(). Propshaft only serves
