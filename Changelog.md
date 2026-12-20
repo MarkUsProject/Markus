@@ -58,6 +58,7 @@
 - Added additional details to the account settings and renamed the Settings dropdown to Account (#8207)
 
 ### 🐛 Bug fixes
+- Stopped repeating the name of a group's only member in the submissions table when the group has that name (#8384)
 - Fixed a Content Security Policy violation when dragging to reorder criteria, annotation categories and annotation texts (#8383)
 - Fixed autocomplete menus (e.g. page numbers when fixing scan errors) stretching wider than their input (#8382)
 - Fixed some groups' tests being run twice when the autotester's rate limit was reached partway through sending a large batch of tests (#8331)
@@ -88,7 +89,7 @@
 - Added a Logging page to the administrator documentation (#8204)
 
 ### 🔧 Internal changes
-- Migrated the submissions table to `@tanstack/react-table` v8
+- Migrated the submissions table to `@tanstack/react-table` v8 (#8384)
 - Bundled only the jQuery UI widgets that are used (autocomplete, menu and sortable) (#8381)
 - Fixed stylelint errors in `_reset.scss` by replacing vendor-prefixed properties with standard ones (#8380)
 - Stopped transpiling application JavaScript to ES5, reducing the bundle size (#8379)
