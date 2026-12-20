@@ -6,7 +6,6 @@
     function bindSortable() {
       $('.sortable ul').sortable({
         axis:   'y',
-        cursor: 'move',
         update: function() {
           // Cancel any previous requests
           if (typeof ajaxRequest !== 'undefined') {
