@@ -184,6 +184,16 @@ describe("tests for the table component", () => {
       expect(screen.getByRole("grid", {name: "Groups"})).toBeInTheDocument();
     });
 
+    it("adds the class name given by getRowClassName to each row", () => {
+      const {table} = renderTableWithMockData({
+        getRowClassName: row => (row.original.col3 === "Ivan" ? "-success" : undefined),
+      });
+      const tableRows = table.querySelectorAll(".rt-tbody .rt-tr");
+
+      expect(tableRows[0]).not.toHaveClass("-success");
+      expect(tableRows[3]).toHaveClass("rt-tr", "-success");
+    });
+
     it("does not show row numbers by default", () => {
       const {table} = renderTableWithMockData();
       const tableElement = table.querySelector(".Table");

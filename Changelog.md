@@ -88,6 +88,7 @@
 - Added a Logging page to the administrator documentation (#8204)
 
 ### 🔧 Internal changes
+- Migrated the submissions table to `@tanstack/react-table` v8
 - Bundled only the jQuery UI widgets that are used (autocomplete, menu and sortable) (#8381)
 - Fixed stylelint errors in `_reset.scss` by replacing vendor-prefixed properties with standard ones (#8380)
 - Stopped transpiling application JavaScript to ES5, reducing the bundle size (#8379)
