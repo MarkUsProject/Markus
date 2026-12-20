@@ -84,6 +84,7 @@
 - Fixed rake tasks such as `assets:precompile` and `db:migrate` failing with a `LoadError` for `factory_bot_rails` on installations without the `test` gem group (#8226)
 
 ### 📚 Documentation changes
+- Added a `logrotate` example to the Logging page of the administrator documentation (#8369)
 - Updated `README.md` links to point to the new documentation website (#8181)
 - Added a Logging page to the administrator documentation (#8204)
 
