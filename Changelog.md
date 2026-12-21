@@ -70,6 +70,7 @@
 - Fixed a cookie overflow error when uploading a CSV file with long invalid rows, by limiting the length of flash messages (#8317)
 - Fixed inline help icons not appearing in the Graders tab and starter file settings (#8316)
 - Fixed graders not being assigned to groups whose submissions have not been collected when skipping groups with empty submissions (#8315)
+- Added permission rules for linking and creating a course from an LTI launch, and ended the launch grant once the course is linked (#8407)
 - Fixed an error when changing an annotation's deduction on a result with no mark yet for the annotation category's criterion (#8313)
 - Fixed active marking criteria re-expanding immediately after being collapsed (#8309)
 - Fixed validations not matching schema length limit by adding a schema limit for exam template names and tag names (#8272)

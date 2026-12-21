@@ -357,6 +357,13 @@ describe LtiDeploymentsController do
       end
     end
 
+    context 'when the course is created' do
+      it 'clears the launch grant for the deployment' do
+        post_as instructor, :create_course, params: course_params
+        expect(session[:lti_privileged_deployments]).not_to include(lti_deployment.id)
+      end
+    end
+
     context 'when the deployment is already linked to a course' do
       let(:linked_course) { create(:course) }
 
