@@ -123,6 +123,17 @@ shared_examples 'lti deployment controller' do
             expect(data['nonce']).not_to eq data['state']
           end
 
+          context 'when the LMS redirects to an unknown host' do
+            let(:redirect_uri) { 'https://evil.example.com/login' }
+
+            it 'responds with unprocessable_entity' do
+              request.headers['Referer'] = host
+              post :launch, params: { lti_message_hint: lti_message_hint, login_hint: login_hint, iss: host,
+                                      client_id: 'LMS defined ID', target_link_uri: target_link_uri }
+              expect(response).to have_http_status(:unprocessable_content)
+            end
+          end
+
           it 'leaves the LMS domains setting unchanged' do
             request.headers['Referer'] = host
             expect do
