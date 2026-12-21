@@ -194,6 +194,71 @@ describe("tests for the table component", () => {
       expect(tableRows[3]).toHaveClass("rt-tr", "-success");
     });
 
+    it("calls onRowClick with the row that was clicked", () => {
+      const onRowClick = jest.fn();
+      const {table} = renderTableWithMockData({onRowClick});
+      fireEvent.click(table.querySelectorAll(".rt-tbody .rt-tr")[1]);
+
+      expect(onRowClick).toHaveBeenCalledTimes(1);
+      expect(onRowClick.mock.calls[0][0].original).toEqual(mockData()[1]);
+    });
+
+    describe("with sub rows", () => {
+      const treeData = () => [
+        {col1: "parent", col2: "", col3: "", children: [{col1: "child", col2: "", col3: ""}]},
+      ];
+      const renderTree = (tableProps = {}) =>
+        render(
+          <Table
+            columns={mockColumns()}
+            data={treeData()}
+            getRowId={row => row.col1}
+            getSubRows={row => row.children}
+            {...tableProps}
+          />
+        );
+
+      it("shows a row's sub rows only when the row is expanded", () => {
+        const {rerender} = renderTree({expanded: {}, onExpandedChange: jest.fn()});
+        expect(screen.queryByText("child")).not.toBeInTheDocument();
+
+        rerender(
+          <Table
+            columns={mockColumns()}
+            data={treeData()}
+            getRowId={row => row.col1}
+            getSubRows={row => row.children}
+            expanded={{parent: true}}
+            onExpandedChange={jest.fn()}
+          />
+        );
+        expect(screen.getByText("child")).toBeInTheDocument();
+      });
+
+      it("keeps controlled expanded rows expanded when the data changes", async () => {
+        const onExpandedChange = jest.fn();
+        const {rerender} = renderTree({expanded: {parent: true}, onExpandedChange});
+        // react-table does not reset expanded rows the first time the data changes, and resets
+        // them in a microtask
+        for (let i = 0; i < 2; i++) {
+          rerender(
+            <Table
+              columns={mockColumns()}
+              data={treeData()}
+              getRowId={row => row.col1}
+              getSubRows={row => row.children}
+              expanded={{parent: true}}
+              onExpandedChange={onExpandedChange}
+            />
+          );
+          await act(async () => {});
+        }
+
+        expect(onExpandedChange).not.toHaveBeenCalled();
+        expect(screen.getByText("child")).toBeInTheDocument();
+      });
+    });
+
     it("does not show row numbers by default", () => {
       const {table} = renderTableWithMockData();
       const tableElement = table.querySelector(".Table");

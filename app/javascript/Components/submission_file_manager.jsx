@@ -399,16 +399,10 @@ class SubmissionFileManager extends React.Component {
           onDeleteFile={this.props.readOnly ? undefined : this.handleDeleteFile}
           onCreateFiles={this.props.readOnly ? undefined : this.handleCreateFiles}
           onCreateFolder={this.props.readOnly ? undefined : this.handleCreateFolder}
-          onRenameFolder={
-            !this.props.readOnly && typeof this.handleCreateFolder === "function"
-              ? () => {}
-              : undefined
-          }
           onDeleteFolder={this.props.readOnly ? undefined : this.handleDeleteFolder}
           downloadAllURL={this.getDownloadAllURL()}
           onActionBarAddFileClick={this.props.readOnly ? undefined : this.openUploadModal}
           disableActions={{
-            rename: true,
             addFolder: !this.props.enableSubdirs,
             deleteFolder: !this.props.enableSubdirs,
           }}

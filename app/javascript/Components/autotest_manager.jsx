@@ -476,11 +476,9 @@ class AutotestManager extends React.Component {
             onCreateFiles={this.handleCreateFiles}
             onDeleteFile={this.handleDeleteFile}
             onCreateFolder={this.handleCreateFolder}
-            onRenameFolder={typeof this.handleCreateFolder === "function" ? () => {} : undefined}
             onDeleteFolder={this.handleDeleteFolder}
             onActionBarAddFileClick={this.openUploadModal}
             downloadAllURL={this.getDownloadAllURL()}
-            disableActions={{rename: true}}
           />
         </fieldset>
         <fieldset>

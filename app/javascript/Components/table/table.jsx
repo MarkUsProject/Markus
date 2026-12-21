@@ -115,10 +115,14 @@ export default function Table({
   getRowCanExpand,
   getRowId,
   getRowClassName,
+  getSubRows,
+  onRowClick,
   enableRowSelection,
   rowSelection: externalRowSelection,
   columnFilters: externalColumnFilters,
+  expanded: externalExpanded,
   onColumnFiltersChange: externalOnColumnFiltersChange,
+  onExpandedChange: externalOnExpandedChange,
   onRowSelectionChange,
   showRowNumbers = false,
 }) {
@@ -129,7 +133,10 @@ export default function Table({
     inactive: false,
     ...initialState?.columnVisibility,
   });
-  const [expanded, setExpanded] = React.useState({});
+  const [internalExpanded, setInternalExpanded] = React.useState({});
+  const expanded = externalExpanded !== undefined ? externalExpanded : internalExpanded;
+  const setExpanded =
+    externalOnExpandedChange !== undefined ? externalOnExpandedChange : setInternalExpanded;
   const [internalRowSelection, setInternalRowSelection] = React.useState({});
   const [grouping, setGrouping] = React.useState(initialState?.grouping ?? []);
 
@@ -194,6 +201,10 @@ export default function Table({
     getFacetedRowModel: getFacetedRowModel(),
     getRowCanExpand,
     getRowId,
+    getSubRows,
+    // Expanded rows stay expanded when the data changes if the caller controls which rows are
+    // expanded, e.g. so that a file browser's open folders stay open after its files are refetched
+    autoResetExpanded: externalExpanded === undefined,
     groupedColumnMode: false,
     enableSortingRemoval: false,
     enableColumnResizing: true,
@@ -269,6 +280,7 @@ export default function Table({
       ariaRowIndex={headerRowCount + index + 1}
       measureRow={virtualizeRows ? rowVirtualizer.measureElement : undefined}
       className={getRowClassName?.(row)}
+      onRowClick={onRowClick}
       isExpanded={row.getIsExpanded()}
       isGrouped={row.getIsGrouped()}
       isSelected={row.getIsSelected()}

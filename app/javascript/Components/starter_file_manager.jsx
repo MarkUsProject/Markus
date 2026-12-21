@@ -240,17 +240,12 @@ class StarterFileManager extends React.Component {
                 onCreateFiles={this.handleCreateFiles}
                 onDeleteFile={this.handleDeleteFile}
                 onCreateFolder={this.handleCreateFolder}
-                onRenameFolder={
-                  typeof this.handleCreateFolder === "function" ? () => {} : undefined
-                }
                 onDeleteFolder={this.handleDeleteFolder}
                 onActionBarAddFileClick={this.openUploadModal}
                 downloadAllURL={Routes.download_files_course_starter_file_group_path(
                   this.props.course_id,
                   id
                 )}
-                disableActions={{rename: true}}
-                canFilter={false}
               />
               <button
                 aria-label={I18n.t("assignments.starter_file.aria_labels.action_button")}
