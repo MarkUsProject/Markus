@@ -28,7 +28,6 @@ module.exports = function (api) {
       (isProductionEnv || isDevelopmentEnv) && [
         require("@babel/preset-env").default,
         {
-          forceAllTransforms: true,
           modules: false,
           exclude: ["transform-typeof-symbol"],
         },

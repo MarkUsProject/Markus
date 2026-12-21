@@ -113,6 +113,16 @@ shared_examples 'lti deployment controller' do
             expect(cookies.encrypted[:lti_launch_data]).not_to be_nil
           end
 
+          it 'sets a different random nonce and state of 256 bits each' do
+            request.headers['Referer'] = host
+            post :launch, params: { lti_message_hint: lti_message_hint,
+                                    login_hint: login_hint,
+                                    client_id: 'LMS defined ID', target_link_uri: target_link_uri }
+            data = JSON.parse(cookies.encrypted[:lti_launch_data])
+            expect(data.values_at('nonce', 'state')).to all(match(/\A\h{64}\z/))
+            expect(data['nonce']).not_to eq data['state']
+          end
+
           it 'leaves the LMS domains setting unchanged' do
             request.headers['Referer'] = host
             expect do

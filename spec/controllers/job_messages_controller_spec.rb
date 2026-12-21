@@ -47,6 +47,21 @@ describe JobMessagesController do
           end
         end
 
+        context 'when the job failed with a message that holds HTML' do
+          let(:status_type) { :failed }
+
+          before do
+            status[:exception] = { message: %(<img src=x onerror=alert(1)> it's) }
+            get_as user, :get, params: { job_id: job.job_id }, session: { job_id: job.job_id }
+          end
+
+          it 'should escape the message in the flash and in the response header' do
+            escaped = '&lt;img src=x onerror=alert(1)&gt; it&#39;s'
+            expect(flash[:error]).to eq ["<p>#{escaped}</p>"]
+            expect(response.headers['X-Message-error']).to eq "<p>#{escaped}</p>"
+          end
+        end
+
         context 'when the job is queued' do
           let(:status_type) { :queued }
 
