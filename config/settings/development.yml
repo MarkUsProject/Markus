@@ -35,6 +35,7 @@ logging:
   format: color
 
 autotest:
+  allow_http: true
   max_batch_size: 10
   default_url: <%= ENV['AUTOTEST_URL'] %>
 
@@ -42,6 +43,7 @@ jupyter:
   enabled: true
 
 jupyter_server:
+  allow_http: true
   hosts:
     - "http://localhost:8888"
     - "http://127.0.0.1:8888"
@@ -51,6 +53,7 @@ rack_attack:
   enabled: true
 
 lti:
+  allow_http: true
   adapter_file: <%= "#{::Rails.root}/config/dummy_lti_config.rb" %>
   domains: <%= %w[host.docker.internal] %>
   token_endpoint: "http://host.docker.internal:3100/login/oauth2/token"

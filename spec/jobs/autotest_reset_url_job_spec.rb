@@ -80,6 +80,23 @@ describe AutotestResetUrlJob do
       end
     end
 
+    context 'when http is not allowed for the autotester' do
+      let(:url) { 'http://example.com' }
+
+      before { allow(Settings.autotest).to receive(:allow_http).and_return(false) }
+
+      it 'raises an error for a new http url and leaves the course setting unchanged' do
+        expect { subject }.to raise_error(ActiveRecord::RecordInvalid)
+        expect(course.reload.autotest_setting).to be_nil
+      end
+
+      it 'links the course to an http autotester saved before the rule' do
+        setting = build(:autotest_setting, url: url).tap { |s| s.save!(validate: false) }
+        subject
+        expect(course.reload.autotest_setting).to eq setting
+      end
+    end
+
     context 'when no autotest setting already exists for that url' do
       it 'should create a new autotest setting' do
         expect { subject }.to(change { AutotestSetting.where(url: url).count }.from(0).to(1))

@@ -4,3 +4,9 @@ en:
     attributes:
       autotest_setting:
         url: Autotester Url
+    errors:
+      models:
+        autotest_setting:
+          attributes:
+            url:
+              https_required: must start with https:// (or set autotest.allow_http to true)

@@ -109,6 +109,7 @@ class LtiDeployment < ApplicationRecord
   def lms_url?(uri)
     lms_uri = URI(lti_client.host)
     lms_domains = Settings.lti.domains.map(&:downcase)
-    uri.scheme == lms_uri.scheme && uri.port == lms_uri.port && lms_domains.include?(uri.host&.downcase)
+    (uri.scheme == 'https' || Settings.lti.allow_http) &&
+      uri.scheme == lms_uri.scheme && uri.port == lms_uri.port && lms_domains.include?(uri.host&.downcase)
   end
 end
