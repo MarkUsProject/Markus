@@ -15,18 +15,9 @@ class AutotestSetting < ApplicationRecord
   include AutomatedTestsHelper::AutotestApi
 
   validates :url, presence: true
-  validate :url_is_http, if: -> { url.present? }
   before_create :register_autotester
 
   private
-
-  # The API key is sent to this URL, so it must be a web address with a host
-  def url_is_http
-    uri = URI.parse(url.strip)
-    errors.add(:url, :invalid) unless uri.is_a?(URI::HTTP) && uri.host.present?
-  rescue URI::InvalidURIError
-    errors.add(:url, :invalid)
-  end
 
   def register_autotester
     self.api_key = register(self.url)

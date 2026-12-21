@@ -57,7 +57,7 @@ class AutotestResetUrlJob < ApplicationJob
       reset_test_runs(course)
       AssignmentProperties.where(assessment_id: course.assignments.ids).update_all(remote_autotest_settings_id: nil)
     else
-      autotest_setting = AutotestSetting.find_or_create_by!(url: url.strip)
+      autotest_setting = AutotestSetting.find_or_create_by(url: url.strip)
       update_credentials(autotest_setting) if refresh
       errors = []
       if refresh || autotest_setting.id != course.autotest_setting&.id
