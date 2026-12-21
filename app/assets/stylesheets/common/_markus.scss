@@ -1401,6 +1401,8 @@ nav {
   overflow-x: hidden;
   overflow-y: auto;
   padding-right: 5px;
+  // jQuery UI's own CSS (not loaded) sets this; without it the menu fills its container's width
+  position: absolute;
 }
 
 // Login

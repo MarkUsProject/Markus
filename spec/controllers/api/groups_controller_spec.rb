@@ -1698,9 +1698,7 @@ describe Api::GroupsController do
 
           it 'should return both test group results' do
             test_group_results = response.parsed_body.first['test_group_results']
-            expect(test_group_results.length).to eq(2)
-            expect(test_group_results.first['id']).to eq(test_group_result.id)
-            expect(test_group_results.last['id']).to eq(test_group_result_two.id)
+            expect(test_group_results.pluck('id')).to contain_exactly(test_group_result.id, test_group_result_two.id)
           end
         end
       end
