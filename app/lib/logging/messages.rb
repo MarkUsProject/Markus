@@ -15,6 +15,7 @@ module Logging
     ROLE_CREATED = 'Role created'.freeze
     ROLE_UPDATED = 'Role updated'.freeze
     ROLE_DELETED = 'Role deleted'.freeze
+    ROLES_HIDDEN = 'Roles hidden'.freeze
     GRADER_PERMISSION_UPDATED = 'Grader permission updated'.freeze
 
     # Grading
