@@ -1,0 +1,11 @@
+<section id='content'>
+  <h1><%= t('lti.link_account_title') %></h1>
+  <p>
+    <%= t('lti.link_account_message', user_name: @real_user.user_name, lms_host: @lti_data[:host],
+                                      course_name: @lti_data[:lms_course_name]) %>
+  </p>
+  <%= form_with url: url_for(action: :link_account), method: :post, local: true do |f| %>
+    <%= f.button t('lti.link_account'), name: 'confirm', value: 'true', class: 'button' %>
+    <%= f.button t('cancel'), name: 'confirm', value: '', class: 'button' %>
+  <% end %>
+</section>

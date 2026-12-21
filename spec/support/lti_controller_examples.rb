@@ -272,6 +272,14 @@ shared_examples 'lti deployment controller' do
         expect(subject).to render_template('shared/http_status')
       end
 
+      it 'parks the launch for ten minutes when the user is logged out' do
+        request.headers['Referer'] = host
+        post :redirect_login, params: { state: session.id.to_s, id_token: generate_lti_jwt(mock_roles, nonce) }
+        cookie = Array(response.headers['Set-Cookie']).join("\n")[/lti_data=[^\n]*/]
+        expires = Time.zone.parse(cookie[/expires=([^;]+)/i, 1])
+        expect(expires).to be_within(1.minute).of(10.minutes.from_now)
+      end
+
       it 'returns an error if cookie is not present' do
         request.headers['Referer'] = host
         get_as instructor, :redirect_login
@@ -309,45 +317,64 @@ shared_examples 'lti deployment controller' do
         cookies.permanent.encrypted[:lti_data] = { value: JSON.generate(lti_data), expires: 5.minutes.from_now }
       end
 
-      it 'successfully decodes the jwt and redirects' do
+      it 'asks the user to confirm the link before it is made' do
         request.headers['Referer'] = host
         get_as instructor, :redirect_login
+        expect(response).to render_template('confirm_link')
+        expect(LtiUser.count).to eq 0
+      end
+
+      it 'makes no link when the user cancels' do
+        post_as instructor, :link_account, params: { confirm: '' }
+        expect(LtiUser.count).to eq 0
+        expect(response.cookies).to include('lti_data' => nil)
+      end
+
+      it 'makes no link without a cookie' do
+        cookies.delete(:lti_data)
+        post_as instructor, :link_account, params: { confirm: 'true' }
+        expect(LtiUser.count).to eq 0
+      end
+
+      it 'successfully decodes the jwt and redirects' do
+        request.headers['Referer'] = host
+        post_as instructor, :link_account, params: { confirm: 'true' }
         expect(response).to redirect_to(choose_course_lti_deployment_path(LtiDeployment.first))
       end
 
       it 'successfully decodes the jwt and sets lti_course_id in the session' do
         request.headers['Referer'] = host
-        get_as instructor, :redirect_login
+        post_as instructor, :link_account, params: { confirm: 'true' }
         expect(LtiDeployment.first.lms_course_id).to eq(1)
       end
 
       it 'successfully decodes the jwt and sets lti_course_name in the session' do
         request.headers['Referer'] = host
-        get_as instructor, :redirect_login
+        post_as instructor, :link_account, params: { confirm: 'true' }
         expect(LtiDeployment.first.lms_course_name).to eq('Introduction to Computer Science')
       end
 
       it 'successfully decodes the jwt and sets lti_course_label in the session' do
         request.headers['Referer'] = host
-        get_as instructor, :redirect_login
+        post_as instructor, :link_account, params: { confirm: 'true' }
         expect(session[:lti_course_label]).to eq('CSC108')
       end
 
       it 'successfully decodes the jwt and sets lti_user_id in the session' do
         request.headers['Referer'] = host
-        get_as instructor, :redirect_login
+        post_as instructor, :link_account, params: { confirm: 'true' }
         expect(LtiUser.count).to eq(1)
       end
 
       it 'successfully creates a new lti object' do
         request.headers['Referer'] = host
-        get_as instructor, :redirect_login
+        post_as instructor, :link_account, params: { confirm: 'true' }
         expect(LtiDeployment.count).to eq(1)
       end
 
       it 'deletes the data cookie' do
         request.headers['Referer'] = host
-        get_as instructor, :redirect_login
+        post_as instructor, :link_account, params: { confirm: 'true' }
         expect(response.cookies).to include('lti_data' => nil)
       end
     end

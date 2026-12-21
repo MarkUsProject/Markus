@@ -196,6 +196,7 @@ module SessionHandler
     session[:job_id] = nil
     session[:auth_type] = nil
     cookies.delete :auth_token
+    cookies.delete :lti_data
     reset_session
   end
 

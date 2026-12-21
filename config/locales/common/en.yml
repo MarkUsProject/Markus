@@ -41,6 +41,9 @@ en:
     launch_required: To link or create a course, please launch MarkUs from your LMS course.
     launch_required_title: Launch Required
     line_item_created: Gradebook item created.
+    link_account: Link accounts
+    link_account_message: Link the MarkUs account %{user_name} to your account on %{lms_host}, for the course %{course_name}?
+    link_account_title: Link your accounts
     lti_configuration: LTI configuration
     lti_course_link_html: Course linked to external course
     lti_deployment: "%{lti_deployment_name} on %{lti_host}"
