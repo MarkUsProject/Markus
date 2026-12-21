@@ -5,6 +5,7 @@
 ### 🛡️ Security
 - Generated the LTI launch nonce and state with a cryptographically secure random generator (#8363)
 - Limited the assignment lookup when matching scanned exams to students to assignments in the current course (#8362)
+- Turned off unused browser features with a `Permissions-Policy` header, and added `frame-ancestors` to the content security policy (#8397)
 - Limited the note type on note creation to grouping, student, and assignment notes (#8361)
 - Logged remote authentication sign-ins once per session, and unknown remote users as warnings (#8355)
 - Started a new session when a user logs in, so a session from before login is never reused after it (#8347)
