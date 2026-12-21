@@ -179,6 +179,15 @@ describe '03-check_required_files_master.sh server git hook' do
         end
       end
 
+      ['test.1.txt', 'test', 'test 1.txt.bak', 'tést.txt', 'test\"1.txt'].each do |filename|
+        context "when creating a non-required file named #{filename}" do
+          it 'should raise an error' do
+            FileUtils.touch(File.join(repo_path, assignment.repository_folder, filename))
+            expect { push_changes }.to raise_error(RuntimeError)
+          end
+        end
+      end
+
       context 'when creating a non-required file' do
         before { FileUtils.touch(File.join(repo_path, assignment.repository_folder, 'other.txt')) }
 
