@@ -14,6 +14,7 @@
 - Limited fixing of scanned exam errors to the split PDF logs and pages of the current exam template (#8345)
 - Logged a warning each time a user is denied access, naming the user, the page, and the permission rule (#8351)
 - Added `rack-attack` dependency to throttle login requests (#8306)
+- Escaped the autotest URL when the course form is updated after a URL change (#8366)
 - Limited tag creation to groupings in the current course, and limited the API tag list to assignments in the current course (#8319)
 - Limited LTI roster and grade sync requests to hosts in the `lti.domains` setting (#8286)
 - Restricted graders to downloading submission files from the groups they grade, and limited downloads to the current assignment (#8268)

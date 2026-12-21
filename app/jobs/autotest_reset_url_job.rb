@@ -12,15 +12,17 @@ class AutotestResetUrlJob < ApplicationJob
     (current_url.nil? && url.present?) || (options&.[](:refresh) || current_url != url&.strip)
   end
 
+  # The result is emitted inside a script tag, so the URL is written as an escaped JSON string
   def self.js_update_form(url)
+    url_literal = ERB::Util.json_escape(url.to_json)
     %(
       () => {
         if (!document.getElementById('course_autotest_url')) {
           window.addEventListener("load", () => {
-           document.getElementById('course_autotest_url').value='#{url}'
+           document.getElementById('course_autotest_url').value=#{url_literal}
           })
         } else {
-           document.getElementById('course_autotest_url').value='#{url}'
+           document.getElementById('course_autotest_url').value=#{url_literal}
         }
         if (!document.getElementById('manage-connection')) {
           window.addEventListener("load", () => {
