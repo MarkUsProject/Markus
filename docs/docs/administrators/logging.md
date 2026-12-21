@@ -76,6 +76,20 @@ The `default` and `color` formats contain the same information on a single line 
 
 When the web server finishes handling a request, it writes a single entry with the message `Completed #<action>` at the `info` level. Its payload contains the controller and action that handled the request, the request's parameters (with the values of sensitive parameters such as passwords replaced with `[FILTERED]`), the HTTP method, path, and response status, and how long the request took. The `Started`, `Processing`, and `Rendered` entries for each request are written at the `debug` level.
 
+## Alerts
+
+MarkUs can email you about server errors. Turn this on with the `exception_notification` settings, as described in [Error Notification Emails](configuration.md#error-notification-emails).
+
+For security events, point a log monitoring tool at the log file, and alert on these entries:
+
+| Message                      | Alert when                                                                    |
+|------------------------------|-------------------------------------------------------------------------------|
+| `Access denied`              | one user gets many in a short time, for example 20 in 10 minutes              |
+| `User authentication failed` | one user name or one `ip` tag fails many times, for example 10 in 10 minutes |
+| `Remote user authenticated`  | the `user_name` in the payload belongs to an admin user                       |
+
+Each entry of one kind has the same `message`, so a search for the message finds all of them. The [log entry format](#log-entry-format) section describes the payload and the tags.
+
 ## Log rotation
 
 MarkUs does not rotate or delete its log file. We recommend using [logrotate](https://linux.die.net/man/8/logrotate) to rotate, compress, and delete old log files, with the `copytruncate` option, since MarkUs keeps the log file open while it is running.

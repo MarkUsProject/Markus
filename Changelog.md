@@ -85,6 +85,7 @@
 
 ### 📚 Documentation changes
 - Added a `logrotate` example to the Logging page of the administrator documentation (#8369)
+- Added a section on alerts for errors and security events to the logging documentation (#8409)
 - Updated `README.md` links to point to the new documentation website (#8181)
 - Added a Logging page to the administrator documentation (#8204)
 
