@@ -11,8 +11,9 @@ class SubmissionsController < ApplicationController
 
   PERMITTED_IFRAME_SRC = ([:self] + %w[https://www.youtube.com https://drive.google.com https://docs.google.com]).freeze
   content_security_policy only: [:repo_browser, :file_manager] do |p|
-    # required because heic-convert creates an image as a blob
-    p.img_src :self, :blob
+    # blob: is required because heic-convert creates an image as a blob;
+    # data: is for the images that webpack inlines into the compiled CSS
+    p.img_src :self, :blob, :data
     p.frame_src(*PERMITTED_IFRAME_SRC)
   end
 

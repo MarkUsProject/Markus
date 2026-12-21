@@ -667,6 +667,14 @@ describe ResultsController do
       end
       let(:groupings) { [grouping1, grouping2, grouping3] }
 
+      # Give the submissions distinct, increasing timestamps in grouping order, rather than relying on
+      # the clock advancing between factory calls
+      before do
+        groupings.each_with_index do |grouping, i|
+          grouping.current_submission_used.update!(revision_timestamp: (groupings.size - i).hours.ago)
+        end
+      end
+
       context 'order by group name' do
         context 'Descending Order' do
           context 'direction = 1' do
