@@ -13,6 +13,7 @@
 - Logged a warning each time a user is denied access, naming the user, the page, and the permission rule (#8351)
 - Added `rack-attack` dependency to throttle login requests (#8306)
 - Limited tag creation to groupings in the current course, and limited the API tag list to assignments in the current course (#8319)
+- Escaped assignment short identifiers in page titles instead of sanitizing them (#8392)
 - Limited LTI roster and grade sync requests to hosts in the `lti.domains` setting (#8286)
 - Restricted graders to downloading submission files from the groups they grade, and limited downloads to the current assignment (#8268)
 - Limited LTI roster sync to roster pages on the LMS host, and stopped it after 1000 pages (#8285)
