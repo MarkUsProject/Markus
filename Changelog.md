@@ -64,6 +64,7 @@
 - Fixed the collection of autotest results stopping while tests were still running, after the autotester's rate limit was reached, after a few autotester errors, or when tests were started during a collection (#8330)
 - Fixed test results being lost when one of their feedback files could not be fetched from the autotester (#8329)
 - Fixed a failed autotester request for one assignment stopping the collection of test results for every course (#8328)
+- Removed form elements from rendered Jupyter notebooks and RMarkdown files (#8400)
 - Fixed PDF annotation boxes going away after a grader resizes the file pane (#8321)
 - Disabled editing and deleting annotation texts on the annotations page once they have been used in a released result or a submission with a remark request (#8320)
 - Fixed git repository files being left open during bulk operations over many groups, which could exceed the open file limit (#8318)
