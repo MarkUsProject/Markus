@@ -57,10 +57,13 @@ describe GitRepository do
         end
       end
 
-      # Returns the number of file descriptors this process has open on files in the repositories
+      # Returns the number of file descriptors this process has open on files in this example's repositories
+      # (files left open by repositories from other examples are not counted)
       def open_repo_file_count
+        bare_paths = repo_paths.map { |path| File.join(GitRepository.bare_path(path), '') }
         Dir.children('/proc/self/fd').count do |fd|
-          File.readlink("/proc/self/fd/#{fd}").start_with?(Repository::ROOT_DIR)
+          target = File.readlink("/proc/self/fd/#{fd}")
+          bare_paths.any? { |bare_path| target.start_with?(bare_path) }
         rescue SystemCallError
           false # the file descriptor was closed while listing
         end
@@ -70,6 +73,9 @@ describe GitRepository do
 
       it 'limits the number of files held open after accessing many repositories' do
         repo_paths
+        # release files still held open from creating the repositories, which may already have survived enough
+        # garbage collections that the minor garbage collections done by bulk_access would not release them
+        GC.start
         open_file_counts = GitRepository.bulk_access do
           repo_paths.map do |path|
             GitRepository.access(path, &:get_all_revisions)

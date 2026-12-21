@@ -331,6 +331,24 @@ describe GroupsController do
       end
     end
 
+    describe 'GET #next_grouping' do
+      let!(:assignment) { create(:assignment_for_scanned_exam) }
+
+      it 'raises an error for an assignment in another course' do
+        other_assignment = create(:assignment, course: create(:course))
+        expect do
+          get_as instructor, :next_grouping, params: { course_id: course.id, assignment_id: assignment.id,
+                                                       a_id: other_assignment.id }
+        end.to raise_error(ActiveRecord::RecordNotFound)
+      end
+
+      it 'accepts an assignment in the current course' do
+        get_as instructor, :next_grouping, params: { course_id: course.id, assignment_id: assignment.id,
+                                                     a_id: assignment.id }
+        expect(response).to have_http_status :success
+      end
+    end
+
     describe '#assign_scans' do
       let!(:assignment) { create(:assignment_for_scanned_exam) }
 

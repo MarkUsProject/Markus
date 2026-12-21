@@ -79,3 +79,26 @@ When the web server finishes handling a request, it writes a single entry with t
 ## Log rotation
 
 MarkUs does not rotate or delete its log file. We recommend using [logrotate](https://linux.die.net/man/8/logrotate) to rotate, compress, and delete old log files, with the `copytruncate` option, since MarkUs keeps the log file open while it is running.
+
+Here is an example configuration, saved as `/etc/logrotate.d/markus`. Replace `/path/to/markus` with the directory where MarkUs is installed, and `production` with the name of the environment.
+
+```
+/path/to/markus/log/production.log {
+    daily
+    maxsize 500M
+    rotate 30
+    compress
+    delaycompress
+    missingok
+    notifempty
+    copytruncate
+}
+```
+
+- `daily` rotates the log file once a day, and `maxsize 500M` rotates it earlier when it grows past 500 MB.
+- `rotate 30` keeps 30 old log files and deletes the oldest. Because the log file holds audit entries such as logins and mark changes, set this to match how long your institution keeps such records.
+- `compress` and `delaycompress` compress each old log file, except the most recent one.
+- `missingok` and `notifempty` skip the rotation when the file is missing or empty.
+- `copytruncate` copies the log file and then empties it, since MarkUs keeps the file open while it is running.
+
+To check the configuration without changing any files, run `logrotate --debug /etc/logrotate.d/markus`.
