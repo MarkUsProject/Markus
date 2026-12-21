@@ -3,14 +3,19 @@
 ## [unreleased]
 
 ### 🛡️ Security
-- Stored the job class name, rather than the class, in the job status cache and looked it up among job classes (#8368)
+- Generated the LTI launch nonce and state with a cryptographically secure random generator (#8363)
+- Limited the assignment lookup when matching scanned exams to students to assignments in the current course (#8362)
+- Limited the note type on note creation to grouping, student, and assignment notes (#8361)
 - Logged remote authentication sign-ins once per session, and unknown remote users as warnings (#8355)
 - Started a new session when a user logs in, so a session from before login is never reused after it (#8347)
+- Escaped HTML in flash messages, and changed the flash message response headers to hold the messages with no separator (#8356)
 - Limited fixing of scanned exam errors to the split PDF logs and pages of the current exam template (#8345)
+- Logged a warning each time a user is denied access, naming the user, the page, and the permission rule (#8351)
 - Added `rack-attack` dependency to throttle login requests (#8306)
 - Limited tag creation to groupings in the current course, and limited the API tag list to assignments in the current course (#8319)
 - Limited LTI roster and grade sync requests to hosts in the `lti.domains` setting (#8286)
 - Restricted graders to downloading submission files from the groups they grade, and limited downloads to the current assignment (#8268)
+- Stored the job class name, rather than the class, in the job status cache and looked it up among job classes (#8368)
 - Limited LTI roster sync to roster pages on the LMS host, and stopped it after 1000 pages (#8285)
 - Restricted graders to setting the marking state of the groups they grade, and limited peer review marking states to the current assignment (#8267)
 - Restricted graders to running tests on the groups they grade (#8266)
@@ -25,6 +30,8 @@
 - Scanned exams and Jupyter notebook rendering are now controlled by the `scanned_exams.enabled` (renamed from `scanned_exams.enable`) and `nbconvert_enabled` settings (both enabled by default) (#8208)
 
 ### ✨ New features and improvements
+- Reduced the size of the inlined Open Sans fonts by using `@fontsource-variable/open-sans` and including only its Latin and Latin Extended subsets (#8377)
+- Made precompiled CSS independent of the relative URL root, by inlining CSS images and fonts (#8371)
 - Added start and end date fields as columns in the admin course list (#8327)
 - Added a `local_auth_login_secondary` setting that makes remote authentication the primary action on the login page and moves local login to a collapsed option below it (#8325)
 - Named row selection checkboxes after their row's header cell, e.g. "Select row c5bennet", for screen readers (#8308)
@@ -52,6 +59,8 @@
 - Added additional details to the account settings and renamed the Settings dropdown to Account (#8207)
 
 ### 🐛 Bug fixes
+- Fixed a Content Security Policy violation when dragging to reorder criteria, annotation categories and annotation texts (#8383)
+- Fixed autocomplete menus (e.g. page numbers when fixing scan errors) stretching wider than their input (#8382)
 - Fixed some groups' tests being run twice when the autotester's rate limit was reached partway through sending a large batch of tests (#8331)
 - Fixed the collection of autotest results stopping while tests were still running, after the autotester's rate limit was reached, after a few autotester errors, or when tests were started during a collection (#8330)
 - Fixed test results being lost when one of their feedback files could not be fetched from the autotester (#8329)
@@ -76,10 +85,19 @@
 - Fixed rake tasks such as `assets:precompile` and `db:migrate` failing with a `LoadError` for `factory_bot_rails` on installations without the `test` gem group (#8226)
 
 ### 📚 Documentation changes
+- Added a `logrotate` example to the Logging page of the administrator documentation (#8369)
 - Updated `README.md` links to point to the new documentation website (#8181)
 - Added a Logging page to the administrator documentation (#8204)
 
 ### 🔧 Internal changes
+- Bundled only the jQuery UI widgets that are used (autocomplete, menu and sortable) (#8381)
+- Fixed stylelint errors in `_reset.scss` by replacing vendor-prefixed properties with standard ones (#8380)
+- Stopped transpiling application JavaScript to ES5, reducing the bundle size (#8379)
+- Fixed the i18n-js pattern that excludes faker translations from `translations.json` (#8378)
+- Fixed flaky `Api::GroupsController` `test_runs` spec by not depending on the order of test group results (#8376)
+- Fixed flaky `bulk_access` spec by counting only the open files of its own git repositories (#8375)
+- Merged the `application_webpack` stylesheet into `application.scss` (#8373)
+- Fixed flaky `next_grouping` submission date specs by setting explicit submission timestamps (#8372)
 - Improved the speed of collecting submissions by creating each new result's blank marks with one insert instead of one save per criterion (#8324)
 - Improved the speed of the grades summary CSV and API by loading all students' users, groups, results and marks together instead of one student at a time (#8323)
 - Cleared browser data between system tests in a way Chrome 158 accepts (#8326)

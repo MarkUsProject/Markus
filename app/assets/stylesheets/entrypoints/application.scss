@@ -1,6 +1,5 @@
 // Entry point for your Sass build
 @use 'clickable';
-@use 'fonts';
 @use 'common/pdfjs_custom';
 @use 'common/core';
 
@@ -17,3 +16,9 @@
 // We create a copy of the vendored assets in the cookies_eu gem due to limitation of cssbundling-rails.
 // See https://github.com/rails/cssbundling-rails/issues/81.
 @use 'cookies_eu';
+
+// Third-party stylesheets. These are plain CSS imports, resolved by css-loader rather than Sass,
+// so that their url() references resolve relative to each imported file.
+@import url('cropperjs/dist/cropper.css');
+@import url('prismjs/plugins/line-numbers/prism-line-numbers.css');
+@import url('pdfjs-dist/web/pdf_viewer.css');

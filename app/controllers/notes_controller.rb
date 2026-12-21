@@ -68,6 +68,8 @@ class NotesController < ApplicationController
   end
 
   def create
+    return head :unprocessable_content unless Note::NOTEABLES.include?(params[:noteable_type])
+
     @note = Note.new(notes_params)
     @note.noteable_type = params[:noteable_type]
     @note.creator_id = current_role.id
