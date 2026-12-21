@@ -369,6 +369,7 @@ describe("For the SubmissionTable's columns, filters, and selection", () => {
       final_grade: 5.0,
       members: [["s1", false]],
       section: "LEC0101",
+      grace_credits_used: 1,
     },
     {
       _id: 2,
@@ -381,6 +382,7 @@ describe("For the SubmissionTable's columns, filters, and selection", () => {
       final_grade: 8.0,
       members: [["s2", false]],
       section: "LEC0102",
+      grace_credits_used: 11,
     },
     {
       _id: 3,
@@ -398,7 +400,7 @@ describe("For the SubmissionTable's columns, filters, and selection", () => {
       ok: true,
       json: jest.fn().mockResolvedValueOnce({
         groupings: groups_sample,
-        sections: {1: "LEC0101", 2: "LEC0102"},
+        sections: {1: "LEC0101", 2: "LEC0102", 3: "LEC0201"},
       }),
     });
 
@@ -453,9 +455,42 @@ describe("For the SubmissionTable's columns, filters, and selection", () => {
     expect(
       within(markingStateFilter).getByRole("option", {name: `${remark} (1)`})
     ).toBeInTheDocument();
-    fireEvent.change(markingStateFilter, {target: {value: remark}});
+    fireEvent.change(markingStateFilter, {target: {value: "remark"}});
 
     expect(visibleGroupNames(container)).toEqual(["group_a (s2)"]);
+  });
+
+  it("lists every marking state in the filter, including those no group is in", async () => {
+    await renderSubmissionTable();
+
+    const markingStateFilter = screen.getByRole("combobox", {
+      name: I18n.t("activerecord.attributes.result.marking_state"),
+    });
+    expect(
+      within(markingStateFilter).getByRole("option", {
+        name: `${I18n.t("submissions.state.released")} (0)`,
+      })
+    ).toBeInTheDocument();
+  });
+
+  it("lists every section in the filter, including those no group is in", async () => {
+    await renderSubmissionTable();
+
+    const sectionFilter = screen.getByRole("combobox", {
+      name: I18n.t("activerecord.models.section", {count: 1}),
+    });
+    expect(within(sectionFilter).getByRole("option", {name: "LEC0201 (0)"})).toBeInTheDocument();
+  });
+
+  it("filters by the exact number of grace credits used", async () => {
+    const {container} = await renderSubmissionTable({show_grace_tokens: true});
+
+    const graceCreditsSearch = screen.getByRole("textbox", {
+      name: `${I18n.t("search")} ${I18n.t("submissions.grace_credits_used")}`,
+    });
+    fireEvent.change(graceCreditsSearch, {target: {value: "1"}});
+
+    expect(visibleGroupNames(container)).toEqual(["group_b (s1)"]);
   });
 
   it("filters by whether files were collected", async () => {

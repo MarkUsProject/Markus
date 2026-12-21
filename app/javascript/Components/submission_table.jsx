@@ -14,12 +14,12 @@ import {renderFlashMessages} from "../common/flash";
 const columnHelper = createColumnHelper();
 
 const MARKING_STATE_LABEL_KEYS = {
+  before_due_date: "submissions.state.before_due_date",
   not_collected: "submissions.state.not_collected",
   incomplete: "submissions.state.in_progress",
   complete: "submissions.state.complete",
   released: "submissions.state.released",
   remark: "submissions.state.remark_requested",
-  before_due_date: "submissions.state.before_due_date",
 };
 
 function markingStateLabel(markingState) {
@@ -47,7 +47,7 @@ function groupMatches(grouping, searchText, caseSensitive) {
 class SubmissionTable extends React.Component {
   constructor(props) {
     super(props);
-    this.columns = this.getColumns();
+    const columns = this.getColumns({});
     this.state = {
       groupings: [],
       loading: true,
@@ -57,27 +57,26 @@ class SubmissionTable extends React.Component {
       assignedSubmissionsCount: 0,
       showInactiveGroups: false,
       showAssignedSubmissionsOnly: props.initial_show_assigned_submissions_only,
-      columnFilters: this.visibilityFilters(
-        this.defaultColumnFilters(),
+      filtered: this.visibilityFilters(
+        this.defaultFiltered(columns),
         false,
         props.initial_show_assigned_submissions_only
       ),
       rowSelection: {},
+      columns,
     };
   }
 
   // The filters given in the page's URL, for columns that can be filtered
-  defaultColumnFilters = () => {
-    const filterableColumnIds = this.columns
+  defaultFiltered = columns => {
+    const filterableColumnIds = columns
       .filter(
         column => (column.accessorKey || column.accessorFn) && column.enableColumnFilter !== false
       )
       .map(column => column.id);
-    return (this.props.defaultFiltered || [])
-      .filter(filter => filterableColumnIds.includes(filter.id) && filter.value)
-      .map(filter =>
-        filter.id === "marking_state" ? {...filter, value: markingStateLabel(filter.value)} : filter
-      );
+    return (this.props.defaultFiltered || []).filter(
+      filter => filterableColumnIds.includes(filter.id) && filter.value
+    );
   };
 
   getSelectedRows = () => {
@@ -129,14 +128,13 @@ class SubmissionTable extends React.Component {
           loading: false,
           inactiveGroupsCount: inactive_groups_count,
           assignedSubmissionsCount: assigned_submissions_count,
+          columns: this.getColumns(res.sections),
         });
       });
   };
 
-  visibilityFilters = (columnFilters, showInactiveGroups, showAssignedSubmissionsOnly) => {
-    const updated = columnFilters.filter(
-      filter => filter.id !== "inactive" && filter.id !== "assigned"
-    );
+  visibilityFilters = (filtered, showInactiveGroups, showAssignedSubmissionsOnly) => {
+    const updated = filtered.filter(filter => filter.id !== "inactive" && filter.id !== "assigned");
 
     if (!showInactiveGroups) {
       updated.push({id: "inactive", value: false});
@@ -148,10 +146,10 @@ class SubmissionTable extends React.Component {
     return updated;
   };
 
-  onColumnFiltersChange = updaterOrValue => {
+  onFilteredChange = updaterOrValue => {
     this.setState(state => ({
-      columnFilters:
-        typeof updaterOrValue === "function" ? updaterOrValue(state.columnFilters) : updaterOrValue,
+      filtered:
+        typeof updaterOrValue === "function" ? updaterOrValue(state.filtered) : updaterOrValue,
     }));
   };
 
@@ -172,7 +170,7 @@ class SubmissionTable extends React.Component {
     }
   };
 
-  getColumns = () => [
+  getColumns = sections => [
     columnHelper.accessor("inactive", {id: "inactive"}),
     columnHelper.accessor("assigned", {id: "assigned"}),
     columnHelper.accessor("group_name", {
@@ -219,12 +217,15 @@ class SubmissionTable extends React.Component {
     }),
     ...(this.props.show_sections
       ? [
-          columnHelper.accessor(row => row.section ?? "", {
+          columnHelper.accessor("section", {
             id: "section",
             header: () => I18n.t("activerecord.models.section", {count: 1}),
             minSize: 70,
             filterFn: "equalsString",
-            meta: {filterVariant: "select"},
+            meta: {
+              filterVariant: "select",
+              filterOptions: Object.values(sections).map(name => ({value: name, text: name})),
+            },
           }),
         ]
       : []),
@@ -261,17 +262,24 @@ class SubmissionTable extends React.Component {
             id: "grace_credits_used",
             header: () => I18n.t("submissions.grace_credits_used"),
             minSize: 100,
-            filterFn: "includesString",
+            filterFn: "equalsString",
             meta: {className: "number"},
           }),
         ]
       : []),
-    columnHelper.accessor(row => markingStateLabel(row.marking_state), {
+    columnHelper.accessor("marking_state", {
       id: "marking_state",
       header: () => I18n.t("activerecord.attributes.result.marking_state"),
+      cell: ({getValue}) => markingStateLabel(getValue()),
       minSize: 70,
       filterFn: "equalsString",
-      meta: {filterVariant: "select"},
+      meta: {
+        filterVariant: "select",
+        filterOptions: Object.keys(MARKING_STATE_LABEL_KEYS).map(markingState => ({
+          value: markingState,
+          text: markingStateLabel(markingState),
+        })),
+      },
     }),
     columnHelper.accessor("final_grade", {
       id: "final_grade",
@@ -493,8 +501,8 @@ class SubmissionTable extends React.Component {
   toggleShowInactiveGroups = showInactiveGroups => {
     this.setState(state => ({
       showInactiveGroups,
-      columnFilters: this.visibilityFilters(
-        state.columnFilters,
+      filtered: this.visibilityFilters(
+        state.filtered,
         showInactiveGroups,
         state.showAssignedSubmissionsOnly
       ),
@@ -504,8 +512,8 @@ class SubmissionTable extends React.Component {
   toggleShowAssignedSubmissionsOnly = showAssignedSubmissionsOnly => {
     this.setState(state => ({
       showAssignedSubmissionsOnly,
-      columnFilters: this.visibilityFilters(
-        state.columnFilters,
+      filtered: this.visibilityFilters(
+        state.filtered,
         state.showInactiveGroups,
         showAssignedSubmissionsOnly
       ),
@@ -549,13 +557,13 @@ class SubmissionTable extends React.Component {
         <Table
           label={I18n.t("activerecord.models.submission.other")}
           data={this.state.groupings}
-          columns={this.columns}
+          columns={this.state.columns}
           initialState={{
             sorting: [{id: "group_name", desc: false}],
             columnVisibility: {inactive: false, assigned: false},
           }}
-          columnFilters={this.state.columnFilters}
-          onColumnFiltersChange={this.onColumnFiltersChange}
+          columnFilters={this.state.filtered}
+          onColumnFiltersChange={this.onFilteredChange}
           enableRowSelection={true}
           rowSelection={this.state.rowSelection}
           onRowSelectionChange={this.onRowSelectionChange}
