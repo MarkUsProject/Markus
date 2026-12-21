@@ -1,0 +1,300 @@
+{
+  "definitions": {
+    "files_list": {
+      "type": "string",
+      "enum": []
+    },
+    "test_data_categories": {
+      "type": "string",
+      "enum": []
+    },
+    "extra_group_data": {},
+    "installed_testers": {
+      "type": "string",
+      "enum": [
+        "custom",
+        "py"
+      ]
+    },
+    "tester_schemas": {
+      "oneOf": [
+        {
+          "title": "Custom",
+          "description": "The settings for the custom tester.",
+          "type": "object",
+          "properties": {
+            "tester_type": {
+              "enum": [
+                "custom"
+              ],
+              "default": "custom"
+            },
+            "test_data": {
+              "title": "Test Groups",
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/CustomTestData"
+              },
+              "minItems": 1
+            }
+          },
+          "required": [
+            "tester_type",
+            "test_data"
+          ]
+        },
+        {
+          "title": "Py",
+          "description": "The settings for the Python tester.",
+          "type": "object",
+          "properties": {
+            "tester_type": {
+              "enum": [
+                "py"
+              ],
+              "default": "py"
+            },
+            "test_data": {
+              "title": "Test Groups",
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/PyTestData",
+                "dependencies": {
+                  "tester": {
+                    "oneOf": [
+                      {
+                        "properties": {
+                          "tester": {
+                            "enum": [
+                              "pytest"
+                            ]
+                          },
+                          "output_verbosity": {
+                            "enum": [
+                              "short",
+                              "auto",
+                              "long",
+                              "no",
+                              "line",
+                              "native"
+                            ],
+                            "default": "short"
+                          }
+                        }
+                      },
+                      {
+                        "properties": {
+                          "tester": {
+                            "enum": [
+                              "unittest"
+                            ]
+                          },
+                          "output_verbosity": {
+                            "enum": [
+                              0,
+                              1,
+                              2
+                            ],
+                            "default": 2
+                          }
+                        }
+                      }
+                    ]
+                  }
+                }
+              },
+              "minItems": 1
+            },
+            "env_data": {
+              "title": "Python environment",
+              "$ref": "#/$defs/PythonEnvData"
+            }
+          },
+          "required": [
+            "tester_type",
+            "test_data",
+            "env_data"
+          ]
+        }
+      ]
+    }
+  },
+  "type": "object",
+  "required": [
+    "testers"
+  ],
+  "properties": {
+    "testers": {
+      "title": "Testers",
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": [
+          "tester_type",
+          "test_data"
+        ],
+        "properties": {
+          "tester_type": {
+            "$ref": "#/definitions/installed_testers",
+            "title": "Tester type"
+          }
+        },
+        "dependencies": {
+          "tester_type": {
+            "$ref": "#/definitions/tester_schemas"
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "CustomTestData": {
+      "title": "CustomTestData",
+      "description": "The `test_data` specification for the custom tester.",
+      "type": "object",
+      "properties": {
+        "category": {
+          "title": "Category",
+          "uniqueItems": true,
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/test_data_categories",
+            "type": "string"
+          }
+        },
+        "script_files": {
+          "title": "Test files",
+          "uniqueItems": true,
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/files_list",
+            "type": "string"
+          },
+          "minItems": 1
+        },
+        "timeout": {
+          "title": "Timeout",
+          "type": "integer",
+          "default": 30
+        },
+        "feedback_file_names": {
+          "title": "Feedback files",
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": []
+        },
+        "extra_info": {
+          "$ref": "#/definitions/extra_group_data",
+          "default": {}
+        }
+      },
+      "required": [
+        "category",
+        "script_files"
+      ]
+    },
+    "PythonVersion": {
+      "title": "PythonVersion",
+      "enum": [
+        "3.12",
+        "3.13"
+      ]
+    },
+    "PyTestData": {
+      "title": "PyTestData",
+      "description": "The `test_data` specification for the Python tester.",
+      "type": "object",
+      "properties": {
+        "category": {
+          "title": "Category",
+          "uniqueItems": true,
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/test_data_categories",
+            "type": "string"
+          }
+        },
+        "script_files": {
+          "title": "Test files",
+          "uniqueItems": true,
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/files_list",
+            "type": "string"
+          },
+          "minItems": 1
+        },
+        "timeout": {
+          "title": "Timeout",
+          "type": "integer",
+          "default": 30
+        },
+        "feedback_file_names": {
+          "title": "Feedback files",
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": []
+        },
+        "extra_info": {
+          "$ref": "#/definitions/extra_group_data",
+          "default": {}
+        },
+        "tester": {
+          "title": "Test runner",
+          "enum": [
+            "pytest",
+            "unittest"
+          ],
+          "default": "pytest"
+        },
+        "output_verbosity": {
+          "title": "Output verbosity",
+          "enum": [
+            "",
+            "auto",
+            "line",
+            "long",
+            "native",
+            "no",
+            "short",
+            0,
+            1,
+            2
+          ]
+        }
+      },
+      "required": [
+        "category",
+        "script_files"
+      ]
+    },
+    "PythonEnvData": {
+      "title": "PythonEnvData",
+      "description": "The settings for the Python environment.",
+      "type": "object",
+      "properties": {
+        "python_version": {
+          "title": "Python version",
+          "$ref": "#/$defs/PythonVersion",
+          "default": "3.13"
+        },
+        "pip_requirements": {
+          "title": "Package requirements",
+          "type": "string",
+          "default": ""
+        },
+        "pip_requirements_file": {
+          "title": "Package requirements file",
+          "type": "string",
+          "default": ""
+        }
+      },
+      "required": []
+    }
+  }
+}

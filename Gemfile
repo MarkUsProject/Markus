@@ -63,6 +63,7 @@ gem 'config'
 gem 'cookies_eu'
 gem 'dry-validation'  # For settings schema validation
 gem 'exception_notification'
+gem 'json_schemer'  # For autotest specs validation
 gem 'marcel'
 gem 'pghero'
 gem 'rails-html-sanitizer'

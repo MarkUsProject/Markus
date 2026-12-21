@@ -12,9 +12,7 @@ class AutomatedTestsController < ApplicationController
 
   def update
     assignment = Assignment.find(params[:assignment_id])
-    # to_unsafe_h is used to bind arbitrary JSON to test_specs.
-    # The JSON validation currently occurs only on the autotesting server.
-    # TODO: perform JSON validation on the MarkUs side.
+    # to_unsafe_h is used to bind arbitrary JSON to test_specs, which flash_specs_errors checks against the schema.
     test_specs = params[:schema_form_data].to_unsafe_h
     begin
       assignment.update! assignment_params
@@ -22,6 +20,7 @@ class AutomatedTestsController < ApplicationController
       flash_message(:error, e.message)
       raise ActiveRecord::Rollback
     end
+    flash_specs_errors(assignment, test_specs)
     current_job = AutotestSpecsJob.perform_later(request.protocol + request.host_with_port, assignment, test_specs)
     render json: { job_id: current_job.job_id }
   end
@@ -236,6 +235,7 @@ class AutomatedTestsController < ApplicationController
         flash_now(:error, e.message)
         head :unprocessable_content
       else
+        flash_specs_errors(assignment, test_specs)
         @current_job = AutotestSpecsJob.perform_later(request.protocol + request.host_with_port, assignment, test_specs)
         session[:job_id] = @current_job.job_id
         render 'shared/_poll_job'
@@ -260,5 +260,12 @@ class AutomatedTestsController < ApplicationController
 
   def assignment_params
     params.require(:assignment).permit(*required_params)
+  end
+
+  # Warn when the test settings break the autotester schema. The settings are still sent, since the autotester
+  # makes the final check.
+  def flash_specs_errors(assignment, test_specs)
+    errors = autotest_specs_errors(assignment, test_specs)
+    flash_message(:warning, I18n.t('automated_tests.specs_schema_warning', errors: errors.join('; '))) if errors.any?
   end
 end

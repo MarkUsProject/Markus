@@ -44,6 +44,53 @@ module AutomatedTestsHelper
     schema_data
   end
 
+  # Return up to three ways that +test_specs+ break the autotester schema. The check follows the one the
+  # autotester runs (validate_against_schema in markus-autotesting): the test files are the assignment's files,
+  # any test category is accepted, and defaults are filled in first.
+  def autotest_specs_errors(assignment, test_specs)
+    schema = JSON.parse(assignment.course.autotest_setting&.schema || '{}')
+    tester_schemas = schema.dig('definitions', 'tester_schemas', 'oneOf')
+    return [] if tester_schemas.nil?
+
+    schema['definitions']['files_list'] = { 'type' => 'string', 'enum' => assignment.autotest_files }
+    schema['definitions']['test_data_categories']&.delete('enum')
+    # Check each tester against the schema of its own tester type, so that the errors are about that type
+    schema['definitions']['tester_schemas'] = {
+      'allOf' => tester_schemas.map do |tester_schema|
+        tester_type = tester_schema.dig('properties', 'tester_type').slice('enum')
+        { 'if' => { 'properties' => { 'tester_type' => tester_type }, 'required' => ['tester_type'] },
+          'then' => tester_schema }
+      end
+    }
+    JSONSchemer.schema(add_empty_defaults(schema), meta_schema: JSONSchemer.draft7, insert_property_defaults: true)
+               .validate(JSON.parse(test_specs.to_json))
+               .first(3)
+               .pluck('error')
+  end
+
+  # Return +schema+ where each property of type array or object without a default gets an empty default,
+  # as the autotester fills in before it checks test settings.
+  def add_empty_defaults(schema)
+    case schema
+    when Array
+      schema.map { |item| add_empty_defaults(item) }
+    when Hash
+      schema.to_h do |key, value|
+        value = value.transform_values { |property| with_empty_default(property) } if key == 'properties'
+        [key, add_empty_defaults(value)]
+      end
+    else
+      schema
+    end
+  end
+
+  def with_empty_default(property)
+    return property if !property.is_a?(Hash) || property.key?('default')
+
+    { 'array' => property.merge('default' => []), 'object' => property.merge('default' => {}) }
+      .fetch(property['type'], property)
+  end
+
   def autotest_settings_for(assignment)
     test_specs = assignment.autotest_settings&.deep_dup || {}
     test_specs['testers']&.each do |tester_specs|
