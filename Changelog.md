@@ -27,6 +27,7 @@
 - Fixed the names of the delete and list rules in the API tag policy (#8389)
 - Restricted graders to downloading submission files from the groups they grade, and limited downloads to the current assignment (#8268)
 - Limited LTI roster sync to roster pages on the LMS host, and stopped it after 1000 pages (#8285)
+- Ignored the `id` parameter when an admin creates a user (#8393)
 - Restricted graders to setting the marking state of the groups they grade, and limited peer review marking states to the current assignment (#8267)
 - Restricted graders to running tests on the groups they grade (#8266)
 - Restricted the LTI key folder and existing LTI key files to the owner, and made the daily key check repair loose permissions (#8367)

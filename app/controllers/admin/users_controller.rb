@@ -1,6 +1,7 @@
 module Admin
   class UsersController < ApplicationController
     DEFAULT_FIELDS = [:id, :user_name, :email, :id_number, :type, :first_name, :last_name].freeze
+    CREATE_FIELDS = (DEFAULT_FIELDS - [:id]).freeze
     SEARCHABLE_FIELDS = %w[user_name first_name last_name email id_number].freeze
     SORTABLE_FIELDS = %w[user_name first_name last_name email id_number type].freeze
     before_action { authorize! }
@@ -36,7 +37,7 @@ module Admin
     def create
       user_params = params.require(:user)
       user_params[:type] = nil unless [EndUser.name, AdminUser.name].include? user_params[:type]
-      @user = User.create(user_params.permit(*DEFAULT_FIELDS))
+      @user = User.create(user_params.permit(*CREATE_FIELDS))
       respond_with @user, location: -> { admin_users_path }
     end
 
