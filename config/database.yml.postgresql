@@ -42,12 +42,12 @@ test:
   username: markus
   password: markus
 
-# Production database settings. Make sure the database name is unique for
-# each MarkUs instance.
-production:
-  adapter: postgresql
-  host: localhost
-  encoding: unicode
-  database: markus_production
-  username: markus
-  password: markus
+# Production database settings. Uncomment these lines and replace each CHANGE_ME with your own value.
+# Make sure the database name is unique for each MarkUs instance.
+#production:
+#  adapter: postgresql
+#  host: localhost
+#  encoding: unicode
+#  database: markus_production
+#  username: CHANGE_ME
+#  password: CHANGE_ME

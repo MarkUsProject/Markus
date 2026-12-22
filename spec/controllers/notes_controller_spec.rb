@@ -195,6 +195,15 @@ describe NotesController do
       expect(response).to have_http_status :ok
     end
 
+    context 'POST on :new_update_groupings for an assignment in another course' do
+      it 'lists no groupings' do
+        other = create(:grouping_with_inviter, assignment: create(:assignment, course: create(:course)))
+        post_as @ta, :new_update_groupings, params: { course_id: course.id, assignment_id: other.assessment_id },
+                                            format: :js
+        expect(assigns(:groupings)).to be_empty
+      end
+    end
+
     context 'GET on :noteable_object_selector' do
       it 'for Groupings' do
         get_as @ta, :noteable_object_selector, params: { course_id: course.id, noteable_type: 'Grouping' }

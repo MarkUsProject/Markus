@@ -76,6 +76,14 @@ The `default` and `color` formats contain the same information on a single line 
 
 When the web server finishes handling a request, it writes a single entry with the message `Completed #<action>` at the `info` level. Its payload contains the controller and action that handled the request, the request's parameters (with the values of sensitive parameters such as passwords replaced with `[FILTERED]`), the HTTP method, path, and response status, and how long the request took. The `Started`, `Processing`, and `Rendered` entries for each request are written at the `debug` level.
 
+### Role and permission changes
+
+MarkUs writes an `info` entry whenever a role is created (`Role created`), deleted (`Role deleted`), or changes its `hidden` status, section, or grace credits (`Role updated`). It writes a `Grader permission updated` entry when the permissions of a TA change. The payload holds the ids of the role, user, and course. Update entries list each changed field with its `old` and `new` value, and the entry for a new TA includes its first permissions. Changes to the email preferences of a role are not logged.
+
+These entries are written by the models, so they cover changes made through the web interface, the API, file uploads, and rake tasks. The `ip` tag is present whenever the change is made during a request, and the `user_name` tag is present if `logging.tag_with_usernames` is true and the request used a session. Changes made through the API, a background job, or a rake task have no `user_name` tag.
+
+An LTI roster sync hides the students who are inactive in the LMS or missing from it. MarkUs then writes a single `Roles hidden` entry with the id of the course (`course_id`) and the ids of the newly hidden roles (`role_ids`). A sync that hides nobody new skips the entry.
+
 ## Log rotation
 
 MarkUs does not rotate or delete its log file. We recommend using [logrotate](https://linux.die.net/man/8/logrotate) to rotate, compress, and delete old log files, with the `copytruncate` option, since MarkUs keeps the log file open while it is running.
