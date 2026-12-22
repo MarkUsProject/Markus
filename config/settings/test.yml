@@ -1,4 +1,9 @@
 rails:
+  # Test values alone; a server sets its own (see the configuration docs)
+  active_record_encryption:
+    primary_key: 4rKrN41ue8XwpFdqJszyajCnGAJbCWRH
+    deterministic_key: 4G7YHQf7B80pblQjTvpSD1fkyr3OgjZA
+    key_derivation_salt: x8B6A1lSDigl53m84VZf5sKCgvQC7fDm
   cache_classes: true
   eager_load: false
   consider_all_requests_local: true

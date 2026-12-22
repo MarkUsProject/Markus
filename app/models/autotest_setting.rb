@@ -14,6 +14,10 @@
 class AutotestSetting < ApplicationRecord
   include AutomatedTestsHelper::AutotestApi
 
+  # MarkUs sends this key to the autotester, so it is encrypted rather than hashed. Without encryption keys it stays
+  # in plain text, so that a server upgraded before it sets the keys keeps working.
+  encrypts :api_key if Rails.configuration.x.database_encryption
+
   validates :url, presence: true
   validate :url_is_http, if: -> { url.present? }
   before_create :register_autotester

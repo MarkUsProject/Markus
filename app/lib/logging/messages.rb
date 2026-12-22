@@ -11,6 +11,9 @@ module Logging
     ROLE_SWITCH_ENDED = 'Role switch ended'.freeze
     ACCESS_DENIED = 'Access denied'.freeze
 
+    # Configuration
+    ENCRYPTION_KEYS_MISSING = 'Encryption keys missing, so database secrets stay in plain text'.freeze
+
     # Grading
     VIEWED_SUBMISSION = 'Viewed submission'.freeze
     VIEWED_RESULTS = 'Viewed results'.freeze

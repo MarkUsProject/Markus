@@ -96,6 +96,18 @@ module Markus
 
     config.force_ssl = Settings.rails.force_ssl
 
+    # Keys for encrypting secrets in the database, such as autotester API keys. Without them, those secrets stay in
+    # plain text (see config/initializers/active_record_encryption.rb).
+    encryption_keys = Settings.rails.active_record_encryption
+    config.x.database_encryption = encryption_keys&.primary_key.present?
+    if config.x.database_encryption
+      config.active_record.encryption.primary_key = encryption_keys.primary_key.to_s
+      config.active_record.encryption.deterministic_key = encryption_keys.deterministic_key&.to_s
+      config.active_record.encryption.key_derivation_salt = encryption_keys.key_derivation_salt.to_s
+    end
+    # Secrets saved before encryption was set up still read
+    config.active_record.encryption.support_unencrypted_data = true
+
     # The rails_performance engine reads these in its own initializers (to decide whether to
     # add its middleware, metrics subscriber, etc.), so they must be set before those run.
     config.before_initialize do

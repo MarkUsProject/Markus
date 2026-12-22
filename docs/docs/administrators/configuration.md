@@ -44,6 +44,10 @@ rails:
   eager_load: # boolean indicating whether to eager load namespaces
   consider_all_requests_local: # boolean indicating whether to display detailed debugging information on an error
   hosts: # (optional) list of hosts to allow when checking for Host header attacks (if empty, no checks are made)
+  active_record_encryption: # (optional, recommended) keys for encrypting secrets in the database (see "Database Encryption" below)
+    primary_key:
+    deterministic_key:
+    key_derivation_salt:
   force_ssl: # boolean indicating that all traffic must be sent over ssl
   log_level: # log level (one of: debug info warn error fatal unknown)
   cache_store: # cache store name (redis_cache_store is recommended because MarkUs already uses redis elsewhere)
@@ -283,6 +287,22 @@ One setting option can only be changed by an environment variable. To set the re
 ```sh
 RAILS_RELATIVE_URL_ROOT=/csc108 bundle exec rails server
 ```
+
+## Database Encryption
+
+MarkUs encrypts secrets that it stores in the database, such as the API key each autotester gives it. Encryption uses the three keys under `rails.active_record_encryption`. Without them, these secrets stay in plain text, and MarkUs logs a warning each time it starts.
+
+To set up encryption:
+
+1. Make the keys with `bin/rails db:encryption:init`. Keep a copy with your database backups: without the keys, MarkUs cannot read the encrypted secrets.
+2. Set them in your settings file, or with environment variables such as `MARKUS__RAILS__ACTIVE_RECORD_ENCRYPTION__PRIMARY_KEY`.
+3. Restart MarkUs, then encrypt the secrets saved before this step:
+
+```console
+bundle exec rake markus:encrypt_autotest_keys
+```
+
+Secrets saved before encryption was set up keep working until you run the task.
 
 ## Error Notification Emails
 
