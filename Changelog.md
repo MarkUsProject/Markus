@@ -3,6 +3,7 @@
 ## [unreleased]
 
 ### 🛡️ Security
+- Stopped returning the details of failed Jupyter requests to the client, and logged them instead (#8385)
 - Generated the LTI launch nonce and state with a cryptographically secure random generator (#8363)
 - Limited the assignment lookup when matching scanned exams to students to assignments in the current course (#8362)
 - Limited the note type on note creation to grouping, student, and assignment notes (#8361)
