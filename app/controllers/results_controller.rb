@@ -555,7 +555,7 @@ class ResultsController < ApplicationController
       if current_role.student?
         @prs = @grouping.peer_reviews.where(results: { released_to_students: true })
       else
-        @reviewer = Grouping.find(params[:reviewer_grouping_id])
+        @reviewer = @assignment.pr_assignment.groupings.find(params[:reviewer_grouping_id])
         @prs = @reviewer.peer_reviews_to_others
       end
 
