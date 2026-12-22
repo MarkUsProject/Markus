@@ -42,6 +42,7 @@ module Logging
     # Submissions
     COLLECTING_SUBMISSION = 'Collecting submission'.freeze
     SUBMISSION_COLLECTION_PROCESS_DONE = 'Submission collection process done'.freeze
+    JUPYTER_REQUEST_FAILED = 'Jupyter request failed'.freeze
 
     # Exam templates
     GENERATING_EXAM_COPY = 'Generating exam copy'.freeze
