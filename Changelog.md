@@ -36,6 +36,7 @@
 - Required an issuer for LTI launches, so that the issuer check is never skipped (#8395)
 - Added CSV cell sanitization to prevent formula injection in CSV exports (#8280)
 - Ignored the remote authentication header when remote authentication is not configured (#8269)
+- Logged role creation, deletion, and changes, and changes to TA permissions (#8370)
 - Restricted grader access to annotations to the groups they grade, and limited annotation results to the current course (#8264)
 - Limited LTI deployment deletes, roster syncs, and grade columns to the current course (#8241)
 

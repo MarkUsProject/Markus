@@ -58,6 +58,12 @@ class Role < ApplicationRecord
   validates :receives_results_emails, inclusion: { in: [true, false] }
   validates :user_id, uniqueness: { scope: :course_id }
   after_update_commit :update_repo_permissions
+  after_create_commit :log_role_created
+  after_update_commit :log_role_updated
+  after_destroy_commit :log_role_deleted
+
+  # The fields whose changes are written to the log. The email preferences are left out on purpose.
+  AUDITED_FIELDS = %w[hidden section_id grace_credits].freeze
 
   # Helper methods -----------------------------------------------------
 
@@ -146,5 +152,29 @@ class Role < ApplicationRecord
 
   def update_repo_permissions
     Repository.get_class.update_permissions if saved_change_to_hidden?
+  end
+
+  def audit_payload
+    { role_id: id, role_type: type, user_id: user_id, course_id: course_id }
+  end
+
+  # Extra details written when the role is created. Subclasses add their own.
+  def creation_details
+    {}
+  end
+
+  def log_role_created
+    logger.info(Logging::Messages::ROLE_CREATED,
+                **audit_payload, hidden: hidden, section_id: section_id, grace_credits: grace_credits,
+                                 **creation_details)
+  end
+
+  def log_role_updated
+    changes = saved_changes.slice(*AUDITED_FIELDS).transform_values { |old, new| { old: old, new: new } }
+    logger.info(Logging::Messages::ROLE_UPDATED, **audit_payload, changes: changes) unless changes.empty?
+  end
+
+  def log_role_deleted
+    logger.info(Logging::Messages::ROLE_DELETED, **audit_payload)
   end
 end
