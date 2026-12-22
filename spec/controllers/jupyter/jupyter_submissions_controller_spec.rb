@@ -81,6 +81,47 @@ describe Jupyter::JupyterSubmissionsController do
       expect(response).to have_http_status :unauthorized
     end
 
+    context 'when the JupyterHub identity lookup fails' do
+      let(:details) { 'internaldetails' }
+      let(:hub_user_url) { "#{origin}/hub/api/user" }
+
+      shared_examples 'a failed lookup that hides its details' do |message_key|
+        it 'returns a generic message' do
+          post :create_session, params: { jupyter: jupyter_params }
+
+          expect(response).to have_http_status :unauthorized
+          expect(response.parsed_body['message']).to eq I18n.t(message_key)
+          expect(response.body).not_to include(details)
+        end
+
+        it 'logs the details' do
+          events = capture_semantic_logger_events { post :create_session, params: { jupyter: jupyter_params } }
+          event = events.find { |e| e.message == Logging::Messages::JUPYTER_REQUEST_FAILED }
+
+          expect(event).to be_a_semantic_logger_event(level: :warn, payload_includes: { uri: hub_user_url })
+          expect(event.payload[:details]).to include(details)
+        end
+      end
+
+      context 'with an HTTP error' do
+        before { stub_request(:get, hub_user_url).to_return(status: 500, body: details) }
+
+        it_behaves_like 'a failed lookup that hides its details', 'jupyter.submit.request_failed'
+      end
+
+      context 'with a response that is not JSON' do
+        before { stub_request(:get, hub_user_url).to_return(status: 200, body: details) }
+
+        it_behaves_like 'a failed lookup that hides its details', 'jupyter.submit.invalid_json_response'
+      end
+
+      context 'with a connection error' do
+        before { stub_request(:get, hub_user_url).to_raise(SocketError.new(details)) }
+
+        it_behaves_like 'a failed lookup that hides its details', 'jupyter.submit.connection_failed'
+      end
+    end
+
     it 'returns 404 when the JupyterHub user has no matching MarkUs account' do
       stub_hub_identity(user_name: 'no-such-markus-user')
 
@@ -501,6 +542,7 @@ describe Jupyter::JupyterSubmissionsController do
       post :submit, params: base_submit_params.merge(assignment_id: enabled_assignment.id)
 
       expect(response).to have_http_status :bad_gateway
+      expect(response.parsed_body['message']).to eq I18n.t('jupyter.submit.request_failed')
     end
 
     it 'returns 422 when the repository rejects the submission' do
