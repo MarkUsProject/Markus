@@ -28,4 +28,17 @@ class GraderPermission < ApplicationRecord
   validates :manage_assessments, inclusion: { in: [true, false] }
   validates :manage_submissions, inclusion: { in: [true, false] }
   validates :run_tests, inclusion: { in: [true, false] }
+
+  AUDITED_FIELDS = %w[manage_assessments manage_submissions run_tests].freeze
+
+  after_update_commit :log_permission_updated
+
+  private
+
+  def log_permission_updated
+    changes = saved_changes.slice(*AUDITED_FIELDS).transform_values { |old, new| { old: old, new: new } }
+    return if changes.empty?
+    logger.info(Logging::Messages::GRADER_PERMISSION_UPDATED, role_id: role_id, course_id: ta.course_id,
+                                                              changes: changes)
+  end
 end

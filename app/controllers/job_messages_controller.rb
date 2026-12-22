@@ -8,7 +8,7 @@ class JobMessagesController < ApplicationController
       session[:job_id] = nil
     elsif status.completed?
       status[:progress] = status[:total]
-      completed_message = status[:job_class].completed_message(status)
+      completed_message = (ApplicationJob.from_status(status) || ApplicationJob).completed_message(status)
       if completed_message.is_a?(Hash)
         flash_message(:success, **completed_message)
       else
@@ -30,7 +30,7 @@ class JobMessagesController < ApplicationController
   def flash_job_messages(status)
     flash_message(:error, status[:exception][:message]) if status[:exception].present?
     flash_message(:warning, status[:warning_message]) if status[:warning_message].present?
-    current_status = status[:job_class]&.show_status(status)
+    current_status = ApplicationJob.from_status(status)&.show_status(status)
     if current_status.nil? || session[:job_id].nil?
       hide_flash :notice
     else

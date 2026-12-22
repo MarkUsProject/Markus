@@ -111,11 +111,15 @@ module LtiHelper
     missing_ids = all_linked_lti_ids - processed_lti_ids
     ids_to_hide = (lms_inactive_ids + missing_ids).uniq
     if ids_to_hide.any?
-      Student.joins(user: :lti_users)
-             .where(course: course,
-                    'lti_users.lti_client_id': lti_deployment.lti_client_id,
-                    'lti_users.lti_user_id': ids_to_hide)
-             .update_all(hidden: true)
+      role_ids = Student.joins(user: :lti_users)
+                        .where(course: course,
+                               hidden: false,
+                               'lti_users.lti_client_id': lti_deployment.lti_client_id,
+                               'lti_users.lti_user_id': ids_to_hide)
+                        .distinct.ids
+      Student.where(id: role_ids).update_all(hidden: true)
+      # update_all skips the callback that logs changes to a role
+      Rails.logger.info(Logging::Messages::ROLES_HIDDEN, course_id: course.id, role_ids: role_ids) if role_ids.any?
     end
     error
   end
