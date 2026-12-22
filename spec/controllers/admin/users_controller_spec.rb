@@ -257,6 +257,12 @@ describe Admin::UsersController do
         expect(expected_user_data).to eq(created_user_data)
       end
 
+      it 'ignores an id' do
+        params[:user][:id] = 2_000_000
+        post_as admin, :create, params: params
+        expect(User.find_by(user_name: 'Spiderman').id).not_to eq 2_000_000
+      end
+
       it 'does not create the user when non type related information is invalid' do
         post_as admin, :create, params: invalid_non_type_params
         created_user = User.find_by(user_name: 'notValidUser')
