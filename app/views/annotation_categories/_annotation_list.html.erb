@@ -31,7 +31,6 @@
   <%= javascript_tag nonce: true do %>
     $('#annotation_list').sortable({
       axis: 'y',
-      cursor: 'move',
       handle: '.fa-grip-vertical',
       items: '> li',
       start: function(event, ui) {

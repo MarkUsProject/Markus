@@ -78,8 +78,8 @@ Config.setup do |config|
             optional(:key).filled(:string)
             optional(:path).filled(:string)
             optional(:expire_after).value(:integer, gt?: 0)
-            optional(:secure).filled(:bool)
-            optional(:same_site).filled(:string)
+            required(:secure).filled(:bool)
+            required(:same_site).filled(:string)
             optional(:secret).filled(:string)
           end
         end
@@ -133,6 +133,7 @@ Config.setup do |config|
       optional(:remote_auth_login_url).filled(:string)
       optional(:remote_auth_login_name).filled(:string)
       optional(:local_auth_login_name).filled(:string)
+      optional(:local_auth_login_secondary).filled(:bool)
       required(:logout_redirect).filled(:string)
       optional(:student_csv_order).array(
         included_in?: %w[user_name last_name first_name section_name id_number email]

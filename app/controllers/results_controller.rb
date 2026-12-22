@@ -5,8 +5,9 @@ class ResultsController < ApplicationController
   authorize :criterion_id, through: :criterion_id_param
 
   content_security_policy only: [:edit, :view_marks] do |p|
-    # required because heic-convert creates an image as a blob
-    p.img_src :self, :blob
+    # blob: is required because heic-convert creates an image as a blob;
+    # data: is for the images that webpack inlines into the compiled CSS
+    p.img_src :self, :blob, :data
     p.frame_src(*SubmissionsController::PERMITTED_IFRAME_SRC)
   end
 
@@ -554,7 +555,7 @@ class ResultsController < ApplicationController
       if current_role.student?
         @prs = @grouping.peer_reviews.where(results: { released_to_students: true })
       else
-        @reviewer = Grouping.find(params[:reviewer_grouping_id])
+        @reviewer = @assignment.pr_assignment.groupings.find(params[:reviewer_grouping_id])
         @prs = @reviewer.peer_reviews_to_others
       end
 

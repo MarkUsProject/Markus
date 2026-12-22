@@ -270,7 +270,7 @@ module AutomatedTestsHelper
       raise LimitExceededException if res.code == '429'
       if res.is_a?(Net::HTTPSuccess)
         results = JSON.parse(res.body)
-        add_feedback_data(results, settings_id, test_id, assignment.course.autotest_setting)
+        add_feedback_data(results, settings_id, test_run, assignment.course.autotest_setting)
         test_run.update_results!(results)
       else
         test_run.failure(res.body)
@@ -306,21 +306,30 @@ module AutomatedTestsHelper
       req['Content-Type'] = 'application/json'
     end
 
-    # Gets the feedback file data from the autotester for the TestRun with autotest_test_id = +test_id+
-    # and adds it to the +results+ hash.
-    def add_feedback_data(results, settings_id, test_id, autotest_setting)
+    # Gets the feedback file data from the autotester for +test_run+ and adds it to the +results+ hash.
+    # A feedback file that cannot be fetched is left out, so that the test results are still saved
+    # (the autotester has already discarded them), and a message about it is added to the results' error,
+    # which becomes the test run's problems.
+    def add_feedback_data(results, settings_id, test_run, autotest_setting)
       return if results['test_groups'].blank?
 
+      test_id = test_run.autotest_test_id
       results['test_groups'].each do |result|
-        result['feedback']&.each do |feedback|
+        result['feedback']&.reject! do |feedback|
           feedback_id = feedback['id']
-          next if feedback_id.nil?
+          next false if feedback_id.nil?
 
           uri = URI("#{autotest_setting.url}/settings/#{settings_id}/test/#{test_id}/feedback/#{feedback_id}")
           req = Net::HTTP::Get.new(uri)
           set_headers(req, autotest_setting.api_key)
           res = send_request!(req, uri)
           feedback['content'] = res.body
+          false
+        rescue StandardError => e
+          logger.error(Logging::Messages::FEEDBACK_FILE_RETRIEVAL_FAILED, test_run_id: test_run.id, details: e.message)
+          problem = I18n.t('automated_tests.results.feedback_file_retrieval_failed', filename: feedback['filename'])
+          results['error'] = [results['error'].presence, problem].compact.join("\n")
+          true
         end
       end
     end

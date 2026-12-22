@@ -1,2 +1,1 @@
-<%= sanitize(inline_svg_data_uris(@html_content),
-             scrubber: Rails::HTML::TargetScrubber.new(prune: true)) %>
+<%= sanitize_rendered_html(inline_svg_data_uris(@html_content)) %>

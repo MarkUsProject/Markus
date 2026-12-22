@@ -1,0 +1,25 @@
+<%# locals: user_login - the user name to prefill
+            hidden     - whether the form starts hidden (shown by clicking the local login button)
+            focus      - whether the form takes the initial keyboard focus %>
+<%= form_tag({ action: 'login' },
+             { id: 'local-login-form', class: hidden ? 'no-display' : '' }) do %>
+  <%= text_field_tag 'user_login',
+                     nil,
+                     placeholder: User.human_attribute_name(:user_name),
+                     'aria-label': User.human_attribute_name(:user_name),
+                     autocomplete: 'off',
+                     autocorrect: 'off',
+                     autocapitalize: 'off',
+                     autofocus: focus && user_login.blank?,
+                     value: user_login %>
+  <%= password_field_tag 'user_password',
+                         nil,
+                         placeholder: t('main.password'),
+                         'aria-label': t('main.password'),
+                         autofocus: focus && user_login.present?,
+                         autocomplete: 'off' %>
+  <div class='submit'>
+    <%= submit_tag t('main.log_in'),
+                   data: { disable_with: t('main.logging_in') } %>
+  </div>
+<% end %>

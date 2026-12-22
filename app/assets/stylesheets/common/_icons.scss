@@ -66,3 +66,10 @@ a[role='button'] > .fa-layers {
   height: 20px;
   margin-right: 1em;
 }
+
+// The item being dragged (set here rather than with jQuery UI's cursor option,
+// which injects a <style> element that the CSP blocks)
+.sortable .ui-sortable-helper,
+.sortable .ui-sortable-helper * {
+  cursor: grabbing;
+}

@@ -154,11 +154,28 @@ describe LtiKeyStore do
       expect(File.stat(path).mode & 0o777).to eq(0o600)
     end
 
+    it 'creates the key directory with owner-only permissions' do
+      nested = File.join(tmp_dir, 'nested')
+      allow(Settings.lti.rotation).to receive(:key_dir).and_return(nested)
+      LtiKeyStore.rotate!
+      expect(File.stat(nested).mode & 0o777).to eq(0o700)
+    end
+
     it 'creates the key directory if it does not exist' do
       nested = File.join(tmp_dir, 'nested')
       allow(Settings.lti.rotation).to receive(:key_dir).and_return(nested)
       LtiKeyStore.rotate!
       expect(Dir.exist?(nested)).to be true
+    end
+  end
+
+  describe '.restrict_permissions!' do
+    it 'makes existing key files and the key directory owner-only' do
+      path = write_key(1.day.ago)
+      File.chmod(0o644, path)
+      File.chmod(0o755, tmp_dir)
+      LtiKeyStore.restrict_permissions!
+      expect([File.stat(path).mode & 0o777, File.stat(tmp_dir).mode & 0o777]).to eq [0o600, 0o700]
     end
   end
 
@@ -176,6 +193,13 @@ describe LtiKeyStore do
     it 'does not rotate when the current key is within its max age' do
       write_key(89.days.ago)
       expect { LtiKeyStore.rotate_if_due! }.not_to(change { LtiKeyStore.key_paths.length })
+    end
+
+    it 'makes existing key files owner-only even when it does not rotate' do
+      path = write_key(1.day.ago)
+      File.chmod(0o644, path)
+      LtiKeyStore.rotate_if_due!
+      expect(File.stat(path).mode & 0o777).to eq(0o600)
     end
 
     it 'returns nil when no rotation occurs' do

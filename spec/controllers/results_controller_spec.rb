@@ -667,6 +667,14 @@ describe ResultsController do
       end
       let(:groupings) { [grouping1, grouping2, grouping3] }
 
+      # Give the submissions distinct, increasing timestamps in grouping order, rather than relying on
+      # the clock advancing between factory calls
+      before do
+        groupings.each_with_index do |grouping, i|
+          grouping.current_submission_used.update!(revision_timestamp: (groupings.size - i).hours.ago)
+        end
+      end
+
       context 'order by group name' do
         context 'Descending Order' do
           context 'direction = 1' do
@@ -2823,6 +2831,36 @@ describe ResultsController do
             expect(returned_grouping_ids).to include(grouping1.id, grouping2.id, grouping3.id, grouping4.id)
           end
         end
+      end
+    end
+  end
+
+  describe '#view_marks with a reviewer_grouping_id' do
+    subject do
+      get_as instructor, :view_marks, params: { course_id: peer_review.course.id, id: peer_review.result_id,
+                                                reviewer_grouping_id: reviewer.id }
+    end
+
+    let(:peer_review) { create(:peer_review) }
+    let(:instructor) { create(:instructor, course: peer_review.course) }
+
+    # The policy allows only the members of the reviewed group, so this lookup is a second line of defence.
+    before { allow_any_instance_of(ResultPolicy).to receive(:view_marks?).and_return(true) }
+
+    context 'of a group in the peer review assignment' do
+      let(:reviewer) { peer_review.reviewer }
+
+      it 'assigns the reviewer' do
+        subject
+        expect(assigns(:reviewer)).to eq reviewer
+      end
+    end
+
+    context 'of a group in another course' do
+      let(:reviewer) { create(:grouping, assignment: create(:assignment, course: create(:course))) }
+
+      it 'does not find the reviewer' do
+        expect { subject }.to raise_error(ActiveRecord::RecordNotFound)
       end
     end
   end

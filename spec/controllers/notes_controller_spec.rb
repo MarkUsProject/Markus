@@ -195,6 +195,15 @@ describe NotesController do
       expect(response).to have_http_status :ok
     end
 
+    context 'POST on :new_update_groupings for an assignment in another course' do
+      it 'lists no groupings' do
+        other = create(:grouping_with_inviter, assignment: create(:assignment, course: create(:course)))
+        post_as @ta, :new_update_groupings, params: { course_id: course.id, assignment_id: other.assessment_id },
+                                            format: :js
+        expect(assigns(:groupings)).to be_empty
+      end
+    end
+
     context 'GET on :noteable_object_selector' do
       it 'for Groupings' do
         get_as @ta, :noteable_object_selector, params: { course_id: course.id, noteable_type: 'Grouping' }
@@ -366,6 +375,14 @@ describe NotesController do
         expect(assigns(:assignments)).not_to be_nil
         expect(assigns(:groupings)).not_to be_nil
         expect(assigns(:students)).to be_nil
+      end
+
+      it 'rejects a noteable_type that is not allowed' do
+        expect do
+          post_as @instructor, :create, params: { course_id: course.id, noteable_type: 'User',
+                                                  note: { notes_message: 'hi', noteable_id: @instructor.user_id } }
+        end.not_to(change { Note.count })
+        expect(response).to have_http_status :unprocessable_content
       end
 
       it 'with good Grouping data' do
