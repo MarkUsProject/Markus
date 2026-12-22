@@ -4,6 +4,10 @@ rails:
     primary_key: 4rKrN41ue8XwpFdqJszyajCnGAJbCWRH
     deterministic_key: 4G7YHQf7B80pblQjTvpSD1fkyr3OgjZA
     key_derivation_salt: x8B6A1lSDigl53m84VZf5sKCgvQC7fDm
+  force_ssl: false # Local servers use plain http
+  session_store:
+    args:
+      secure: false
   cache_classes: true
   eager_load: false
   consider_all_requests_local: true

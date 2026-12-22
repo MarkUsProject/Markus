@@ -83,8 +83,8 @@ Config.setup do |config|
             optional(:key).filled(:string)
             optional(:path).filled(:string)
             optional(:expire_after).value(:integer, gt?: 0)
-            optional(:secure).filled(:bool)
-            optional(:same_site).filled(:string)
+            required(:secure).filled(:bool)
+            required(:same_site).filled(:string)
             optional(:secret).filled(:string)
           end
         end

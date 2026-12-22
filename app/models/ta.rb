@@ -55,4 +55,8 @@ class Ta < Role
   def create_grader_permission
     self.grader_permission ||= GraderPermission.new
   end
+
+  def creation_details
+    { grader_permission: grader_permission.slice(*GraderPermission::AUDITED_FIELDS) }
+  end
 end
