@@ -22,7 +22,7 @@
 
 <% content_for :title do %>
     <%= t('submissions.student.file_manager',
-          short_identifier: sanitize(@assignment.short_identifier)) %>
+          short_identifier: @assignment.short_identifier) %>
 <% end %>
 
 <div id='file_manager'></div>

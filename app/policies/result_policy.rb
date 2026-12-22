@@ -70,6 +70,8 @@ class ResultPolicy < ApplicationPolicy
 
   # This is a separate policy function because it reports a specific error message on failure
   def view_with_result_token?
-    check?(:member?, record.submission.grouping) && record.view_token == view_token && !record.view_token_expired?
+    check?(:member?, record.submission.grouping) &&
+      ActiveSupport::SecurityUtils.secure_compare(record.view_token, view_token.to_s) &&
+      !record.view_token_expired?
   end
 end
