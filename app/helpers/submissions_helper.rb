@@ -1,4 +1,7 @@
 module SubmissionsHelper
+  # HTML elements that collect input from the person viewing the page
+  INPUT_ELEMENTS = %w[form input button select option optgroup textarea datalist].freeze
+
   include RepositoryHelper
 
   def find_appropriate_grouping(assignment, params)
@@ -108,5 +111,13 @@ module SubmissionsHelper
       message = "#{HttpStatusHelper::ERROR_CODE['message']['500']}\n\n#{message_string}"
       render 'shared/http_status', locals: { code: '500', message: message }, status: :internal_server_error
     end
+  end
+
+  # Sanitizes the HTML of a converted notebook or RMarkdown file, which a student wrote. Input elements are removed as
+  # well as scripts, so that the file cannot show a grader a convincing login form.
+  def sanitize_rendered_html(html)
+    scrubber = Rails::HTML::PermitScrubber.new(prune: true)
+    scrubber.tags = Loofah::HTML5::SafeList::ALLOWED_ELEMENTS.to_a - INPUT_ELEMENTS
+    sanitize(html, scrubber: scrubber)
   end
 end

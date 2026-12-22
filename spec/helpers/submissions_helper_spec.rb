@@ -22,4 +22,20 @@ describe SubmissionsHelper do
       expect(file_info[:url].match(%r{/assignments/(\d*)/})[1]).to eq(assignment.id.to_s)
     end
   end
+
+  describe '#sanitize_rendered_html' do
+    it 'removes the elements that collect input' do
+      html = '<p>Result</p><form action="https://example.com"><input name="password"><button>Log in</button></form>'
+      expect(helper.sanitize_rendered_html(html)).to eq '<p>Result</p>'
+    end
+
+    it 'removes scripts' do
+      expect(helper.sanitize_rendered_html('<p>Result</p><script>alert(1)</script>')).to eq '<p>Result</p>'
+    end
+
+    it 'keeps the text and the style of a table' do
+      html = '<table style="text-align:right;"><tbody><tr><td>1</td></tr></tbody></table>'
+      expect(helper.sanitize_rendered_html(html)).to eq html
+    end
+  end
 end

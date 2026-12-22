@@ -11,6 +11,13 @@ module Logging
     ROLE_SWITCH_ENDED = 'Role switch ended'.freeze
     ACCESS_DENIED = 'Access denied'.freeze
 
+    # Roles
+    ROLE_CREATED = 'Role created'.freeze
+    ROLE_UPDATED = 'Role updated'.freeze
+    ROLE_DELETED = 'Role deleted'.freeze
+    ROLES_HIDDEN = 'Roles hidden'.freeze
+    GRADER_PERMISSION_UPDATED = 'Grader permission updated'.freeze
+
     # Grading
     VIEWED_SUBMISSION = 'Viewed submission'.freeze
     VIEWED_RESULTS = 'Viewed results'.freeze
