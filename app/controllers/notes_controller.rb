@@ -92,18 +92,21 @@ class NotesController < ApplicationController
   def noteable_object_selector
     case params[:noteable_type]
     when 'Student'
+      partial = 'student'
       @students = current_course.students.joins(:user).order(:user_name)
     when 'Assignment'
+      partial = 'assignment'
       @assignments = current_course.assignments
     when 'Grouping'
+      partial = 'grouping'
       new_retrieve
     else
       # default to groupings if all else fails.
-      params[:noteable_type] = 'Grouping'
+      partial = 'grouping'
       flash_message(:error, I18n.t('notes.new.invalid_selector'))
       new_retrieve
     end
-    render 'noteable_object_selector', formats: [:js], handlers: [:erb]
+    render 'noteable_object_selector', formats: [:js], handlers: [:erb], locals: { partial: partial }
   end
 
   def edit

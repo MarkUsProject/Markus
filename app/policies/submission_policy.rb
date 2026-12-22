@@ -47,8 +47,8 @@ class SubmissionPolicy < ApplicationPolicy
 
   # This is a separate policy function because it reports a specific error message on failure
   def view_with_result_token?
-    check?(:member?,
-           record.current_result.grouping) && record.current_result.view_token == view_token &&
+    check?(:member?, record.current_result.grouping) &&
+      ActiveSupport::SecurityUtils.secure_compare(record.current_result.view_token, view_token.to_s) &&
       !record.current_result.view_token_expired?
   end
 

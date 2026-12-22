@@ -36,9 +36,9 @@
 
 <% content_for :title do %>
   <% if @assignment.is_peer_review? %>
-    <%= PeerReview.model_name.human.pluralize %>: <%= sanitize(@assignment.parent_assignment.short_identifier) %>
+    <%= PeerReview.model_name.human.pluralize %>: <%= @assignment.parent_assignment.short_identifier %>
   <% else %>
-    <%= "#{Submission.model_name.human.pluralize}: #{sanitize(@assignment.short_identifier)}" %>
+    <%= "#{Submission.model_name.human.pluralize}: #{@assignment.short_identifier}" %>
   <% end %>
   <div class='title-help'>
     <p>

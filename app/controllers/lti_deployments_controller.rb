@@ -12,7 +12,7 @@ class LtiDeploymentsController < ApplicationController
 
   def launch
     if params[:client_id].blank? || params[:login_hint].blank? ||
-      params[:target_link_uri].blank? || params[:lti_message_hint].blank?
+      params[:target_link_uri].blank? || params[:lti_message_hint].blank? || params[:iss].blank?
       head :unprocessable_content
       return
     end
@@ -54,7 +54,8 @@ class LtiDeploymentsController < ApplicationController
     if request.post?
       lti_launch_data = JSON.parse(cookies.encrypted[:lti_launch_data]).symbolize_keys
 
-      if params[:id_token].blank? || params[:state] != lti_launch_data[:state]
+      # JWT.decode skips the issuer check when the expected issuer is nil
+      if params[:id_token].blank? || params[:state] != lti_launch_data[:state] || lti_launch_data[:iss].blank?
         render 'shared/http_status', locals: { code: '422', message: I18n.t('lti.config_error') },
                                      layout: false
         return

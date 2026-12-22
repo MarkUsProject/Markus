@@ -4,7 +4,7 @@ module Admin
     default_rule :manage?
 
     skip_pre_check :role_exists?
-    pre_check :admin_user?
+    pre_check :require_admin_user?
 
     def manage?
       real_user.admin_user?
