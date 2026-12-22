@@ -22,6 +22,7 @@
 - Restricted graders to setting the marking state of the groups they grade, and limited peer review marking states to the current assignment (#8267)
 - Restricted graders to running tests on the groups they grade (#8266)
 - Restricted the LTI key folder and existing LTI key files to the owner, and made the daily key check repair loose permissions (#8367)
+- Limited new autotester urls to the hosts in the `autotest.domains` setting; an empty list allows every host (#8412)
 - Limited reused annotation texts to the categories of the current assignment and the grader's own one-time texts (#8304)
 - Added CSV cell sanitization to prevent formula injection in CSV exports (#8280)
 - Ignored the remote authentication header when remote authentication is not configured (#8269)
