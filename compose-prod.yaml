@@ -1,3 +1,5 @@
+# A demo of a production layout. Replace the passwords, the settings, and the httpd configuration before using it for
+# a real deployment. It needs a SECRET_KEY_BASE environment variable: run "openssl rand -hex 64" to make a value.
 services:
   app: &app
     build:
@@ -20,7 +22,7 @@ services:
     environment:
       - PGDATABASE=markus_production
       - PGDATABASETEST=markus_test
-      - SECRET_KEY_BASE=1 # change this to something secure and/or use a secret to set this
+      - SECRET_KEY_BASE=${SECRET_KEY_BASE:?Set SECRET_KEY_BASE to a long random value}
       - PGUSER=postgres
       - PGHOST=postgres
       - PGPASSWORD=docker # change this to something secure and/or use a secret to set this
