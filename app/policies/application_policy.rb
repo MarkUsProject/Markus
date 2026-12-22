@@ -32,6 +32,10 @@ class ApplicationPolicy < ActionPolicy::Base
     deny! if role&.hidden
   end
 
+  def require_admin_user?
+    deny! unless real_user.admin_user?
+  end
+
   # policies used to render menu bars (visible everywhere)
 
   def view_instructor_subtabs?
