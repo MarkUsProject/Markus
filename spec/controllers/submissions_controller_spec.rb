@@ -108,6 +108,20 @@ describe SubmissionsController do
     stub_const('SAMPLE_FILE_NAME', 'file.java'.freeze)
   end
 
+  describe '#browse title for a peer review assignment' do
+    render_views
+
+    it 'escapes the short identifier of the parent assignment' do
+      parent = create(:assignment_with_peer_review)
+      parent.update_column(:short_identifier, '<b>A1</b>')
+      get_as create(:instructor, course: parent.course), :browse,
+             params: { course_id: parent.course.id, assignment_id: parent.pr_assignment.id }, format: 'html'
+
+      expect(response).to have_http_status(:ok)
+      expect(response.parsed_body.css('b').map(&:text)).not_to include('A1')
+    end
+  end
+
   describe '#browse assigned-submissions filter' do
     render_views
 
