@@ -136,6 +136,16 @@ describe SubmissionPolicy do
         failed 'the view token does not match the record token' do
           let(:view_token) { "#{result.view_token}abc123" }
         end
+        failed 'there is no view token' do
+          let(:view_token) { nil }
+        end
+
+        it 'compares the view tokens in constant time' do
+          expect(ActiveSupport::SecurityUtils).to receive(:secure_compare).with(result.view_token, 'abc123')
+          SubmissionPolicy.new(record, role: role, real_user: role.user, view_token: 'abc123')
+            .apply(:view_with_result_token?)
+        end
+
         context 'the view token matches the record token' do
           let(:view_token) { result.view_token }
 
