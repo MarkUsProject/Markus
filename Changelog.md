@@ -76,6 +76,7 @@
 - Added additional details to the account settings and renamed the Settings dropdown to Account (#8207)
 
 ### 🐛 Bug fixes
+- Fixed group invites failing when a student's user name is entered with different capitalization (#8358)
 - Fixed a Content Security Policy violation when dragging to reorder criteria, annotation categories and annotation texts (#8383)
 - Fixed autocomplete menus (e.g. page numbers when fixing scan errors) stretching wider than their input (#8382)
 - Fixed some groups' tests being run twice when the autotester's rate limit was reached partway through sending a large batch of tests (#8331)

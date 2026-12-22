@@ -328,7 +328,10 @@ class Grouping < ApplicationRecord
       if m.include?('@') # email
         user = course.students.joins(:user).find_by('lower(users.email) = ?', m.downcase)
       else
-        user = course.students.joins(:user).find_by('users.user_name': m)
+        # User names are matched regardless of case. Since user names are only unique up to case,
+        # an exact match is preferred, and otherwise a match is only used if it is the only one.
+        matches = course.students.joins(:user).where('lower(users.user_name) = ?', m.downcase).to_a
+        user = matches.find { |student| student.user_name == m } || (matches.first if matches.one?)
         user_name = true
       end
       begin
