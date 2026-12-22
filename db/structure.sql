@@ -2329,7 +2329,8 @@ CREATE TABLE public.users (
     display_name character varying NOT NULL,
     locale character varying DEFAULT 'en'::character varying NOT NULL,
     theme integer DEFAULT 1 NOT NULL,
-    time_zone character varying NOT NULL
+    time_zone character varying NOT NULL,
+    api_key_digest character varying
 );
 
 
@@ -4061,6 +4062,13 @@ CREATE UNIQUE INDEX index_users_on_api_key ON public.users USING btree (api_key)
 
 
 --
+-- Name: index_users_on_api_key_digest; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX index_users_on_api_key_digest ON public.users USING btree (api_key_digest);
+
+
+--
 -- Name: index_users_on_email; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -4824,6 +4832,7 @@ ALTER TABLE ONLY public.submission_files
 SET search_path TO "$user", public;
 
 INSERT INTO "schema_migrations" (version) VALUES
+('20261222000000'),
 ('20261110055739'),
 ('20261106010918'),
 ('20261030000000'),

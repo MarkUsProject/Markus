@@ -180,8 +180,7 @@ describe Api::CoursesController do
     let!(:user) { build(:end_user) }
 
     before do
-      user.reset_api_key
-      request.env['HTTP_AUTHORIZATION'] = "MarkUsAuth #{user.api_key.strip}"
+      request.env['HTTP_AUTHORIZATION'] = "MarkUsAuth #{user.reset_api_key}"
     end
 
     it_behaves_like 'Get #index', :instructor
@@ -250,8 +249,7 @@ describe Api::CoursesController do
     let(:user) { build(:end_user) }
 
     before do
-      user.reset_api_key
-      request.env['HTTP_AUTHORIZATION'] = "MarkUsAuth #{user.api_key.strip}"
+      request.env['HTTP_AUTHORIZATION'] = "MarkUsAuth #{user.reset_api_key}"
     end
 
     it_behaves_like 'Get #index', :student
@@ -275,8 +273,7 @@ describe Api::CoursesController do
     let(:user) { build(:end_user) }
 
     before do
-      user.reset_api_key
-      request.env['HTTP_AUTHORIZATION'] = "MarkUsAuth #{user.api_key.strip}"
+      request.env['HTTP_AUTHORIZATION'] = "MarkUsAuth #{user.reset_api_key}"
     end
 
     it_behaves_like 'Get #index', :ta
@@ -300,8 +297,7 @@ describe Api::CoursesController do
     let(:admin_user) { create(:admin_user) }
 
     before do
-      admin_user.reset_api_key
-      request.env['HTTP_AUTHORIZATION'] = "MarkUsAuth #{admin_user.api_key.strip}"
+      request.env['HTTP_AUTHORIZATION'] = "MarkUsAuth #{admin_user.reset_api_key}"
     end
 
     context 'GET #index' do

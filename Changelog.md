@@ -12,6 +12,7 @@
 - Escaped HTML in flash messages, and changed the flash message response headers to hold the messages with no separator (#8356)
 - Required an admin login for the Resque dashboard when the scheduler is not initialized (#8364)
 - Limited fixing of scanned exam errors to the split PDF logs and pages of the current exam template (#8345)
+- Stored a SHA-256 digest of each API key in place of a usable key, and showed a new key once after a reset; keys made before keep working (#8413)
 - Logged a warning each time a user is denied access, naming the user, the page, and the permission rule (#8351)
 - Added `rack-attack` dependency to throttle login requests (#8306)
 - Escaped the autotest URL when the course form is updated after a URL change (#8366)

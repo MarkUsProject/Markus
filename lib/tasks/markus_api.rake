@@ -4,7 +4,7 @@ namespace :markus do
     print('Resetting API keys for Instructors and TAs...')
     users = Ta.all + Instructor.all
     users.each do |user|
-      unless user.api_key.nil?
+      unless user.api_key_digest.nil?
         user.reset_api_key
       end
     end

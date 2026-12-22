@@ -329,8 +329,7 @@ describe Api::RolesController do
 
     context 'As an instructor' do
       before do
-        instructor.reset_api_key
-        request.env['HTTP_AUTHORIZATION'] = "MarkUsAuth #{instructor.api_key.strip}"
+        request.env['HTTP_AUTHORIZATION'] = "MarkUsAuth #{instructor.reset_api_key}"
       end
 
       context 'GET index' do
@@ -498,8 +497,7 @@ describe Api::RolesController do
 
     context 'As an admin' do
       before do
-        admin.reset_api_key
-        request.env['HTTP_AUTHORIZATION'] = "MarkUsAuth #{admin.api_key.strip}"
+        request.env['HTTP_AUTHORIZATION'] = "MarkUsAuth #{admin.reset_api_key}"
       end
 
       context 'GET index' do

@@ -199,8 +199,7 @@ describe Api::AssignmentsController do
     let!(:instructor) { create(:instructor, course: course) }
 
     before do
-      instructor.reset_api_key
-      request.env['HTTP_AUTHORIZATION'] = "MarkUsAuth #{instructor.api_key.strip}"
+      request.env['HTTP_AUTHORIZATION'] = "MarkUsAuth #{instructor.reset_api_key}"
     end
 
     context 'GET #index' do
@@ -737,8 +736,7 @@ describe Api::AssignmentsController do
     let(:student) { create(:student, course: course) }
 
     before do
-      student.reset_api_key
-      request.env['HTTP_AUTHORIZATION'] = "MarkUsAuth #{student.api_key.strip}"
+      request.env['HTTP_AUTHORIZATION'] = "MarkUsAuth #{student.reset_api_key}"
     end
 
     context 'GET #index' do
@@ -930,8 +928,7 @@ describe Api::AssignmentsController do
     let!(:ta) { create(:ta, course: course) }
 
     before do
-      ta.reset_api_key
-      request.env['HTTP_AUTHORIZATION'] = "MarkUsAuth #{ta.api_key.strip}"
+      request.env['HTTP_AUTHORIZATION'] = "MarkUsAuth #{ta.reset_api_key}"
     end
 
     context 'GET #index' do

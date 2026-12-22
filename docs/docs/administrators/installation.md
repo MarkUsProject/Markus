@@ -422,7 +422,7 @@ Make sure that your web server configuration is updated to reflect this url as w
 
 ## Adding Users
 
-Users can be added and updated using the [API](../technical-guides/restful-api.md) but only as the admin user. To get the admin user's api key, run the following rake task:
+Users can be added and updated using the [API](../technical-guides/restful-api.md) but only as the admin user. To get the admin user's api key, run the following rake task. It prints a new key and stops the old one, since MarkUs stores only a digest of each key:
 
 ```sh
 RAILS_ENV=production ./bin/rails db:admin
@@ -430,7 +430,7 @@ RAILS_ENV=production ./bin/rails db:admin
 
 ## Creating courses
 
-Courses can be added and updated using the [API](../technical-guides/restful-api.md) but only as the admin user. To get the admin user's api key, run the following rake task:
+Courses can be added and updated using the [API](../technical-guides/restful-api.md) but only as the admin user. To get the admin user's api key, run the following rake task. It prints a new key and stops the old one, since MarkUs stores only a digest of each key:
 
 ```sh
 RAILS_ENV=production ./bin/rails db:admin

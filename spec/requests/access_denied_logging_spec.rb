@@ -13,8 +13,7 @@ describe 'Access denied logging' do
   end
 
   def api_headers(role)
-    role.user.reset_api_key
-    { 'Authorization' => "MarkUsAuth #{role.user.reload.api_key.strip}" }
+    { 'Authorization' => "MarkUsAuth #{role.user.reset_api_key}" }
   end
 
   context 'when a policy denies access' do

@@ -42,8 +42,7 @@ describe Api::SubmissionFilesController do
 
   context 'An authenticated request' do
     before do
-      instructor.reset_api_key
-      request.env['HTTP_AUTHORIZATION'] = "MarkUsAuth #{instructor.api_key.strip}"
+      request.env['HTTP_AUTHORIZATION'] = "MarkUsAuth #{instructor.reset_api_key}"
       group.access_repo do |repo|
         txn = repo.get_transaction(grouping.inviter.user_name)
         file_content.each_with_index do |content, i|
