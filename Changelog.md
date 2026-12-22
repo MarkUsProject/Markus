@@ -16,6 +16,7 @@
 - Escaped HTML in flash messages, and changed the flash message response headers to hold the messages with no separator (#8356)
 - Required an admin login for the Resque dashboard when the scheduler is not initialized (#8364)
 - Limited fixing of scanned exam errors to the split PDF logs and pages of the current exam template (#8345)
+- Chose the list shown on the new note form in the controller, rather than from the request (#8391)
 - Logged a warning each time a user is denied access, naming the user, the page, and the permission rule (#8351)
 - Made the admin check that runs before the admin course and user rules deny users who are not admins (#8388)
 - Added `rack-attack` dependency to throttle login requests (#8306)
