@@ -25,8 +25,7 @@ services:
       - PGHOST=postgres
       - PGPASSWORD=docker # change this to something secure and/or use a secret to set this
       - TZ=America/Toronto
-    ports:
-      - '3000:3000'
+    # No published ports: requests must go through the httpd service
     volumes:
       - app_data:/app/data/production
       - repos:/app/data/production/repos
@@ -50,7 +49,7 @@ services:
     environment:
       - TZ=America/Toronto
     command: /usr/sbin/sshd -D -e
-    user: root
+    user: root # sshd must run as root to read its host keys and to run AuthorizedKeysCommand as another user
     secrets:
       - source: markus.pg_service
         target: /home/markus/.pg_service.conf
@@ -64,7 +63,6 @@ services:
     command: bundle exec rails resque:work QUEUE=* TERM_CHILD=1
     depends_on:
       - redis
-    ports: []
 
   resque-scheduler:
     <<: *resque
@@ -81,8 +79,6 @@ services:
     image: redis:7
     volumes:
       - redis:/data
-    ports:
-      - 6379
 
   httpd:
     build:
