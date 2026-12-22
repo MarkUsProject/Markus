@@ -19,7 +19,7 @@ module Jupyter
       SubmissionError => :unprocessable_content
     }.freeze
 
-    RESPONSE_BODY_TRUNCATE_LENGTH = 500
+    FAILURE_DETAILS_LENGTH = 500
     JUPYTER_SESSION_TTL = 15.minutes
 
     # codeql[rb/csrf-protection-disabled] -- authenticated via header token, not cookies, so CSRF does not apply
@@ -414,22 +414,25 @@ module Jupyter
       end
 
       unless response.is_a?(Net::HTTPSuccess)
-        raise error_class,
-              I18n.t('jupyter.submit.request_failed', uri: uri, code: response.code,
-                                                      body: truncate_response_body(response.body))
+        log_jupyter_request_failure(uri, "HTTP #{response.code}: #{response.body}")
+        raise error_class, I18n.t('jupyter.submit.request_failed')
       end
 
       JSON.parse(response.body)
     rescue JSON::ParserError => e
-      raise error_class, I18n.t('jupyter.submit.invalid_json_response', uri: uri, error: e.message)
+      log_jupyter_request_failure(uri, e.message)
+      raise error_class, I18n.t('jupyter.submit.invalid_json_response')
     rescue Errno::ECONNREFUSED, SocketError, Net::OpenTimeout, Net::ReadTimeout, OpenSSL::SSL::SSLError => e
-      raise error_class, I18n.t('jupyter.submit.connection_failed', uri: uri, error: e.message)
+      log_jupyter_request_failure(uri, e.message)
+      raise error_class, I18n.t('jupyter.submit.connection_failed')
     end
 
-    # Truncates a Jupyter/JupyterHub error response body before it is embedded in a message
-    # returned to the client, since these can be arbitrarily large (e.g. an HTML error page).
-    def truncate_response_body(body)
-      body.to_s.truncate(RESPONSE_BODY_TRUNCATE_LENGTH)
+    # Logs why a Jupyter/JupyterHub request failed. The details are not returned to the client, since they can
+    # contain content from an internal host. They are truncated, since they can be arbitrarily large (e.g. an
+    # HTML error page).
+    def log_jupyter_request_failure(uri, details)
+      logger.warn(Logging::Messages::JUPYTER_REQUEST_FAILED, uri: uri.to_s,
+                                                             details: details.truncate(FAILURE_DETAILS_LENGTH))
     end
 
     def contents_uri(origin, base_path, jupyter_path)

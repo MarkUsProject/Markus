@@ -21,4 +21,28 @@ describe Admin::UserPolicy do
       let(:role) { build(:student) }
     end
   end
+
+  context 'when a rule has no admin check of its own' do
+    subject { policy_class.new(**context).apply(:unchecked?) }
+
+    let(:policy_class) do
+      Class.new(described_class) do
+        def unchecked?
+          true
+        end
+      end
+    end
+
+    context 'when the user is an admin user' do
+      let(:user) { build(:admin_user) }
+
+      it { is_expected.to be true }
+    end
+
+    context 'when the user is an instructor' do
+      let(:role) { build(:instructor) }
+
+      it { is_expected.to be false }
+    end
+  end
 end

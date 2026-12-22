@@ -75,7 +75,7 @@ module LtiKeyStore
 
   # Mint a new key; it becomes the current signer. Returns its path.
   def rotate!
-    FileUtils.mkdir_p(key_dir)
+    FileUtils.mkdir_p(key_dir, mode: 0o700)
     key = OpenSSL::PKey::RSA.new(2048)
     path = File.join(key_dir, "lti_key_#{Time.current.utc.strftime('%Y%m%dT%H%M%SZ')}.pem")
     File.open(path, File::WRONLY | File::CREAT | File::EXCL, 0o600) { |f| f.write(key.to_pem) }
@@ -83,8 +83,16 @@ module LtiKeyStore
     path
   end
 
+  # Make the key directory and every key file readable by the owner only. This also fixes keys written by
+  # older versions with looser permissions.
+  def restrict_permissions!
+    FileUtils.chmod(0o700, key_dir) if Dir.exist?(key_dir)
+    key_paths.each { |path| FileUtils.chmod(0o600, path) }
+  end
+
   # Rotate only if the current signer is past its max age (or there is none).
   def rotate_if_due!
+    restrict_permissions!
     max_age = Settings.lti.rotation.max_age_days.days
     current = key_paths.first
     age = current && (Time.current.utc - created_at(current))
