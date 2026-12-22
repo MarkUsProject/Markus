@@ -12,15 +12,17 @@ class AutotestResetUrlJob < ApplicationJob
     (current_url.nil? && url.present?) || (options&.[](:refresh) || current_url != url&.strip)
   end
 
+  # The result is emitted inside a script tag, so the URL is written as an escaped JSON string
   def self.js_update_form(url)
+    url_literal = ERB::Util.json_escape(url.to_json)
     %(
       () => {
         if (!document.getElementById('course_autotest_url')) {
           window.addEventListener("load", () => {
-           document.getElementById('course_autotest_url').value='#{url}'
+           document.getElementById('course_autotest_url').value=#{url_literal}
           })
         } else {
-           document.getElementById('course_autotest_url').value='#{url}'
+           document.getElementById('course_autotest_url').value=#{url_literal}
         }
         if (!document.getElementById('manage-connection')) {
           window.addEventListener("load", () => {
@@ -57,7 +59,7 @@ class AutotestResetUrlJob < ApplicationJob
       reset_test_runs(course)
       AssignmentProperties.where(assessment_id: course.assignments.ids).update_all(remote_autotest_settings_id: nil)
     else
-      autotest_setting = AutotestSetting.find_or_create_by(url: url.strip)
+      autotest_setting = AutotestSetting.find_or_create_by!(url: url.strip)
       update_credentials(autotest_setting) if refresh
       errors = []
       if refresh || autotest_setting.id != course.autotest_setting&.id
