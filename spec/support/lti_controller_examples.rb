@@ -56,27 +56,38 @@ shared_examples 'lti deployment controller' do
 
       it 'responds with unprocessable_entity if lti_message_hint is not passed' do
         request.headers['Referer'] = host
-        post :launch, params: { client_id: client_id, target_link_uri: target_link_uri, login_hint: login_hint }
+        post :launch, params: { client_id: client_id, target_link_uri: target_link_uri, login_hint: login_hint,
+                                iss: host }
         expect(subject).to respond_with(:unprocessable_content)
       end
 
       it 'responds with unprocessable_entity if client_id is not passed' do
         request.headers['Referer'] = host
         post :launch,
-             params: { lti_message_hint: lti_message_hint, target_link_uri: target_link_uri, login_hint: login_hint }
+             params: { lti_message_hint: lti_message_hint, target_link_uri: target_link_uri, login_hint: login_hint,
+                       iss: host }
         expect(subject).to respond_with(:unprocessable_content)
       end
 
       it 'responds with unprocessable_entity if target_link_uri is not passed' do
         request.headers['Referer'] = host
-        post :launch, params: { lti_message_hint: lti_message_hint, client_id: client_id, login_hint: login_hint }
+        post :launch, params: { lti_message_hint: lti_message_hint, client_id: client_id, login_hint: login_hint,
+                                iss: host }
         expect(subject).to respond_with(:unprocessable_content)
       end
 
       it 'responds with unprocessable_entity if login_hint is not passed' do
         request.headers['Referer'] = host
         post :launch,
-             params: { lti_message_hint: lti_message_hint, client_id: client_id, target_link_uri: target_link_uri }
+             params: { lti_message_hint: lti_message_hint, client_id: client_id, target_link_uri: target_link_uri,
+                       iss: host }
+        expect(subject).to respond_with(:unprocessable_content)
+      end
+
+      it 'responds with unprocessable_entity if iss is not passed' do
+        request.headers['Referer'] = host
+        post :launch, params: { lti_message_hint: lti_message_hint, client_id: client_id, login_hint: login_hint,
+                                target_link_uri: target_link_uri }
         expect(subject).to respond_with(:unprocessable_content)
       end
 
@@ -101,7 +112,8 @@ shared_examples 'lti deployment controller' do
             request.headers['Referer'] = host
             post :launch, params: { lti_message_hint: lti_message_hint,
                                     login_hint: login_hint,
-                                    client_id: 'LMS defined ID', target_link_uri: target_link_uri }
+                                    client_id: 'LMS defined ID', target_link_uri: target_link_uri,
+                                    iss: host }
             expect(response).to have_http_status(:found)
           end
 
@@ -109,7 +121,8 @@ shared_examples 'lti deployment controller' do
             request.headers['Referer'] = host
             post :launch, params: { lti_message_hint: lti_message_hint,
                                     login_hint: login_hint,
-                                    client_id: 'LMS defined ID', target_link_uri: target_link_uri }
+                                    client_id: 'LMS defined ID', target_link_uri: target_link_uri,
+                                    iss: host }
             expect(cookies.encrypted[:lti_launch_data]).not_to be_nil
           end
 
@@ -117,7 +130,8 @@ shared_examples 'lti deployment controller' do
             request.headers['Referer'] = host
             post :launch, params: { lti_message_hint: lti_message_hint,
                                     login_hint: login_hint,
-                                    client_id: 'LMS defined ID', target_link_uri: target_link_uri }
+                                    client_id: 'LMS defined ID', target_link_uri: target_link_uri,
+                                    iss: host }
             data = JSON.parse(cookies.encrypted[:lti_launch_data])
             expect(data.values_at('nonce', 'state')).to all(match(/\A\h{64}\z/))
             expect(data['nonce']).not_to eq data['state']
@@ -128,7 +142,8 @@ shared_examples 'lti deployment controller' do
             expect do
               post :launch, params: { lti_message_hint: lti_message_hint,
                                       login_hint: login_hint,
-                                      client_id: 'LMS defined ID', target_link_uri: target_link_uri }
+                                      client_id: 'LMS defined ID', target_link_uri: target_link_uri,
+                                      iss: host }
             end.not_to(change { Settings.lti.domains.dup })
           end
         end
@@ -171,6 +186,16 @@ shared_examples 'lti deployment controller' do
           post :redirect_login, params: { state: state, id_token: 'token' }
           expect(subject).to render_template('shared/http_status')
         end
+      end
+
+      it 'redirects to an error page when the launch data has no issuer' do
+        launch_data = JSON.parse(cookies.encrypted[:lti_launch_data]).except('iss')
+        cookies.permanent.encrypted[:lti_launch_data] =
+          { value: JSON.generate(launch_data), expires: 1.hour.from_now }
+        request.headers['Referer'] = host
+        post_as instructor, :redirect_login,
+                params: { state: session.id.to_s, id_token: generate_lti_jwt(mock_roles, nonce) }
+        expect(response).to render_template('shared/http_status')
       end
 
       context 'with correct parameters' do
