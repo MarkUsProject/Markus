@@ -32,8 +32,19 @@ class ApplicationJob < ActiveJob::Base
     end
   end
 
+  # The job class is kept as a name, never as a live class, because the status lives in the cache.
   before_enqueue do |job|
-    self.status.update(job_class: job.class)
+    self.status.update(job_class: job.class.name)
+  end
+
+  # The job class named in a job status, or nil when it does not name an ApplicationJob subclass
+  def self.from_status(status)
+    name = status[:job_class]
+    name = name.name if name.is_a?(Module)
+    return unless name.is_a?(String) && name.match?(/\A[A-Z]\w*(::[A-Z]\w*)*\z/)
+
+    klass = name.safe_constantize
+    klass if klass.is_a?(Class) && klass <= ApplicationJob
   end
 
   def self.queue_name

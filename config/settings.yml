@@ -6,7 +6,7 @@ rails:
     prefix: /assets
   active_record:
     verbose_query_logs: false
-  force_ssl: false
+  force_ssl: true
   cache_store: redis_cache_store
   session_store:
     type: cookie_store
@@ -14,7 +14,7 @@ rails:
       key: _markus_session_<%= ENV.fetch('RAILS_RELATIVE_URL_ROOT') { '' }.gsub('/', '') %>
       path: <%= ENV.fetch('RAILS_RELATIVE_URL_ROOT') { '/' } %>
       expire_after: 1 # days
-      secure: false
+      secure: true
       same_site: lax
   action_mailer:
     delivery_method: test

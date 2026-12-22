@@ -1,4 +1,8 @@
 rails:
+  force_ssl: false # Local servers use plain http
+  session_store:
+    args:
+      secure: false
   cache_classes: true
   eager_load: false
   consider_all_requests_local: true
