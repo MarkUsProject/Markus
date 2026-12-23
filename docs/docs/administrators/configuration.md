@@ -305,7 +305,7 @@ If you wish to use Learning Tools Interoperability (LTI) with MarkUs, you'll nee
 
 - `lti.domains` must be a whitelist of all hosts you expect to receive LTI launches from.
 - `lti.token_endpoint` must be the url used to generate an LTI credentials token for the external platform. It must start with `https://` unless `lti.allow_http` is true. LTI platform urls must also use https unless `lti.allow_http` is true.
-- `lti.allow_http` (optional, default false) lets the token endpoint and the LTI platform use http. Set it to true only for local development.
+- `lti.allow_http` (required) lets the LTI site and its token link use http. Use `false` in production. Use `true` on your own machine.
 - `lti.sync_schedule` must be a cron schedule dictating when MarkUs should attempt to automatically sync its roster via LTI.
 
 You must also create a private key for generating JavaScript Web Tokens to sign LTI requests.

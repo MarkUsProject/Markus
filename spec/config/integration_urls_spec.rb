@@ -31,9 +31,18 @@ describe 'Integration URL settings' do
     expect(errors).to be_empty
   end
 
-  it 'treats a missing lti.allow_http as false' do
-    settings[:lti] = { token_endpoint: http_token_endpoint }
-    expect(errors).to eq(lti: { token_endpoint: ['must start with https:// (or set lti.allow_http to true)'] })
+  it 'requires lti.allow_http' do
+    settings[:lti] = { token_endpoint: token_endpoint }
+    expect(errors).to eq(lti: { allow_http: ['is missing'] })
+  end
+
+  it 'runs as the SettingsContract class' do
+    expect(Config.validation_contract).to be_a SettingsContract
+  end
+
+  it 'keeps LTI on https in the production settings' do
+    production = YAML.safe_load(ERB.new(Rails.root.join('config/settings/production.yml').read).result)
+    expect(production.dig('lti', 'allow_http')).to be false
   end
 
   context 'with an http Jupyter host' do
