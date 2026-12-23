@@ -114,6 +114,7 @@ export default function Table({
   renderSubRows,
   getRowCanExpand,
   getRowId,
+  getRowClassName,
   enableRowSelection,
   rowSelection: externalRowSelection,
   columnFilters: externalColumnFilters,
@@ -267,6 +268,7 @@ export default function Table({
       index={index}
       ariaRowIndex={headerRowCount + index + 1}
       measureRow={virtualizeRows ? rowVirtualizer.measureElement : undefined}
+      className={getRowClassName?.(row)}
       isExpanded={row.getIsExpanded()}
       isGrouped={row.getIsGrouped()}
       isSelected={row.getIsSelected()}
