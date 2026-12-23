@@ -28,12 +28,12 @@ export const folderTarget = item => {
   return item.isFolder ? item.key : parentFolderKey(item.key);
 };
 
-// Folders first, then files, each in natural order by name. A new folder being named goes last.
+// A new folder being named first, then folders, then files, each in natural order by name
 const compareItems = (a, b) => {
-  if (a.isFolder !== b.isFolder) {
+  if (a.isDraft !== b.isDraft) {
+    return a.isDraft ? -1 : 1;
+  } else if (a.isFolder !== b.isFolder) {
     return a.isFolder ? -1 : 1;
-  } else if (a.isDraft !== b.isDraft) {
-    return a.isDraft ? 1 : -1;
   } else {
     return collator.compare(a.name, b.name);
   }

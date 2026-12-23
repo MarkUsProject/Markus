@@ -162,8 +162,10 @@ export default function FileManager({
     return rowElement?.querySelector("[data-file-key]")?.dataset.fileKey ?? "";
   };
 
+  const isFileDrag = event => Array.from(event.dataTransfer?.types ?? []).includes("Files");
+
   const handleDragOver = event => {
-    if (!canDropFiles || !Array.from(event.dataTransfer.types).includes("Files")) {
+    if (!canDropFiles || !isFileDrag(event)) {
       return;
     }
     event.preventDefault();
@@ -200,6 +202,21 @@ export default function FileManager({
     onCreateFiles(droppedFiles, folder);
   };
 
+  // Files dropped anywhere else in the file manager, or on a read-only one, are refused. Otherwise
+  // the browser would open the file in the tab, leaving the page.
+  const handleRefusedDragOver = event => {
+    if (!event.isDefaultPrevented() && isFileDrag(event)) {
+      event.preventDefault();
+      event.dataTransfer.dropEffect = "none";
+    }
+  };
+
+  const handleRefusedDrop = event => {
+    if (!event.isDefaultPrevented() && isFileDrag(event)) {
+      event.preventDefault();
+    }
+  };
+
   const handleAddFileClick = () => onActionBarAddFileClick(folderTarget(selectedItem));
 
   const handleSubmitURLClick = () => onActionBarSubmitURLClick(folderTarget(selectedItem));
@@ -231,7 +248,13 @@ export default function FileManager({
 
   // tabIndex lets a click anywhere in the browser focus it, so that clicking outside blurs it
   return (
-    <div className="file-browser" tabIndex={-1} onBlur={handleBlur}>
+    <div
+      className="file-browser"
+      tabIndex={-1}
+      onBlur={handleBlur}
+      onDragOver={handleRefusedDragOver}
+      onDrop={handleRefusedDrop}
+    >
       <ActionBar
         downloadAllURL={disableActions.downloadAll ? null : downloadAllURL}
         uploadText={I18n.t(isSubmittingItems ? "submit_the" : "upload_the", {item: I18n.t("file")})}
@@ -258,6 +281,7 @@ export default function FileManager({
           onRowClick={handleRowClick}
           expanded={expanded}
           onExpandedChange={setExpanded}
+          scrollToRowId={draftFolderKey}
         />
       </div>
     </div>

@@ -124,6 +124,7 @@ export default function Table({
   onColumnFiltersChange: externalOnColumnFiltersChange,
   onExpandedChange: externalOnExpandedChange,
   onRowSelectionChange,
+  scrollToRowId,
   showRowNumbers = false,
 }) {
   const tableId = React.useId();
@@ -231,6 +232,20 @@ export default function Table({
     overscan: 5,
   });
   const virtualRows = rowVirtualizer.getVirtualItems();
+
+  // Scrolls the row with id scrollToRowId into view when it is set, and again if the rows change
+  // while it is set. Only virtualized tables need this, as they render only the rows near the
+  // viewport.
+  React.useEffect(() => {
+    if (!virtualizeRows || scrollToRowId == null) {
+      return;
+    }
+    const index = rows.findIndex(row => row.id === scrollToRowId);
+    if (index !== -1) {
+      rowVirtualizer.scrollToIndex(index);
+    }
+  }, [scrollToRowId, rows, virtualizeRows, rowVirtualizer]);
+
   const topSpacerHeight = virtualRows[0]?.start ?? 0;
   const bottomSpacerHeight = virtualizeRows
     ? rowVirtualizer.getTotalSize() - (virtualRows.at(-1)?.end ?? 0)

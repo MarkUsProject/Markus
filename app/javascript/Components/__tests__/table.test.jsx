@@ -315,6 +315,41 @@ describe("tests for the table component", () => {
     }
   });
 
+  it("scrolls the row with id scrollToRowId into view when it is set", () => {
+    const rowHeight = 34;
+    const offsetHeight = jest.spyOn(HTMLElement.prototype, "offsetHeight", "get");
+    offsetHeight.mockReturnValue(rowHeight);
+    const clientHeight = jest.spyOn(HTMLElement.prototype, "clientHeight", "get");
+    clientHeight.mockReturnValue(340);
+    const scrollHeight = jest.spyOn(HTMLElement.prototype, "scrollHeight", "get");
+    scrollHeight.mockReturnValue(1000 * rowHeight);
+    HTMLElement.prototype.scrollTo = jest.fn();
+
+    try {
+      const columns = [{accessorKey: "name", header: "Name"}];
+      const data = Array.from({length: 1000}, (_, index) => ({name: `Student ${index + 1}`}));
+      const getRowId = row => row.name;
+      const {container, rerender} = render(
+        <Table columns={columns} data={data} getRowId={getRowId} />
+      );
+      expect(screen.queryByText("Student 501")).not.toBeInTheDocument();
+
+      rerender(
+        <Table columns={columns} data={data} getRowId={getRowId} scrollToRowId="Student 501" />
+      );
+      // jsdom does not scroll, so this scrolls the table to where it asked, as a browser would
+      const [{top}] = HTMLElement.prototype.scrollTo.mock.lastCall;
+      fireEvent.scroll(container.querySelector(".rt-tbody"), {target: {scrollTop: top}});
+      expect(screen.getByText("Student 501")).toBeInTheDocument();
+      expect(screen.queryByText("Student 1")).not.toBeInTheDocument();
+    } finally {
+      delete HTMLElement.prototype.scrollTo;
+      scrollHeight.mockRestore();
+      clientHeight.mockRestore();
+      offsetHeight.mockRestore();
+    }
+  });
+
   describe("rendering of the no-data component when data is empty", () => {
     it("shows default no data message", () => {
       const {table} = renderTableWithoutData();

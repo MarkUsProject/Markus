@@ -337,6 +337,61 @@ describe("FileManager", () => {
       await userEvent.click(rowOf("README.md"));
       expect(screen.queryByRole("textbox", {name: /folder/i})).not.toBeInTheDocument();
     });
+
+    it("shows the new folder first in its folder, above the folders already in it", async () => {
+      await userEvent.click(rowOf("src"));
+      await userEvent.click(actionLink(I18n.t("add_folder")));
+      const rowHeaders = screen.getAllByRole("rowheader");
+      const draftIndex = rowHeaders.findIndex(cell => within(cell).queryByRole("textbox"));
+      expect(rowHeaders[draftIndex - 1]).toHaveTextContent("src");
+      expect(rowHeaders[draftIndex + 1]).toHaveTextContent("lib");
+    });
+  });
+
+  describe("adding a folder in a long list", () => {
+    const rowHeight = 34;
+    let offsetHeight, clientHeight, scrollHeight;
+
+    beforeEach(() => {
+      // Gives rows and the table a height, so that the table renders only the rows near its
+      // viewport as it would in a browser
+      offsetHeight = jest.spyOn(HTMLElement.prototype, "offsetHeight", "get");
+      offsetHeight.mockReturnValue(rowHeight);
+      clientHeight = jest.spyOn(HTMLElement.prototype, "clientHeight", "get");
+      clientHeight.mockReturnValue(340);
+      scrollHeight = jest.spyOn(HTMLElement.prototype, "scrollHeight", "get");
+      scrollHeight.mockReturnValue(61 * rowHeight);
+      HTMLElement.prototype.scrollTo = jest.fn();
+    });
+
+    afterEach(() => {
+      offsetHeight.mockRestore();
+      clientHeight.mockRestore();
+      scrollHeight.mockRestore();
+      delete HTMLElement.prototype.scrollTo;
+    });
+
+    it("scrolls the new folder into view when the list is scrolled away from it", async () => {
+      const manyFiles = Array.from({length: 60}, (_, index) => ({
+        key: `big/file${index + 1}.txt`,
+        url: "file.url",
+      }));
+      const {container} = renderFileManager({files: [{key: "big/"}, ...manyFiles]});
+      const body = container.querySelector(".rt-tbody");
+      await userEvent.click(nameButton("big"));
+      fireEvent.scroll(body, {target: {scrollTop: 50 * rowHeight}});
+      await userEvent.click(nameButton("file60.txt"));
+      HTMLElement.prototype.scrollTo.mockClear();
+      await userEvent.click(actionLink(I18n.t("add_folder")));
+      // jsdom does not scroll, so this scrolls the table to where it asked, as a browser would
+      expect(HTMLElement.prototype.scrollTo).toHaveBeenCalled();
+      const [{top}] = HTMLElement.prototype.scrollTo.mock.lastCall;
+      fireEvent.scroll(body, {target: {scrollTop: top}});
+
+      expect(
+        screen.getByRole("textbox", {name: I18n.t("submissions.repo_browser.folder_name")})
+      ).toHaveFocus();
+    });
   });
 
   describe("deleting", () => {
@@ -353,6 +408,16 @@ describe("FileManager", () => {
       await userEvent.click(confirmButton());
       expect(props.onDeleteFile).toHaveBeenCalledWith(["README.md"]);
       expect(props.onDeleteFolder).not.toHaveBeenCalled();
+    });
+
+    it("does not select the file again when the deletion is confirmed", async () => {
+      await userEvent.click(rowOf("README.md"));
+      await userEvent.click(actionLink(I18n.t("delete")));
+      props.onSelectFile.mockClear();
+
+      await userEvent.click(confirmButton());
+      expect(props.onSelectFile).not.toHaveBeenCalled();
+      expect(rowOf("README.md")).not.toHaveClass("selected");
     });
 
     it("deletes the selected folder once confirmed", async () => {
@@ -410,10 +475,26 @@ describe("FileManager", () => {
       expect(rowOf("src")).toHaveClass("dragover");
     });
 
-    it("ignores them when read only", () => {
+    it("refuses them when read only, so the browser does not open them", () => {
       renderFileManager({readOnly: true});
-      const dropEvent = drop(nameButton("src"));
-      expect(dropEvent.defaultPrevented).toBe(false);
+      const dataTransfer = {files: [droppedFile], types: ["Files"], dropEffect: "copy"};
+      fireEvent.dragOver(nameButton("src"), {dataTransfer});
+      expect(dataTransfer.dropEffect).toBe("none");
+      const dropEvent = createEvent.drop(nameButton("src"), {dataTransfer});
+      fireEvent(nameButton("src"), dropEvent);
+      expect(dropEvent.defaultPrevented).toBe(true);
+      expect(props.onCreateFiles).not.toHaveBeenCalled();
+    });
+
+    it("refuses them when dropped on the action bar, so the browser does not open them", () => {
+      const {container} = renderFileManager();
+      const actionBar = container.querySelector(".action-bar");
+      const dataTransfer = {files: [droppedFile], types: ["Files"], dropEffect: "copy"};
+      fireEvent.dragOver(actionBar, {dataTransfer});
+      expect(dataTransfer.dropEffect).toBe("none");
+      const dropEvent = createEvent.drop(actionBar, {dataTransfer});
+      fireEvent(actionBar, dropEvent);
+      expect(dropEvent.defaultPrevented).toBe(true);
       expect(props.onCreateFiles).not.toHaveBeenCalled();
     });
   });
@@ -445,10 +526,10 @@ describe("buildFileTree", () => {
     expect(rows[0].subRows).toHaveLength(1);
   });
 
-  it("adds a new folder being named last in its folder", () => {
+  it("adds a new folder being named first in its folder", () => {
     const {rows} = buildFileTree([{key: "a/"}, {key: "z/"}], {draftFolderKey: "__new__/"});
-    expect(rows.map(row => row.key)).toEqual(["a/", "z/", "__new__/"]);
-    expect(rows[2].isDraft).toBe(true);
+    expect(rows.map(row => row.key)).toEqual(["__new__/", "a/", "z/"]);
+    expect(rows[0].isDraft).toBe(true);
   });
 
   it("marks the item being deleted", () => {
