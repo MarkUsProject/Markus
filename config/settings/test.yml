@@ -4,6 +4,7 @@ rails:
     args:
       secure: false
   cache_classes: true
+  cache_namespace: msgpack_test
   eager_load: false
   consider_all_requests_local: true
   log_level: debug

@@ -11,8 +11,8 @@ describe 'Rails cache store' do
     Rails.cache.redis.with { |redis| redis.set(raw_key, value) }
   end
 
-  it 'keeps its keys in the msgpack namespace' do
-    expect(raw_key).to start_with 'msgpack:'
+  it 'keeps its keys in the namespace from the settings' do
+    expect(raw_key).to start_with "#{Settings.rails.cache_namespace}:"
   end
 
   it 'reads back a job status without Marshal' do
