@@ -204,7 +204,8 @@ class LtiDeploymentsController < ApplicationController
 
   # The LMS signing keys come from this host, so it must use https unless lti.allow_http is true
   def check_host
-    if !known_lti_host?(URI(request.referer).host) || (!referer.is_a?(URI::HTTPS) && !Settings.lti.allow_http)
+    referer = URI(request.referer)
+    if !known_lti_host?(referer.host) || !(referer.is_a?(URI::HTTPS) || Settings.lti.allow_http)
       render 'shared/http_status', locals: { code: '422', message: I18n.t('lti.config_error') },
                                    status: :unprocessable_content, layout: false
       nil
