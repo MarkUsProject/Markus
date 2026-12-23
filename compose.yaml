@@ -55,7 +55,7 @@ services:
     extra_hosts:
       - localhost:host-gateway
     ports:
-      - '3000:3000'
+      - '${MARKUS_BIND_ADDRESS:-127.0.0.1}:3000:3000' # this computer alone; see the developer setup guide
     volumes:
       - app_data:/app/data/development
       - repos:/app/data/development/repos
