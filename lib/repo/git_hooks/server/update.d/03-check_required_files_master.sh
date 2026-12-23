@@ -26,11 +26,12 @@ is_required() {
   printf '%s\n' "$REQUIREMENTS" | grep -Fqx -e "$1 true" -e "$1 false"
 }
 
+TAB=$(printf '\t') # split git's output on tabs alone, so spaces in names stay
 CHANGED_FILES=$(git -c core.quotePath=false diff --name-status --no-renames "$OLD_COMMIT" "$NEW_COMMIT")
 REQUIREMENTS=$(git show "${OLD_COMMIT}:.required")
 ALL_FILES=$(git -c core.quotePath=false ls-tree -r --name-only "$NEW_COMMIT")
 
-printf '%s\n' "$CHANGED_FILES" | while read -r status path; do
+printf '%s\n' "$CHANGED_FILES" | while IFS="$TAB" read -r status path; do
   path=${path#\"} # git puts a path in quotes when it contains a quote, a backslash, or a control character
   case "$path" in
     */*) ;;
@@ -78,7 +79,7 @@ printf '%s\n' "$CHANGED_FILES" | while read -r status path; do
   esac
 done || exit 1
 
-printf '%s\n' "$CHANGED_FILES" | while read -r status path; do
+printf '%s\n' "$CHANGED_FILES" | while IFS="$TAB" read -r status path; do
   path=${path#\"}
   printf '%s\n' "${path%%/*}"
 done | sort -u | while IFS= read -r folder; do
