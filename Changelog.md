@@ -23,6 +23,7 @@
 - Escaped the autotest URL when the course form is updated after a URL change (#8366)
 - Limited tag creation to groupings in the current course, and limited the API tag list to assignments in the current course (#8319)
 - Escaped assignment short identifiers in page titles instead of sanitizing them (#8392)
+- Limited job status polling to the user who started the job (#8417)
 - Limited LTI roster and grade sync requests to hosts in the `lti.domains` setting (#8286)
 - Fixed the names of the delete and list rules in the API tag policy (#8389)
 - Restricted graders to downloading submission files from the groups they grade, and limited downloads to the current assignment (#8268)

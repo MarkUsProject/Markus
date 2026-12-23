@@ -33,8 +33,9 @@ class ApplicationJob < ActiveJob::Base
   end
 
   # The job class is kept as a name, never as a live class, because the status lives in the cache.
+  # The user who started the job is the only one who may read its status (see JobMessagesController).
   before_enqueue do |job|
-    self.status.update(job_class: job.class.name)
+    self.status.update({ job_class: job.class.name, user_id: Current.user&.id }, force: true)
   end
 
   # The job class named in a job status, or nil when it does not name an ApplicationJob subclass
