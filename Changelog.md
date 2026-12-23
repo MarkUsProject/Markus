@@ -33,6 +33,7 @@
 - Filtered the `credentials` parameter from the logs (#8394)
 - Restricted graders to running tests on the groups they grade (#8266)
 - Restricted the LTI key folder and existing LTI key files to the owner, and made the daily key check repair loose permissions (#8367)
+- Limited new autotester urls to the hosts in the `autotest.domains` setting; an empty list allows every host (#8412)
 - Limited reused annotation texts to the categories of the current assignment and the grader's own one-time texts (#8304)
 - Required an issuer for LTI launches, so that the issuer check is never skipped (#8395)
 - Added CSV cell sanitization to prevent formula injection in CSV exports (#8280)
