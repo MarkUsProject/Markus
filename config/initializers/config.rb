@@ -63,6 +63,7 @@ Config.setup do |config|
           optional(:default_url_options).hash
         end
         optional(:cache_store).filled(:string)
+        required(:cache_namespace).filled(:string)
         required(:active_record).hash do
           required(:verbose_query_logs).filled(:bool)
         end

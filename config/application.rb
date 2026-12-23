@@ -107,7 +107,12 @@ module Markus
     # The settings below may optionally be set depending on the current environment
 
     if Settings.rails.cache_store == 'redis_cache_store'
-      config.cache_store = Settings.rails.cache_store.to_sym, { url: Settings.redis.url }
+      # The namespace keeps entries written in the old Marshal format out of reach until they expire
+      require_relative 'message_pack_cache_coder'
+      config.cache_store = Settings.rails.cache_store.to_sym,
+                           { url: Settings.redis.url,
+                             namespace: Settings.rails.cache_namespace,
+                             coder: MessagePackCacheCoder }
     else
       config.cache_store = Settings.rails.cache_store&.to_sym
     end
