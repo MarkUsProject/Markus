@@ -56,6 +56,7 @@
 - Added a `local_auth_login_secondary` setting that makes remote authentication the primary action on the login page and moves local login to a collapsed option below it (#8325)
 - Named row selection checkboxes after their row's header cell, e.g. "Select row c5bennet", for screen readers (#8308)
 - Named tables for screen readers and started their loading and row count announcements with the table's name (#8307)
+- Warned on save when automated test settings break the autotester schema; the settings still go to the autotester (#8410)
 - Announced table loading and the number of rows shown to screen readers (#8290)
 - Gave table filters and row selection checkboxes accessible names for screen readers (#8289)
 - Made the toggles that expand table rows keyboard accessible (#8288)

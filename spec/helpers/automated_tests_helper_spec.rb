@@ -98,4 +98,113 @@ describe AutomatedTestsHelper do
       end
     end
   end
+
+  describe '.autotest_specs_errors' do
+    subject { autotest_specs_errors assignment, specs }
+
+    let(:assignment) { create(:assignment) }
+    let(:schema) { file_fixture('automated_tests/py_custom_testers.json').read }
+    let(:specs) do
+      { 'testers' => [{ 'tester_type' => 'py',
+                        'env_data' => { 'python_version' => '3.13' },
+                        'test_data' => [{ 'category' => ['instructor'], 'script_files' => ['tests.py'],
+                                          'extra_info' => { 'name' => 'Group 1' } }] }] }
+    end
+
+    before do
+      allow_any_instance_of(AutotestSetting).to(
+        receive(:send_request!).and_return(OpenStruct.new(body: { api_key: 'someapikey' }.to_json))
+      )
+      assignment.course.update!(autotest_setting: create(:autotest_setting))
+      assignment.course.autotest_setting.update!(schema: schema)
+      FileUtils.mkdir_p assignment.autotest_files_dir
+      File.write(File.join(assignment.autotest_files_dir, 'tests.py'), '')
+    end
+
+    it 'returns no errors for valid specs' do
+      expect(subject).to be_empty
+    end
+
+    it 'fills in defaults before checking, like the autotester' do
+      specs['testers'][0]['env_data'].delete('python_version')
+      expect(subject).to be_empty
+    end
+
+    it 'leaves the given specs unchanged' do
+      specs['testers'][0]['env_data'].delete('python_version')
+      expect { subject }.not_to(change { specs })
+    end
+
+    it 'fills in empty lists and objects before checking, like the autotester' do
+      specs['testers'][0]['test_data'][0].delete('category')
+      expect(subject).to be_empty
+    end
+
+    it 'accepts any extra test group info, like the autotester' do
+      specs['testers'][0]['test_data'][0]['extra_info'] = {}
+      expect(subject).to be_empty
+    end
+
+    it 'checks with draft 7 rules, like the autotester' do
+      specs['testers'][0]['test_data'][0].merge!('tester' => 'pytest', 'output_verbosity' => 2)
+      expect(subject).to be_empty
+    end
+
+    it 'reports specs that are not an object' do
+      expect(autotest_specs_errors(assignment, [])).to contain_exactly(include('root'))
+    end
+
+    it 'accepts any test category, like the autotester' do
+      specs['testers'][0]['test_data'][0]['category'] = ['admin']
+      expect(subject).to be_empty
+    end
+
+    it 'reports a value the schema does not allow' do
+      specs['testers'][0]['env_data']['python_version'] = '3.8'
+      expect(subject).to contain_exactly(include('/testers/0/env_data/python_version'))
+    end
+
+    it 'reports a script file that is not one of the assignment files' do
+      specs['testers'][0]['test_data'][0]['script_files'] = ['other.py']
+      expect(subject).to contain_exactly(include('/testers/0/test_data/0/script_files/0'))
+    end
+
+    it 'reports an unknown tester type' do
+      specs['testers'][0]['tester_type'] = 'cobol'
+      expect(subject).to contain_exactly(include('/testers/0/tester_type'))
+    end
+
+    it 'reports missing testers' do
+      expect(autotest_specs_errors(assignment, {})).to contain_exactly(include('testers'))
+    end
+
+    it 'reports at most three errors' do
+      specs['testers'] = Array.new(5) { { 'tester_type' => 'custom', 'test_data' => [] } }
+      expect(subject.size).to eq 3
+    end
+
+    context 'when the course has no autotester' do
+      before { assignment.course.update!(autotest_setting: nil) }
+
+      it 'returns no errors' do
+        expect(subject).to be_empty
+      end
+    end
+
+    context 'when the schema is empty' do
+      let(:schema) { '{}' }
+
+      it 'returns no errors' do
+        expect(subject).to be_empty
+      end
+    end
+
+    context 'when the schema has no tester schemas' do
+      let(:schema) { { definitions: { files_list: {}, test_data_categories: {} } }.to_json }
+
+      it 'returns no errors' do
+        expect(subject).to be_empty
+      end
+    end
+  end
 end

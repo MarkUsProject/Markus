@@ -58,6 +58,7 @@ en:
     run_tests: Run tests
     settings_not_setup: 'Cannot find test script files: please upload some before running tests'
     specs_file_upload_message: File must be a valid json file
+    specs_schema_warning: 'These settings may be rejected by the automated tester: %{errors}'
     stop_batch: Stop batch
     stop_test: Stop test
     student_tests: Student-Run Tests
