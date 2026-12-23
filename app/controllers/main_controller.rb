@@ -99,14 +99,13 @@ class MainController < ApplicationController
 
   # Clear the sesssion for current user and redirect to login page
   def logout
-    logout_redirect = Settings.logout_redirect
-    if logout_redirect == 'NONE'
-      page_not_found
-      return
-    end
     logger.info(Logging::Messages::USER_LOGGED_OUT, user_id: real_user.id)
     clear_session
-    if logout_redirect == 'DEFAULT'
+    logout_redirect = Settings.logout_redirect
+    if logout_redirect == 'NONE'
+      render 'shared/http_status', locals: { code: '404', message: HttpStatusHelper::ERROR_CODE['message']['404'] },
+                                   status: :not_found, layout: false
+    elsif logout_redirect == 'DEFAULT'
       redirect_to action: 'login'
     else
       redirect_to logout_redirect

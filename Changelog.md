@@ -34,12 +34,15 @@
 - Filtered the `credentials` parameter from the logs (#8394)
 - Restricted graders to running tests on the groups they grade (#8266)
 - Restricted the LTI key folder and existing LTI key files to the owner, and made the daily key check repair loose permissions (#8367)
+- Limited new autotester urls to the hosts in the `autotest.domains` setting; an empty list allows every host (#8412)
 - Limited reused annotation texts to the categories of the current assignment and the grader's own one-time texts (#8304)
 - Required an issuer for LTI launches, so that the issuer check is never skipped (#8395)
 - Added CSV cell sanitization to prevent formula injection in CSV exports (#8280)
+- Ended the session on logout when `logout_redirect` is `NONE` (#8396)
 - Ignored the remote authentication header when remote authentication is not configured (#8269)
 - Logged role creation, deletion, and changes, and changes to TA permissions (#8370)
 - Restricted grader access to annotations to the groups they grade, and limited annotation results to the current course (#8264)
+- Limited the LTI launch redirect to hosts in the `lti.domains` setting (#8398)
 - Limited LTI deployment deletes, roster syncs, and grade columns to the current course (#8241)
 
 ### 🚨 Breaking changes
@@ -77,6 +80,7 @@
 - Added additional details to the account settings and renamed the Settings dropdown to Account (#8207)
 
 ### 🐛 Bug fixes
+- Stopped repeating the name of a group's only member in the submissions table when the group has that name (#8384)
 - Fixed a Content Security Policy violation when dragging to reorder criteria, annotation categories and annotation texts (#8383)
 - Fixed autocomplete menus (e.g. page numbers when fixing scan errors) stretching wider than their input (#8382)
 - Fixed some groups' tests being run twice when the autotester's rate limit was reached partway through sending a large batch of tests (#8331)
@@ -107,10 +111,12 @@
 
 ### 📚 Documentation changes
 - Added a `logrotate` example to the Logging page of the administrator documentation (#8369)
+- Added a section on alerts for errors and security events to the logging documentation (#8409)
 - Updated `README.md` links to point to the new documentation website (#8181)
 - Added a Logging page to the administrator documentation (#8204)
 
 ### 🔧 Internal changes
+- Migrated the submissions table to `@tanstack/react-table` v8 (#8384)
 - Bundled only the jQuery UI widgets that are used (autocomplete, menu and sortable) (#8381)
 - Fixed stylelint errors in `_reset.scss` by replacing vendor-prefixed properties with standard ones (#8380)
 - Stopped transpiling application JavaScript to ES5, reducing the bundle size (#8379)

@@ -18,6 +18,7 @@ class AutotestSetting < ApplicationRecord
   # in plain text, so that a server upgraded before it sets the keys keeps working.
   encrypts :api_key if Rails.configuration.x.database_encryption
 
+  validate :url_host_is_allowed, on: :create, if: -> { url.present? && Settings.autotest.domains.present? }
   validates :url, presence: true
   validate :url_is_http, if: -> { url.present? }
   before_create :register_autotester
@@ -35,5 +36,15 @@ class AutotestSetting < ApplicationRecord
   def register_autotester
     self.api_key = register(self.url)
     self.schema = get_schema(self)
+  end
+
+  # The API key is sent to this host, so it must be on the autotest.domains list when the list is set.
+  # The rule is for new urls alone, so that autotesters saved before the list keep working.
+  def url_host_is_allowed
+    domains = Settings.autotest.domains.map(&:downcase)
+    host = URI.parse(url.strip).hostname&.downcase
+    errors.add(:url, :host_not_allowed, hosts: domains.join(', ')) unless domains.include?(host)
+  rescue URI::InvalidURIError
+    nil # url_is_http reports it
   end
 end
