@@ -121,6 +121,7 @@
 - Bundled only the jQuery UI widgets that are used (autocomplete, menu and sortable) (#8381)
 - Fixed stylelint errors in `_reset.scss` by replacing vendor-prefixed properties with standard ones (#8380)
 - Stopped transpiling application JavaScript to ES5, reducing the bundle size (#8379)
+- Kept the development server on this computer in `compose.yaml`, limited the `better_errors` page to local and Docker addresses, and added a `BETTER_ERRORS_ALLOW_IP` environment variable to allow others (#8401)
 - Fixed the i18n-js pattern that excludes faker translations from `translations.json` (#8378)
 - Fixed flaky `Api::GroupsController` `test_runs` spec by not depending on the order of test group results (#8376)
 - Fixed flaky `bulk_access` spec by counting only the open files of its own git repositories (#8375)
