@@ -16,7 +16,7 @@ shared_examples 'background job' do
   end
 
   it 'adds the job_class to status' do
-    expect(job.status[:job_class]).to eq(described_class)
+    expect(job.status[:job_class]).to eq(described_class.name)
   end
 end
 
