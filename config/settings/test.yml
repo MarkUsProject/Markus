@@ -32,9 +32,14 @@ logging:
   format: color
 
 autotest:
+  allow_http: true
   max_batch_size: 10
 
+jupyter_server:
+  allow_http: true
+
 lti:
+  allow_http: true
   adapter_file: <%= "#{::Rails.root}/config/dummy_lti_config.rb" %>
   domains: <%= %w[test.host] %>
   token_endpoint: "http://test.host.com/login/oauth2/token"

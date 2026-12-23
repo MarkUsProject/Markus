@@ -106,7 +106,8 @@ local_auth_login_secondary: # (See "User Authentication Options" below)
 logout_redirect: # (See "User Authentication Options" below)
 student_csv_order: # column order of student csv upload file (choices are: user_name, last_name, first_name, section_name, id_number, email)
 jupyter_server:
-  hosts: # list of host names of servers running jupyterhub that are allowed to connect to this instance of MarkUs
+  hosts: # list of host names of servers running jupyterhub that are allowed to connect to this instance of MarkUs (each must start with https:// unless allow_http is true)
+  allow_http: # boolean indicating whether the jupyterhub hosts may use http (default: false). MarkUs sends a jupyterhub token to these hosts, so set this to true only for local development or a trusted local network.
 repository:
   type: # repository type used to store student submissions. Choose from 'git', 'mem'. 'git' is preferred since 'mem' is not persistent and should only be used for testing.
   url: # base url used to remotely access a repository over http/https
@@ -123,6 +124,7 @@ scanned_exams:
   enabled: # boolean indicating whether to enable scanned exams (default: true; requires the python dependencies in requirements-scanner.txt, see the Installation page)
 resque_scheduler: # configuration for scheduling background jobs (this section can be omitted entirely)
 autotest:
+  allow_http: # boolean indicating whether new autotester urls may use http (default: false). MarkUs sends its API key to the autotester, so set this to true only for local development or a trusted local network.
   student_test_buffer_minutes: # maximum number of minutes between student tests (see "Student Tests" below)
   max_batch_size: # maximum number of tests to send to the markus-autotesting server in a single batch
   default_url: # (optional) url of a markus-autotesting server that new courses are connected to by default (see "Default Autotester" below)
@@ -207,6 +209,8 @@ If you wish new courses to be connected to an autotester by default, set `autote
 - Every course created through LTI is connected to this autotester automatically, as if an admin had set the course's autotester url.
 
 If this key is not set, the autotester url must be set manually for each new course.
+
+A new autotester url must start with `https://` unless `autotest.allow_http` is true. Autotester urls saved before this rule keep working.
 
 ## User Authentication Options
 
@@ -300,7 +304,8 @@ This feature informs you of all uncaught exceptions that occur in the MarkUs bac
 If you wish to use Learning Tools Interoperability (LTI) with MarkUs, you'll need to configure the LTI settings as follows
 
 - `lti.domains` must be a whitelist of all hosts you expect to receive LTI launches from.
-- `lti.token_endpoint` must be the url used to generate an LTI credentials token for the external platform.
+- `lti.token_endpoint` must be the url used to generate an LTI credentials token for the external platform. It must start with `https://` unless `lti.allow_http` is true. LTI platform urls must also use https unless `lti.allow_http` is true.
+- `lti.allow_http` (required) lets the LTI site and its token link use http. Use `false` in production. Use `true` on your own machine.
 - `lti.sync_schedule` must be a cron schedule dictating when MarkUs should attempt to automatically sync its roster via LTI.
 
 You must also create a private key for generating JavaScript Web Tokens to sign LTI requests.

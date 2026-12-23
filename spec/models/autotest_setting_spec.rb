@@ -18,6 +18,40 @@ describe AutotestSetting do
       end
     end
 
+    context 'when http is not allowed for the autotester' do
+      before { allow(Settings.autotest).to receive(:allow_http).and_return(false) }
+
+      it 'rejects a new http url' do
+        expect(build(:autotest_setting, url: 'http://example.com')).not_to be_valid
+      end
+
+      it 'accepts a new https url' do
+        expect(build(:autotest_setting, url: 'https://example.com')).to be_valid
+      end
+
+      it 'keeps an http url saved before the rule working' do
+        setting = build(:autotest_setting, url: 'http://example.com').tap { |s| s.save!(validate: false) }
+        expect(AutotestSetting.find_or_create_by!(url: 'http://example.com')).to eq setting
+      end
+
+      it 'names https and the setting that allows http in the error' do
+        setting = build(:autotest_setting, url: 'http://example.com').tap(&:validate)
+        expect(setting.errors[:url]).to contain_exactly(include('https://').and(include('autotest.allow_http')))
+      end
+
+      it 'accepts an https url in upper case' do
+        expect(build(:autotest_setting, url: 'HTTPS://example.com')).to be_valid
+      end
+    end
+
+    context 'when http is allowed for the autotester' do
+      before { allow(Settings.autotest).to receive(:allow_http).and_return(true) }
+
+      it 'accepts a new http url' do
+        expect(build(:autotest_setting, url: 'http://example.com')).to be_valid
+      end
+    end
+
     context 'when the autotest domains are set' do
       before { allow(Settings.autotest).to receive(:domains).and_return(%w[autotest.example.com]) }
 

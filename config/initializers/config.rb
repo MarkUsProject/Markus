@@ -105,6 +105,7 @@ Config.setup do |config|
       end
       required(:jupyter_server).hash do
         required(:hosts).array(:string)
+        required(:allow_http).filled(:bool)
       end
       required(:queues).hash do
         required(:default).filled(:string)
@@ -165,6 +166,7 @@ Config.setup do |config|
         required(:default_locale).filled(:string)
       end
       required(:autotest).hash do
+        required(:allow_http).filled(:bool)
         required(:student_test_buffer_minutes).value(:integer, gt?: 0)
         required(:max_batch_size).value(:integer, gt?: 0)
         optional(:default_url).maybe(:string)
@@ -196,6 +198,7 @@ Config.setup do |config|
       end
       optional(:docs_url).filled(:string)
       optional(:lti).hash do
+        required(:allow_http).filled(:bool)
         optional(:course_filter_file).filled(:string)
         required(:domains).array(:str?)
         required(:token_endpoint).filled(:string)
@@ -210,5 +213,9 @@ Config.setup do |config|
         end
       end
     end
+
+    # Loaded by path: this file runs before the app's classes can autoload
+    require_relative '../settings_contract'
+    config.validation_contract = SettingsContract.new
   end
 end

@@ -39,6 +39,23 @@ describe LtiDeployment do
       it_behaves_like 'an LMS url'
     end
 
+    context 'when the LMS uses http' do
+      let(:client_host) { 'http://test.host' }
+      let(:url) { 'http://test.host/api/lti/courses/1/names_and_roles' }
+
+      context 'when http is not allowed for LTI' do
+        before { allow(Settings.lti).to receive(:allow_http).and_return(false) }
+
+        it_behaves_like 'a url outside the LMS'
+      end
+
+      context 'when http is allowed for LTI' do
+        before { allow(Settings.lti).to receive(:allow_http).and_return(true) }
+
+        it_behaves_like 'an LMS url'
+      end
+    end
+
     context 'when the url host is in upper case' do
       let(:url) { 'https://TEST.HOST/api/lti/courses/1/names_and_roles' }
 

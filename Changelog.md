@@ -48,6 +48,7 @@
 - Replaced `MarkusLogger` and the default Rails logger with Semantic Logger (`rails_semantic_logger`). All log entries, including audit events, are now written as structured entries to a single log file, in JSON format by default in production. The `logging.enabled`, `logging.rotate_by_interval`, `logging.rotate_interval`, `logging.size_threshold`, `logging.old_files`, and `logging.error_file` settings have been removed, and a `logging.format` setting has been added (#8204)
 - Turned on `rails.force_ssl` and secure session cookies by default; a server that runs over http sets both to false in its own settings (#8406)
 - Scanned exams and Jupyter notebook rendering are now controlled by the `scanned_exams.enabled` (renamed from `scanned_exams.enable`) and `nbconvert_enabled` settings (both enabled by default) (#8208)
+- Required https for new autotester urls, Jupyter hosts, the LTI token endpoint and LMS calls; set `autotest.allow_http`, `jupyter_server.allow_http` or `lti.allow_http` to true to allow http for that service (#8411)
 
 ### ✨ New features and improvements
 - Reduced the size of the inlined Open Sans fonts by using `@fontsource-variable/open-sans` and including only its Latin and Latin Extended subsets (#8377)
