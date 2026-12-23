@@ -36,6 +36,7 @@
 - Limited reused annotation texts to the categories of the current assignment and the grader's own one-time texts (#8304)
 - Required an issuer for LTI launches, so that the issuer check is never skipped (#8395)
 - Added CSV cell sanitization to prevent formula injection in CSV exports (#8280)
+- Ended the session on logout when `logout_redirect` is `NONE` (#8396)
 - Ignored the remote authentication header when remote authentication is not configured (#8269)
 - Logged role creation, deletion, and changes, and changes to TA permissions (#8370)
 - Restricted grader access to annotations to the groups they grade, and limited annotation results to the current course (#8264)
