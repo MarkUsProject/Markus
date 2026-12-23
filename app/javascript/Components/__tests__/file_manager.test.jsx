@@ -1,4 +1,5 @@
-import FileManager, {buildFileTree, parentFolderKey} from "../markus_file_manager";
+import FileManager from "../file_manager/file_manager";
+import {buildFileTree, parentFolderKey} from "../file_manager/file_tree";
 
 import {act, createEvent, fireEvent, render, screen, within} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -113,6 +114,18 @@ describe("FileManager", () => {
       expect(within(rowOf("file9.txt")).getByText("-")).toBeInTheDocument();
     });
 
+    it.each([
+      ["photo.gif", "fa-file-image"],
+      ["scan.HEIC", "fa-file-image"],
+      ["diagram.svg", "fa-file-image"],
+      ["notes.pdf", "fa-file-pdf"],
+      ["main.py", "fa-file"],
+      ["Makefile", "fa-file"],
+    ])("shows an icon for the type of %s", (name, iconClass) => {
+      rerender(<FileManager {...props} files={[{key: name, url: "file.url"}]} />);
+      expect(rowOf(name).querySelector(`svg.${iconClass}`)).toBeInTheDocument();
+    });
+
     it("shows a folder's contents when its name is clicked, and hides them when clicked again", async () => {
       await userEvent.click(nameButton("src"));
       expect(nameButton("src")).toHaveAttribute("aria-expanded", "true");
@@ -148,7 +161,14 @@ describe("FileManager", () => {
   });
 
   describe("selecting", () => {
-    beforeEach(() => renderFileManager());
+    beforeEach(() => {
+      // In jsdom, document.hasFocus() is false while focus moves between elements; in browsers it is
+      // true unless the whole window has lost focus
+      jest.spyOn(document, "hasFocus").mockReturnValue(true);
+      renderFileManager();
+    });
+
+    afterEach(() => document.hasFocus.mockRestore());
 
     it("selects a file when its row is clicked and passes it to onSelectFile", async () => {
       await userEvent.click(rowOf("README.md"));
@@ -175,6 +195,28 @@ describe("FileManager", () => {
       await userEvent.click(rowOf("README.md"));
       await userEvent.click(document.body);
       expect(rowOf("README.md")).not.toHaveClass("selected");
+    });
+
+    it("clears the selection when the user clicks outside after clicking a row's date", async () => {
+      await userEvent.click(within(rowOf("README.md")).getByText("May 14"));
+      await userEvent.click(document.body);
+      expect(rowOf("README.md")).not.toHaveClass("selected");
+    });
+
+    it("clears the selection when the user tabs out of the browser", async () => {
+      const outside = document.createElement("button");
+      document.body.appendChild(outside);
+      await userEvent.click(nameButton("README.md"));
+      act(() => outside.focus());
+      expect(rowOf("README.md")).not.toHaveClass("selected");
+      outside.remove();
+    });
+
+    it("keeps the selection when the window loses focus", async () => {
+      await userEvent.click(nameButton("README.md"));
+      document.hasFocus.mockReturnValue(false);
+      act(() => document.activeElement.blur());
+      expect(rowOf("README.md")).toHaveClass("selected");
     });
   });
 

@@ -31,7 +31,7 @@ jest.mock("react-flatpickr", () => {
 
 jest.mock("flatpickr/dist/plugins/labelPlugin/labelPlugin", () => () => ({}));
 
-jest.mock("../markus_file_manager", () => ({__esModule: true, default: () => null}));
+jest.mock("../file_manager/file_manager", () => ({__esModule: true, default: () => null}));
 jest.mock("../Modals/file_upload_modal", () => ({__esModule: true, default: () => null}));
 jest.mock("../Modals/autotest_specs_upload_modal", () => ({__esModule: true, default: () => null}));
 jest.mock("../../common/flash", () => ({flashMessage: jest.fn()}));

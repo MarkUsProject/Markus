@@ -1,6 +1,6 @@
 import React, {Fragment} from "react";
 import {createRoot} from "react-dom/client";
-import FileManager from "./markus_file_manager";
+import FileManager from "./file_manager/file_manager";
 import FileUploadModal from "./Modals/file_upload_modal";
 import ReactTable from "react-table";
 import {FontAwesomeIcon} from "@fortawesome/react-fontawesome";

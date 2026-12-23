@@ -1,9 +1,12 @@
 @use 'constants' as *;
 
-// Styles for the file browser (markus_file_manager.jsx). They restyle its Table to look like the
+// Styles for the file browser (Components/file_manager/). They restyle its Table to look like the
 // react-keyed-file-browser library it replaced: a plain table with a toolbar above it.
 
 .file-browser {
+  // The browser is focusable only so that clicking outside it clears the selection
+  outline: none;
+
   .action-bar {
     align-items: flex-start;
     display: flex;

@@ -1,6 +1,6 @@
 import React from "react";
 import {createRoot} from "react-dom/client";
-import FileManager from "./markus_file_manager";
+import FileManager from "./file_manager/file_manager";
 import Form from "@rjsf/core";
 import {TranslatableString} from "@rjsf/utils";
 import {customizeValidator} from "@rjsf/validator-ajv8";
