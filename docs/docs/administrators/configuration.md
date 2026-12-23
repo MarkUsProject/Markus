@@ -295,7 +295,7 @@ MarkUs encrypts secrets that it stores in the database, such as the API key each
 To set up encryption:
 
 1. Make the keys with `bin/rails db:encryption:init`. Keep a copy with your database backups: without the keys, MarkUs cannot read the encrypted secrets.
-2. Set them in your settings file, or with environment variables such as `MARKUS__RAILS__ACTIVE_RECORD_ENCRYPTION__PRIMARY_KEY`.
+2. Set them in your settings file, or with environment variables such as `MARKUS__RAILS__ACTIVE_RECORD_ENCRYPTION__PRIMARY_KEY`. MarkUs stops at start when `primary_key` or `key_derivation_salt` is set without the other.
 3. Restart MarkUs, then encrypt the secrets saved before this step:
 
 ```console

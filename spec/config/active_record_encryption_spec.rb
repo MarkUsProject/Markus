@@ -12,4 +12,31 @@ describe 'Active Record encryption settings' do
   it 'reads values saved before encryption' do
     expect(ActiveRecord::Encryption.config.support_unencrypted_data).to be true
   end
+
+  describe 'at boot' do
+    let(:prefix) { 'MARKUS__RAILS__ACTIVE_RECORD_ENCRYPTION__' }
+
+    # Boots the app in a new process, because the keys are read once at boot
+    def boot(env)
+      Open3.capture2e(env, 'bundle', 'exec', 'rails', 'runner', 'puts Rails.configuration.x.database_encryption')
+    end
+
+    it 'fails when the primary key is set and the salt is blank' do
+      output, status = boot("#{prefix}KEY_DERIVATION_SALT" => '')
+      expect(status).not_to be_success
+      expect(output).to include('key_derivation_salt')
+    end
+
+    it 'fails when the salt is set and the primary key is blank' do
+      output, status = boot("#{prefix}PRIMARY_KEY" => '')
+      expect(status).not_to be_success
+      expect(output).to include('primary_key')
+    end
+
+    it 'turns encryption off when both are blank' do
+      output, status = boot("#{prefix}PRIMARY_KEY" => '', "#{prefix}KEY_DERIVATION_SALT" => '')
+      expect(status).to be_success
+      expect(output.lines.last.strip).to eq 'false'
+    end
+  end
 end

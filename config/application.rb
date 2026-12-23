@@ -99,7 +99,12 @@ module Markus
     # Keys for encrypting secrets in the database, such as autotester API keys. Without them, those secrets stay in
     # plain text (see config/initializers/active_record_encryption.rb).
     encryption_keys = Settings.rails.active_record_encryption
-    config.x.database_encryption = encryption_keys&.primary_key.present?
+    keys_set = [encryption_keys&.primary_key, encryption_keys&.key_derivation_salt].map(&:present?)
+    if keys_set.uniq.size > 1
+      raise 'Set both rails.active_record_encryption.primary_key and ' \
+            'rails.active_record_encryption.key_derivation_salt, or leave both blank'
+    end
+    config.x.database_encryption = keys_set.all?
     if config.x.database_encryption
       config.active_record.encryption.primary_key = encryption_keys.primary_key.to_s
       config.active_record.encryption.deterministic_key = encryption_keys.deterministic_key&.to_s
