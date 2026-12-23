@@ -115,6 +115,7 @@
 - Added a Logging page to the administrator documentation (#8204)
 
 ### 🔧 Internal changes
+- Replaced `react-keyed-file-browser` with a file browser built on the `Table` component (#8416)
 - Migrated the submissions table to `@tanstack/react-table` v8 (#8384)
 - Bundled only the jQuery UI widgets that are used (autocomplete, menu and sortable) (#8381)
 - Fixed stylelint errors in `_reset.scss` by replacing vendor-prefixed properties with standard ones (#8380)
