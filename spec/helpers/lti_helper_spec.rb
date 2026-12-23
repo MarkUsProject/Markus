@@ -235,6 +235,33 @@ describe LtiHelper do
             expect(missing_student.reload.hidden).to be true
           end
 
+          context 'when logging the hidden students' do
+            let(:events) do
+              capture_semantic_logger_events { sync }.select { |e| e.message == Logging::Messages::ROLES_HIDDEN }
+            end
+
+            def sync
+              roster_sync(lti_deployment, [LtiDeployment::LTI_ROLES[:learner]],
+                          can_create_users: true, can_create_roles: true)
+            end
+
+            it 'writes one entry with the ids of the hidden roles' do
+              expect(events.size).to eq 1
+              expect(events.first.payload).to match(course_id: course.id,
+                                                    role_ids: contain_exactly(inactive_student.id, missing_student.id))
+            end
+
+            it 'leaves out a student who was already hidden' do
+              inactive_student.update!(hidden: true)
+              expect(events.first.payload[:role_ids]).to eq [missing_student.id]
+            end
+
+            it 'writes nothing when the sync is repeated' do
+              sync
+              expect(events).to be_empty
+            end
+          end
+
           it 'unhides a previously hidden student who becomes active again' do
             active_student.update!(hidden: true)
             subject

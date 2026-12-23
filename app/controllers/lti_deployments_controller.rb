@@ -1,5 +1,5 @@
 class LtiDeploymentsController < ApplicationController
-  skip_verify_authorized except: [:choose_course]
+  skip_verify_authorized except: [:choose_course, :create_course]
   skip_forgery_protection except: [:choose_course, :create_course]
 
   before_action :authenticate, :check_course_switch, :check_record,
@@ -45,7 +45,12 @@ class LtiDeploymentsController < ApplicationController
     req.set_form_data(auth_params)
 
     res = http.request(req)
-    location = URI(res['location'])
+    location = URI(res['location'].to_s)
+    unless location.is_a?(URI::HTTP) && known_lti_host?(location.host)
+      render 'shared/http_status', locals: { code: '422', message: I18n.t('lti.config_error') },
+                                   status: :unprocessable_content, layout: false
+      return
+    end
     location.query = auth_params.to_query
     redirect_to location.to_s, allow_other_host: true
   end
@@ -186,6 +191,7 @@ class LtiDeploymentsController < ApplicationController
           return
         end
         @lti_deployment.update!(course: course)
+        clear_lti_launch_grant
       rescue StandardError
         flash_message(:error, t('lti.course_link_error'))
         render 'choose_course'
@@ -197,12 +203,15 @@ class LtiDeploymentsController < ApplicationController
   end
 
   def check_host
-    known_lti_hosts = Settings.lti.domains + [URI(root_url).host]
-    if known_lti_hosts.exclude?(URI(request.referer).host)
+    unless known_lti_host?(URI(request.referer).host)
       render 'shared/http_status', locals: { code: '422', message: I18n.t('lti.config_error') },
                                    status: :unprocessable_content, layout: false
       nil
     end
+  end
+
+  def known_lti_host?(host)
+    (Settings.lti.domains + [URI(root_url).host]).include?(host)
   end
 
   def create_course
@@ -234,6 +243,7 @@ class LtiDeploymentsController < ApplicationController
     end
     lti_deployment = record
     lti_deployment.update!(course: new_course)
+    clear_lti_launch_grant
     if Settings.autotest.default_url.present?
       current_job = AutotestResetUrlJob.perform_later(new_course, Settings.autotest.default_url,
                                                       request.protocol + request.host_with_port)
@@ -272,5 +282,10 @@ class LtiDeploymentsController < ApplicationController
     @title = I18n.t('lti.launch_required_title')
     @message = I18n.t('lti.launch_required')
     render 'message', status: :forbidden
+  end
+
+  # A launch grant is used up once its deployment is linked to a course
+  def clear_lti_launch_grant
+    session[:lti_privileged_deployments] = Array(session[:lti_privileged_deployments]) - [record.id]
   end
 end
