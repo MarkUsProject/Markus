@@ -382,6 +382,27 @@ describe LtiDeploymentsController do
     end
   end
 
+  describe 'forgery protection' do
+    let!(:lti) { create(:lti_deployment) }
+
+    around do |example|
+      original = ActionController::Base.allow_forgery_protection
+      ActionController::Base.allow_forgery_protection = true
+      example.run
+    ensure
+      ActionController::Base.allow_forgery_protection = original
+    end
+
+    before { session[:lti_privileged_deployments] = [lti.id] }
+
+    %i[choose_course create_course].each do |action|
+      it "rejects a #{action} post without a token" do
+        expect { post_as instructor, action, params: { id: lti.id } }
+          .to raise_error(ActionController::InvalidAuthenticityToken)
+      end
+    end
+  end
+
   describe '#public_jwk' do
     let(:key) { OpenSSL::PKey::RSA.new(2048) }
 

@@ -349,6 +349,15 @@ shared_examples 'lti deployment controller' do
         expect(LtiUser.count).to eq 0
       end
 
+      it 'rejects a link_account post without a token' do
+        original = ActionController::Base.allow_forgery_protection
+        ActionController::Base.allow_forgery_protection = true
+        expect { post_as instructor, :link_account, params: { confirm: 'true' } }
+          .to raise_error(ActionController::InvalidAuthenticityToken)
+      ensure
+        ActionController::Base.allow_forgery_protection = original
+      end
+
       it 'makes no link when the user cancels' do
         post_as instructor, :link_account, params: { confirm: '' }
         expect(LtiUser.count).to eq 0

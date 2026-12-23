@@ -1,13 +1,12 @@
 class LtiDeploymentsController < ApplicationController
   skip_verify_authorized except: [:choose_course, :create_course]
-  skip_forgery_protection except: [:choose_course, :create_course]
+  skip_forgery_protection except: [:choose_course, :create_course, :link_account]
 
   before_action :authenticate, :check_course_switch, :check_record,
                 except: [:get_config, :launch, :public_jwk, :redirect_login]
   before_action(except: [:get_config, :launch, :public_jwk, :redirect_login]) { authorize! }
   before_action :check_host, only: [:launch, :redirect_login]
   before_action :check_lti_launch_role, only: [:choose_course, :create_course]
-  before_action :verify_authenticity_token, only: :link_account
 
   USE_SECURE_COOKIES = !Rails.env.local?
 
