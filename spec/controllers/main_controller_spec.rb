@@ -268,6 +268,22 @@ describe MainController do
       end
     end
 
+    context 'after logging out when logout_redirect is NONE' do
+      before do
+        allow(Settings).to receive(:logout_redirect).and_return('NONE')
+        post :login, params: { user_login: instructor.user_name, user_password: 'a' }
+        get :logout
+      end
+
+      it 'should unset the session real_user_name' do
+        expect(session[:real_user_name]).to be_nil
+      end
+
+      it 'should respond with not found' do
+        expect(response).to have_http_status(:not_found)
+      end
+    end
+
     context 'after logging out' do
       before do
         post :login, params: { user_login: instructor.user_name, user_password: 'a' }

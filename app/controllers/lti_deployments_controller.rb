@@ -45,7 +45,12 @@ class LtiDeploymentsController < ApplicationController
     req.set_form_data(auth_params)
 
     res = http.request(req)
-    location = URI(res['location'])
+    location = URI(res['location'].to_s)
+    unless location.is_a?(URI::HTTP) && known_lti_host?(location.host)
+      render 'shared/http_status', locals: { code: '422', message: I18n.t('lti.config_error') },
+                                   status: :unprocessable_content, layout: false
+      return
+    end
     location.query = auth_params.to_query
     redirect_to location.to_s, allow_other_host: true
   end
@@ -223,12 +228,15 @@ class LtiDeploymentsController < ApplicationController
   end
 
   def check_host
-    known_lti_hosts = Settings.lti.domains + [URI(root_url).host]
-    if known_lti_hosts.exclude?(URI(request.referer).host)
+    unless known_lti_host?(URI(request.referer).host)
       render 'shared/http_status', locals: { code: '422', message: I18n.t('lti.config_error') },
                                    status: :unprocessable_content, layout: false
       nil
     end
+  end
+
+  def known_lti_host?(host)
+    (Settings.lti.domains + [URI(root_url).host]).include?(host)
   end
 
   def create_course
