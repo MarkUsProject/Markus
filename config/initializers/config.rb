@@ -78,8 +78,8 @@ Config.setup do |config|
             optional(:key).filled(:string)
             optional(:path).filled(:string)
             optional(:expire_after).value(:integer, gt?: 0)
-            optional(:secure).filled(:bool)
-            optional(:same_site).filled(:string)
+            required(:secure).filled(:bool)
+            required(:same_site).filled(:string)
             optional(:secret).filled(:string)
           end
         end
@@ -168,6 +168,7 @@ Config.setup do |config|
         required(:student_test_buffer_minutes).value(:integer, gt?: 0)
         required(:max_batch_size).value(:integer, gt?: 0)
         optional(:default_url).maybe(:string)
+        required(:domains).array(:string)
       end
       optional(:python).filled(:string)
       required(:rails_performance).hash do
