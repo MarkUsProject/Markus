@@ -259,6 +259,15 @@ describe MainController do
       end
     end
 
+    context 'after logging out with a parked LTI launch' do
+      it 'should delete the parked launch' do
+        post :login, params: { user_login: instructor.user_name, user_password: 'a' }
+        cookies.encrypted[:lti_data] = JSON.generate({ lti_redirect: redirect_login_canvas_path })
+        get :logout
+        expect(response.cookies).to include('lti_data' => nil)
+      end
+    end
+
     context 'after logging out when logout_redirect is NONE' do
       before do
         allow(Settings).to receive(:logout_redirect).and_return('NONE')

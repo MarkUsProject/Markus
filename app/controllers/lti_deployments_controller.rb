@@ -7,6 +7,7 @@ class LtiDeploymentsController < ApplicationController
   before_action(except: [:get_config, :launch, :public_jwk, :redirect_login]) { authorize! }
   before_action :check_host, only: [:launch, :redirect_login]
   before_action :check_lti_launch_role, only: [:choose_course, :create_course]
+  before_action :verify_link_account_token, only: :link_account
 
   USE_SECURE_COOKIES = !Rails.env.local?
 
@@ -23,7 +24,7 @@ class LtiDeploymentsController < ApplicationController
     lti_launch_data[:iss] = params[:iss]
     lti_launch_data[:nonce] = nonce
     lti_launch_data[:state] = session_nonce
-    cookies.permanent.encrypted[:lti_launch_data] =
+    cookies.encrypted[:lti_launch_data] =
       { value: JSON.generate(lti_launch_data), expires: 1.hour.from_now, same_site: :none, secure: USE_SECURE_COOKIES }
     auth_params = {
       scope: 'openid',
@@ -119,19 +120,39 @@ class LtiDeploymentsController < ApplicationController
       lti_data[:lti_user_id] = lti_params[LtiDeployment::LTI_CLAIMS[:user_id]]
       unless logged_in?
         lti_data[:lti_redirect] = request.url
-        cookies.encrypted.permanent[:lti_data] =
-          { value: JSON.generate(lti_data), expires: 1.hour.from_now, same_site: :none, secure: USE_SECURE_COOKIES }
+        cookies.encrypted[:lti_data] =
+          { value: JSON.generate(lti_data), expires: 10.minutes.from_now, same_site: :none, secure: USE_SECURE_COOKIES }
         redirect_to root_path
         return
       end
     elsif logged_in? && cookies.encrypted[:lti_data].present?
-      lti_data = JSON.parse(cookies.encrypted[:lti_data]).symbolize_keys
-      cookies.delete(:lti_data)
+      # The launch started before the user logged in, so the user confirms the link first (see #link_account)
+      @lti_data = JSON.parse(cookies.encrypted[:lti_data]).symbolize_keys
+      render 'confirm_link'
+      return
     else
       render 'shared/http_status', locals: { code: '422', message: I18n.t('lti.config_error') },
                                    layout: false
       return
     end
+    link_lti_launch(lti_data)
+  ensure
+    cookies.delete(:lti_launch_data)
+  end
+
+  # Links the LMS account of a launch that started before the user logged in, once the user confirms it
+  def link_account
+    lti_data = cookies.encrypted[:lti_data]
+    cookies.delete(:lti_data)
+    if lti_data.blank? || params[:confirm].blank?
+      redirect_to root_path
+      return
+    end
+    link_lti_launch(JSON.parse(lti_data).symbolize_keys)
+  end
+
+  # Records the deployment and links the LMS account to the current user, then sends the user on
+  def link_lti_launch(lti_data)
     lti_client = LtiClient.find_or_create_by(client_id: lti_data[:client_id], host: lti_data[:host])
     lti_deployment = LtiDeployment.find_or_initialize_by(lti_client: lti_client,
                                                          external_deployment_id: lti_data[:deployment_id],
@@ -167,9 +188,14 @@ class LtiDeploymentsController < ApplicationController
       # Course is linked, proceed to the course path
       redirect_to course_path(lti_deployment.course)
     end
-  ensure
-    cookies.delete(:lti_launch_data)
   end
+  private :link_lti_launch
+
+  # LtiDeployment for every subclass, such as CanvasController
+  def implicit_authorization_target
+    LtiDeployment.find_or_initialize_by(id: params[:id])
+  end
+  protected :implicit_authorization_target
 
   def public_jwk
     response.set_header('Cache-Control', 'public, max-age=300')
@@ -262,6 +288,12 @@ class LtiDeploymentsController < ApplicationController
   end
 
   private
+
+  # A callback with its own name, because a second :verify_authenticity_token callback would replace the one that
+  # skip_forgery_protection keeps for choose_course and create_course
+  def verify_link_account_token
+    verify_authenticity_token
+  end
 
   # Takes a string and returns a URI corresponding to the redirect
   # endpoint for the lms
