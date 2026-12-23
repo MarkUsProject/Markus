@@ -116,6 +116,8 @@ autotest:
   # The autotester gets the MarkUs API key, so new autotester urls must use https unless this is true
   allow_http: false
   student_test_buffer_minutes: 60
+  # Hosts that new autotester urls may use (an empty list allows every host)
+  domains: []
 
 scanned_exams:
   enabled: true

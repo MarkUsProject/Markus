@@ -128,6 +128,7 @@ autotest:
   student_test_buffer_minutes: # maximum number of minutes between student tests (see "Student Tests" below)
   max_batch_size: # maximum number of tests to send to the markus-autotesting server in a single batch
   default_url: # (optional) url of a markus-autotesting server that new courses are connected to by default (see "Default Autotester" below)
+  domains: # list of hosts that new autotester urls may use (default: [], which allows every host). MarkUs sends its API key to the autotester, so set this to the hosts of your autotesters. Autotester urls saved before the list is set keep working.
 i18n:
   available_locales: # list of locale strings (Note that 'en' is the only option that is supported)
   default_locale: # locale string to use as default (must be one of the options in available_locales)

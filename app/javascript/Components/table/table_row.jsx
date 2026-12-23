@@ -7,6 +7,7 @@ function TableRow({
   index,
   ariaRowIndex,
   measureRow,
+  className,
   isSelected,
   isGrouped,
   isExpanded,
@@ -15,7 +16,7 @@ function TableRow({
   return (
     <div className="rt-tr-group" role="rowgroup" ref={measureRow} data-index={index}>
       <div
-        className="rt-tr -odd"
+        className={`rt-tr -odd${className ? ` ${className}` : ""}`}
         role="row"
         aria-rowindex={ariaRowIndex}
         data-row-number={index + 1}
@@ -50,6 +51,7 @@ export default React.memo(
     prev.index === next.index &&
     prev.ariaRowIndex === next.ariaRowIndex &&
     prev.measureRow === next.measureRow &&
+    prev.className === next.className &&
     prev.isGrouped === next.isGrouped &&
     prev.isSelected === next.isSelected &&
     prev.isExpanded === next.isExpanded &&

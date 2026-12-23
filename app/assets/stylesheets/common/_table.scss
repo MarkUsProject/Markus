@@ -349,6 +349,12 @@
     background: rgba(0, 0, 0, 0.05);
   }
 
+  // Rows marked as a success, e.g. collected submissions, keep their colour on hover
+  .rt-tbody .rt-tr.-success,
+  &.-highlight .rt-tbody .rt-tr.-success:hover {
+    background: $light-success;
+  }
+
   .-pagination {
     z-index: 1;
     display: flex;

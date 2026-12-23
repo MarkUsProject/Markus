@@ -14,6 +14,7 @@
 class AutotestSetting < ApplicationRecord
   include AutomatedTestsHelper::AutotestApi
 
+  validate :url_host_is_allowed, on: :create, if: -> { url.present? && Settings.autotest.domains.present? }
   validates :url, presence: true
   validate :url_is_http, if: -> { url.present? }
   validate :url_is_https, on: :create, if: -> { url.present? && !Settings.autotest.allow_http }
@@ -39,5 +40,15 @@ class AutotestSetting < ApplicationRecord
   def register_autotester
     self.api_key = register(self.url)
     self.schema = get_schema(self)
+  end
+
+  # The API key is sent to this host, so it must be on the autotest.domains list when the list is set.
+  # The rule is for new urls alone, so that autotesters saved before the list keep working.
+  def url_host_is_allowed
+    domains = Settings.autotest.domains.map(&:downcase)
+    host = URI.parse(url.strip).hostname&.downcase
+    errors.add(:url, :host_not_allowed, hosts: domains.join(', ')) unless domains.include?(host)
+  rescue URI::InvalidURIError
+    nil # url_is_http reports it
   end
 end

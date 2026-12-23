@@ -97,6 +97,20 @@ describe AutotestResetUrlJob do
       end
     end
 
+    context 'when the url host is off the autotest domains list' do
+      let(:old_setting) { create(:autotest_setting, url: 'http://autotest.example.com') }
+
+      before do
+        course.update!(autotest_setting: old_setting)
+        allow(Settings.autotest).to receive(:domains).and_return(%w[autotest.example.com])
+      end
+
+      it 'raises an error and leaves the course setting unchanged' do
+        expect { subject }.to raise_error(ActiveRecord::RecordInvalid)
+        expect(course.reload.autotest_setting).to eq old_setting
+      end
+    end
+
     context 'when no autotest setting already exists for that url' do
       it 'should create a new autotest setting' do
         expect { subject }.to(change { AutotestSetting.where(url: url).count }.from(0).to(1))
