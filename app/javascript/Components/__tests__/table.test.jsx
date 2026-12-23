@@ -184,6 +184,16 @@ describe("tests for the table component", () => {
       expect(screen.getByRole("grid", {name: "Groups"})).toBeInTheDocument();
     });
 
+    it("adds the class name given by getRowClassName to each row", () => {
+      const {table} = renderTableWithMockData({
+        getRowClassName: row => (row.original.col3 === "Ivan" ? "-success" : undefined),
+      });
+      const tableRows = table.querySelectorAll(".rt-tbody .rt-tr");
+
+      expect(tableRows[0]).not.toHaveClass("-success");
+      expect(tableRows[3]).toHaveClass("rt-tr", "-success");
+    });
+
     it("does not show row numbers by default", () => {
       const {table} = renderTableWithMockData();
       const tableElement = table.querySelector(".Table");
@@ -598,6 +608,26 @@ describe("tests for the table component", () => {
       await user.selectOptions(selectFilter, "Ivan");
       expectDataInDocument([{col3: "Ivan"}], columns);
       expectDataNotInDocument([{col3: "David"}, {col3: "David"}, {col3: "David"}], columns);
+    });
+
+    it("uses the options given by a column's filterOptions in a select filter", async () => {
+      const columns = mockColumns();
+      columns[2].meta.filterOptions = [
+        {value: "Ivan", text: "Ivan K."},
+        {value: "Bob", text: "Bob L."},
+      ];
+      renderTable(columns, mockData(), null);
+
+      const options = within(screen.getByRole("combobox")).getAllByRole("option");
+      expect(options.map(option => option.textContent)).toEqual([
+        "All (4)",
+        "Ivan K. (1)",
+        "Bob L. (0)",
+      ]);
+
+      await user.selectOptions(screen.getByRole("combobox"), "Ivan");
+      expect(screen.getByText("abcd")).toBeInTheDocument();
+      expect(screen.queryByText("abc")).not.toBeInTheDocument();
     });
 
     it("shows row counts in the select filter label", async () => {
