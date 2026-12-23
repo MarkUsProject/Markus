@@ -99,7 +99,7 @@ module Markus
     # Keys for encrypting secrets in the database, such as autotester API keys. Without them, those secrets stay in
     # plain text (see config/initializers/active_record_encryption.rb).
     encryption_keys = Settings.rails.active_record_encryption
-    keys_set = [encryption_keys&.primary_key, encryption_keys&.key_derivation_salt].map(&:present?)
+    keys_set = [encryption_keys.primary_key, encryption_keys.key_derivation_salt].map(&:present?)
     if keys_set.uniq.size > 1
       raise 'Set both rails.active_record_encryption.primary_key and ' \
             'rails.active_record_encryption.key_derivation_salt, or leave both blank'
@@ -110,8 +110,8 @@ module Markus
       config.active_record.encryption.deterministic_key = encryption_keys.deterministic_key&.to_s
       config.active_record.encryption.key_derivation_salt = encryption_keys.key_derivation_salt.to_s
     end
-    # Secrets saved before encryption was set up still read
-    config.active_record.encryption.support_unencrypted_data = true
+    # When true, secrets saved before encryption was set up still read
+    config.active_record.encryption.support_unencrypted_data = encryption_keys.support_unencrypted_data
 
     # The rails_performance engine reads these in its own initializers (to decide whether to
     # add its middleware, metrics subscriber, etc.), so they must be set before those run.

@@ -48,6 +48,7 @@ rails:
     primary_key:
     deterministic_key:
     key_derivation_salt:
+    support_unencrypted_data: # boolean indicating whether to read secrets saved before encryption was set up (default: true)
   force_ssl: # boolean indicating that all traffic must be sent over ssl
   log_level: # log level (one of: debug info warn error fatal unknown)
   cache_store: # cache store name (redis_cache_store is recommended because MarkUs already uses redis elsewhere)
@@ -303,7 +304,9 @@ To set up encryption:
 bundle exec rake markus:encrypt_autotest_keys
 ```
 
-Secrets saved before encryption was set up keep working until you run the task.
+4. Set `rails.active_record_encryption.support_unencrypted_data` to `false` and restart MarkUs. MarkUs then raises an error when it reads a secret that is still in plain text.
+
+Secrets saved before encryption was set up keep working while `support_unencrypted_data` is `true` (the default). Run the task before you set it to `false`: the task reads the plain text secrets too.
 
 ## Error Notification Emails
 

@@ -6,6 +6,8 @@ rails:
     prefix: /assets
   active_record:
     verbose_query_logs: false
+  active_record_encryption:
+    support_unencrypted_data: true
   force_ssl: true
   cache_store: redis_cache_store
   session_store:

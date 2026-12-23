@@ -27,6 +27,17 @@ RSpec.describe 'markus:encrypt_autotest_keys', type: :task do
     expect(setting.reload.api_key).to eq 'the autotester key'
   end
 
+  it 'lets support_unencrypted_data be turned off' do
+    allow(ActiveRecord::Encryption.config).to receive(:support_unencrypted_data).and_return(false)
+    expect { setting.reload.api_key }.to raise_error(ActiveRecord::Encryption::Errors::Decryption)
+
+    allow(ActiveRecord::Encryption.config).to receive(:support_unencrypted_data).and_return(true)
+    expect { task.invoke }.to output.to_stdout
+
+    allow(ActiveRecord::Encryption.config).to receive(:support_unencrypted_data).and_return(false)
+    expect(setting.reload.api_key).to eq 'the autotester key'
+  end
+
   it 'leaves encrypted keys readable when run again' do
     expect { task.invoke }.to output.to_stdout
     task.reenable
