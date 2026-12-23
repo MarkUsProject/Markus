@@ -203,8 +203,7 @@ export default function Table({
     getRowCanExpand,
     getRowId,
     getSubRows,
-    // Expanded rows stay expanded when the data changes if the caller controls which rows are
-    // expanded, e.g. so that a file browser's open folders stay open after its files are refetched
+    // Do not autoreset expanded rows when expansion is controlled through props
     autoResetExpanded: externalExpanded === undefined,
     groupedColumnMode: false,
     enableSortingRemoval: false,
@@ -233,9 +232,8 @@ export default function Table({
   });
   const virtualRows = rowVirtualizer.getVirtualItems();
 
-  // Scrolls the row with id scrollToRowId into view when it is set, and again if the rows change
-  // while it is set. Only virtualized tables need this, as they render only the rows near the
-  // viewport.
+  // If scrollToRowId is passed, scroll to the row with this id to ensure it is
+  // rendered (this matters when virtualizing rows)
   React.useEffect(() => {
     if (!virtualizeRows || scrollToRowId == null) {
       return;

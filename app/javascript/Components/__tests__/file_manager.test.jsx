@@ -147,7 +147,8 @@ describe("FileManager", () => {
     it("indents the contents of a folder", async () => {
       await userEvent.click(nameButton("src"));
       await userEvent.click(nameButton("lib"));
-      expect(nameButton("util.py").parentElement).toHaveStyle({paddingLeft: "32px"});
+      // The stylesheet indents each row by its --depth
+      expect(nameButton("util.py").parentElement).toHaveStyle({"--depth": "2"});
     });
 
     it("keeps folders open when the files change", async () => {

@@ -111,6 +111,11 @@
       .svg-inline--fa {
         padding-right: 0.5rem;
       }
+
+      // Indents the contents of folders by their depth, which NameCell sets in --depth
+      .name-cell {
+        padding-left: calc(var(--depth, 0) * 16px);
+      }
     }
 
     .rt-no-data {
@@ -200,8 +205,13 @@
     }
   }
 
-  form.deleting button {
-    margin-left: 0.5rem;
-    padding-left: 0.5rem;
+  // Inline, so that it follows the row's name
+  form.deleting {
+    display: inline;
+
+    button {
+      margin-left: 0.5rem;
+      padding-left: 0.5rem;
+    }
   }
 }

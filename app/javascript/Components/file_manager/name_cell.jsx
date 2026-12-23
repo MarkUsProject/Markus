@@ -16,11 +16,14 @@ export default function NameCell({item, depth, isExpanded, actions}) {
     );
   } else if (item.isDeleting) {
     content = (
-      <DeleteConfirmation
-        item={item}
-        onSubmit={selected => actions.current.submitDelete(selected)}
-        onCancel={() => actions.current.cancelAction()}
-      />
+      <>
+        {item.isFolder ? <FolderIcon isOpen={isExpanded} /> : <FileIcon name={item.name} />}
+        <span>{item.name}</span>
+        <DeleteConfirmation
+          onSubmit={() => actions.current.submitDelete(item)}
+          onCancel={() => actions.current.cancelAction()}
+        />
+      </>
     );
   } else if (item.isFolder) {
     content = (
@@ -53,7 +56,7 @@ export default function NameCell({item, depth, isExpanded, actions}) {
   }
 
   return (
-    <div data-file-key={item.key} style={{paddingLeft: depth * 16 + "px"}}>
+    <div className="name-cell" data-file-key={item.key} style={{"--depth": depth}}>
       {content}
     </div>
   );
