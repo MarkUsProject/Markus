@@ -45,16 +45,61 @@ export default function FileManager({
   );
   const selectedItem = itemsByKey.get(selectedKey) ?? null;
 
-  const cancelAction = () => {
+  // Handlers used by the name cells. They are memoized, so that the columns, and the cells Table
+  // renders from them, are rebuilt only when the file manager's callback props change.
+  const cancelAction = React.useCallback(() => {
     setNewFolderParent(null);
     setDeletingKey(null);
+  }, []);
+
+  const toggleFolder = React.useCallback(
+    key =>
+      setExpanded(old => {
+        const {[key]: isExpanded, ...rest} = old;
+        return isExpanded ? rest : {...old, [key]: true};
+      }),
+    []
+  );
+
+  const submitNewFolder = React.useCallback(
+    (parentKey, name) => {
+      const trimmed = name.trim();
+      if (!trimmed || trimmed.includes("/") || trimmed.includes("\\")) {
+        return;
+      }
+      const key = `${parentKey}${trimmed}/`;
+      setNewFolderParent(null);
+      setSelectedKey(key);
+      onCreateFolder(key);
+    },
+    [onCreateFolder]
+  );
+
+  const submitDelete = React.useCallback(
+    item => {
+      setDeletingKey(null);
+      setSelectedKey(null);
+      if (item.isFolder) {
+        onDeleteFolder([item.key]);
+      } else {
+        onDeleteFile([item.key]);
+      }
+    },
+    [onDeleteFile, onDeleteFolder]
+  );
+
+  // Clears the selection when focus leaves the browser. Focus moving within the browser, and the
+  // whole window losing focus (e.g. when the user switches apps), are ignored.
+  const handleBlur = event => {
+    if (!event.currentTarget.contains(event.relatedTarget) && document.hasFocus()) {
+      setSelectedKey(null);
+      cancelAction();
+    }
   };
 
-  // Actions used by the cells, which are rendered once per row and read the latest actions here
-  const actions = React.useRef(null);
-  actions.current = {
-    cancelAction,
-    select: item => {
+  const handleRowClick = React.useCallback(
+    row => {
+      const item = row.original;
       if (item.isDraft) {
         return;
       }
@@ -66,42 +111,8 @@ export default function FileManager({
         onSelectFile?.(item);
       }
     },
-    toggleFolder: key =>
-      setExpanded(old => {
-        const {[key]: isExpanded, ...rest} = old;
-        return isExpanded ? rest : {...old, [key]: true};
-      }),
-    submitNewFolder: name => {
-      const trimmed = name.trim();
-      if (!trimmed || trimmed.includes("/") || trimmed.includes("\\")) {
-        return;
-      }
-      const key = `${newFolderParent}${trimmed}/`;
-      setNewFolderParent(null);
-      setSelectedKey(key);
-      onCreateFolder(key);
-    },
-    submitDelete: item => {
-      setDeletingKey(null);
-      setSelectedKey(null);
-      if (item.isFolder) {
-        onDeleteFolder([item.key]);
-      } else {
-        onDeleteFile([item.key]);
-      }
-    },
-  };
-
-  // Clears the selection when focus leaves the browser. Focus moving within the browser, and the
-  // whole window losing focus (e.g. when the user switches apps), are ignored.
-  const handleBlur = event => {
-    if (!event.currentTarget.contains(event.relatedTarget) && document.hasFocus()) {
-      setSelectedKey(null);
-      actions.current.cancelAction();
-    }
-  };
-
-  const handleRowClick = React.useCallback(row => actions.current.select(row.original), []);
+    [deletingKey, onSelectFile]
+  );
 
   const getRowClassName = React.useCallback(
     row =>
@@ -128,7 +139,10 @@ export default function FileManager({
             item={row.original}
             depth={row.depth}
             isExpanded={row.getIsExpanded()}
-            actions={actions}
+            onToggleFolder={toggleFolder}
+            onSubmitNewFolder={submitNewFolder}
+            onSubmitDelete={submitDelete}
+            onCancelAction={cancelAction}
           />
         ),
       }),
@@ -149,7 +163,7 @@ export default function FileManager({
         cell: ({row}) => row.original.revision_by,
       }),
     ],
-    []
+    [toggleFolder, submitNewFolder, submitDelete, cancelAction]
   );
 
   // Files dragged from the user's computer are added to the folder they are dropped on, or to

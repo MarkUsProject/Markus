@@ -638,19 +638,25 @@ class StarterFileFileUploadModal extends React.Component {
 }
 
 class StarterFileFileManager extends React.Component {
-  overridenProps = () => {
-    return {
-      onDeleteFile: (...args) => this.props.onDeleteFile(this.props.groupUploadTarget, ...args),
-      onCreateFolder: (...args) => this.props.onCreateFolder(this.props.groupUploadTarget, ...args),
-      onDeleteFolder: (...args) => this.props.onDeleteFolder(this.props.groupUploadTarget, ...args),
-      onCreateFiles: (...args) => this.props.onCreateFiles(this.props.groupUploadTarget, ...args),
-      onActionBarAddFileClick: (...args) =>
-        this.props.onActionBarAddFileClick(this.props.groupUploadTarget, ...args),
-    };
-  };
+  // Defined once per instance, so that FileManager gets the same functions on every render
+  onDeleteFile = (...args) => this.props.onDeleteFile(this.props.groupUploadTarget, ...args);
+  onCreateFolder = (...args) => this.props.onCreateFolder(this.props.groupUploadTarget, ...args);
+  onDeleteFolder = (...args) => this.props.onDeleteFolder(this.props.groupUploadTarget, ...args);
+  onCreateFiles = (...args) => this.props.onCreateFiles(this.props.groupUploadTarget, ...args);
+  onActionBarAddFileClick = (...args) =>
+    this.props.onActionBarAddFileClick(this.props.groupUploadTarget, ...args);
 
   render() {
-    return <FileManager {...{...this.props, ...this.overridenProps()}} />;
+    return (
+      <FileManager
+        {...this.props}
+        onDeleteFile={this.onDeleteFile}
+        onCreateFolder={this.onCreateFolder}
+        onDeleteFolder={this.onDeleteFolder}
+        onCreateFiles={this.onCreateFiles}
+        onActionBarAddFileClick={this.onActionBarAddFileClick}
+      />
+    );
   }
 }
 

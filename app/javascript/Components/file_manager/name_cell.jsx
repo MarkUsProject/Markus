@@ -3,15 +3,24 @@ import {FontAwesomeIcon} from "@fortawesome/react-fontawesome";
 import {FileIcon, FolderIcon} from "./file_icons";
 import NewFolderForm from "./new_folder_form";
 import DeleteConfirmation from "./delete_confirmation";
+import {parentFolderKey} from "./file_tree";
 
-// The cell in a row's name column. actions is a ref to the file manager's latest actions.
-export default function NameCell({item, depth, isExpanded, actions}) {
+// The cell in a row's name column
+export default function NameCell({
+  item,
+  depth,
+  isExpanded,
+  onToggleFolder,
+  onSubmitNewFolder,
+  onSubmitDelete,
+  onCancelAction,
+}) {
   let content;
   if (item.isDraft) {
     content = (
       <NewFolderForm
-        onSubmit={name => actions.current.submitNewFolder(name)}
-        onCancel={() => actions.current.cancelAction()}
+        onSubmit={name => onSubmitNewFolder(parentFolderKey(item.key), name)}
+        onCancel={onCancelAction}
       />
     );
   } else if (item.isDeleting) {
@@ -19,10 +28,7 @@ export default function NameCell({item, depth, isExpanded, actions}) {
       <>
         {item.isFolder ? <FolderIcon isOpen={isExpanded} /> : <FileIcon name={item.name} />}
         <span>{item.name}</span>
-        <DeleteConfirmation
-          onSubmit={() => actions.current.submitDelete(item)}
-          onCancel={() => actions.current.cancelAction()}
-        />
+        <DeleteConfirmation onSubmit={() => onSubmitDelete(item)} onCancel={onCancelAction} />
       </>
     );
   } else if (item.isFolder) {
@@ -31,7 +37,7 @@ export default function NameCell({item, depth, isExpanded, actions}) {
         type="button"
         className="file-browser-name folder-name"
         aria-expanded={isExpanded}
-        onClick={() => actions.current.toggleFolder(item.key)}
+        onClick={() => onToggleFolder(item.key)}
       >
         <FolderIcon isOpen={isExpanded} />
         {item.name}
