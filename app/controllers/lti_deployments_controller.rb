@@ -1,12 +1,13 @@
 class LtiDeploymentsController < ApplicationController
   skip_verify_authorized except: [:choose_course, :create_course]
-  skip_forgery_protection except: [:choose_course, :create_course, :link_account]
+  skip_forgery_protection except: [:choose_course, :create_course]
 
   before_action :authenticate, :check_course_switch, :check_record,
                 except: [:get_config, :launch, :public_jwk, :redirect_login]
   before_action(except: [:get_config, :launch, :public_jwk, :redirect_login]) { authorize! }
   before_action :check_host, only: [:launch, :redirect_login]
   before_action :check_lti_launch_role, only: [:choose_course, :create_course]
+  before_action :verify_link_account_token, only: :link_account
 
   USE_SECURE_COOKIES = !Rails.env.local?
 
@@ -287,6 +288,12 @@ class LtiDeploymentsController < ApplicationController
   end
 
   private
+
+  # A callback with its own name, because a second :verify_authenticity_token callback would replace the one that
+  # skip_forgery_protection keeps for choose_course and create_course
+  def verify_link_account_token
+    verify_authenticity_token
+  end
 
   # Takes a string and returns a URI corresponding to the redirect
   # endpoint for the lms
