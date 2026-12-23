@@ -753,6 +753,7 @@ DEPENDENCIES
   machinist (< 3)
   marcel
   mini_mime
+  msgpack
   opentelemetry-exporter-otlp
   opentelemetry-instrumentation-net_http
   opentelemetry-instrumentation-pg
