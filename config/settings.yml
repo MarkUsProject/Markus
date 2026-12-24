@@ -21,15 +21,12 @@ rails:
       same_site: lax
   action_mailer:
     delivery_method: test
-    default_url_options:
-      host: 'localhost:3000'
-    asset_host: 'http://localhost:3000'
+    default_url_options: {}
+    asset_host: ~
     perform_deliveries: false
     deliver_later_queue_name: ~
   action_controller:
-    default_url_options:
-      host: 'localhost'
-      port: '3000'
+    default_url_options: {}
   action_cable:
     web_socket_allowed_request_origins: <%= %w[] %>
 

@@ -96,7 +96,7 @@ Config.setup do |config|
           optional(:sendmail_settings).hash
           optional(:file_settings).hash
           required(:default_url_options).hash
-          required(:asset_host).filled(:string)
+          required(:asset_host).maybe(:string)
           required(:perform_deliveries).filled(:bool)
           required(:deliver_later_queue_name).maybe(:string)
         end

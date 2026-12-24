@@ -63,9 +63,9 @@ rails:
     args: # hash of arguments used to initialize the session store class (this may vary by type. See ActionDispatch::Session documentation for details)
   action_mailer:
     delivery_method: # action mailer delivery method (supported by ActionMailer::Base)
-    default_url_options:
-      host: # mail server host
-    asset_host: # mail asset host
+    default_url_options: # options used to build links to MarkUs in emails (required to send emails that contain links)
+      host: # public host name of the MarkUs server, including the port if it is not the default (for example: markus.example.com)
+    asset_host: # public URL of the MarkUs server, used to load images in emails (for example: https://markus.example.com)
     perform_deliveries: # boolean indicating whether to send mail or not
     deliver_later_queue_name: # name of queue used to send mail as a background job
     sendmail_settings: # (required if delivery_method == sendmail) hash containing sendmail settings
@@ -75,6 +75,9 @@ rails:
     deprecation: # string indicating where to write deprecation warnings (See ActiveSupport::Deprecation::Behavior for details)
   action_controller:
      perform_caching: # boolean indicating whether to enable fragment caching (enable this for production only)
+     default_url_options: # options used to build links to MarkUs outside of a web request, such as the issuer URL in LTI token requests (required if LTI is used). When set, these also replace the request's host in the Rails Performance dashboard links.
+       host: # public host name of the MarkUs server (for example: markus.example.com)
+       port: # (optional) port of the MarkUs server, if it is not the default
   action_cable:
      web_socket_allowed_request_origins: # list of hosts to allow websocket upgrades from. Override in settings/production.yml
 ```

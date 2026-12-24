@@ -19,6 +19,13 @@ rails:
     deprecation: stderr
   action_mailer:
     perform_deliveries: true
+    default_url_options:
+      host: 'localhost:3000'
+    asset_host: 'http://localhost:3000'
+  action_controller:
+    default_url_options:
+      host: 'localhost'
+      port: '3000'
 
 i18n:
   available_locales:
