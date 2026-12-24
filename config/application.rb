@@ -96,6 +96,23 @@ module Markus
 
     config.force_ssl = Settings.rails.force_ssl
 
+    # Keys for encrypting secrets in the database, such as autotester API keys. Without them, those secrets stay in
+    # plain text (see config/initializers/active_record_encryption.rb).
+    encryption_keys = Settings.rails.active_record_encryption
+    keys_set = [encryption_keys.primary_key, encryption_keys.key_derivation_salt].map(&:present?)
+    if keys_set.uniq.size > 1
+      raise 'Set both rails.active_record_encryption.primary_key and ' \
+            'rails.active_record_encryption.key_derivation_salt, or leave both blank'
+    end
+    config.x.database_encryption = keys_set.all?
+    if config.x.database_encryption
+      config.active_record.encryption.primary_key = encryption_keys.primary_key.to_s
+      config.active_record.encryption.deterministic_key = encryption_keys.deterministic_key&.to_s
+      config.active_record.encryption.key_derivation_salt = encryption_keys.key_derivation_salt.to_s
+    end
+    # When true, secrets saved before encryption was set up still read
+    config.active_record.encryption.support_unencrypted_data = encryption_keys.support_unencrypted_data
+
     # The rails_performance engine reads these in its own initializers (to decide whether to
     # add its middleware, metrics subscriber, etc.), so they must be set before those run.
     config.before_initialize do
@@ -107,7 +124,12 @@ module Markus
     # The settings below may optionally be set depending on the current environment
 
     if Settings.rails.cache_store == 'redis_cache_store'
-      config.cache_store = Settings.rails.cache_store.to_sym, { url: Settings.redis.url }
+      # The namespace keeps entries written in the old Marshal format out of reach until they expire
+      require_relative 'message_pack_cache_coder'
+      config.cache_store = Settings.rails.cache_store.to_sym,
+                           { url: Settings.redis.url,
+                             namespace: Settings.rails.cache_namespace,
+                             coder: MessagePackCacheCoder }
     else
       config.cache_store = Settings.rails.cache_store&.to_sym
     end

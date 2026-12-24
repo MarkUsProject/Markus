@@ -232,7 +232,7 @@ class ExamTemplatesController < ApplicationController
     @exam_template = record
     @assignment = @exam_template.assignment
     @error_files = []
-    @split_pdf_log = SplitPdfLog.find(params[:split_pdf_log_id])
+    @split_pdf_log = @exam_template.split_pdf_logs.find(params[:split_pdf_log_id])
     if params[:split_page_id]
       @next_error = @split_pdf_log.split_pages
                                   .find(params[:split_page_id])
@@ -280,26 +280,26 @@ class ExamTemplatesController < ApplicationController
 
   def fix_error
     exam_template = record
-    split_page_id = params[:split_page_id]
+    split_pdf_log = exam_template.split_pdf_logs.find(params[:split_pdf_log_id])
+    split_page = split_pdf_log.split_pages.find(params[:split_page_id])
 
     if params[:commit] == 'Save'
       copy_number = params[:copy_number]
       page_number = params[:page_number]
-      filename = "#{split_page_id}.pdf"
+      filename = "#{split_page.id}.pdf"
       rotation = { '90' => 90, '180' => 180, '270' => 270 }.fetch(params[:rotation], 0)
 
       begin
         exam_template.fix_error(filename, copy_number, page_number, rotation)
       rescue StandardError => e
         flash_now(:error, e.message)
-        render plain: "#{params[:split_page_id]}.pdf"
+        render plain: filename
         return
       end
     end
 
-    split_pdf_log = SplitPdfLog.find(params[:split_pdf_log_id])
     next_error = split_pdf_log.split_pages.order(:id)
-                              .where('id > ?', split_page_id)
+                              .where('id > ?', split_page.id)
                               .find_by('status LIKE ?', 'ERROR%')
 
     # Try looping back to the first split page error.

@@ -68,6 +68,8 @@ class NotesController < ApplicationController
   end
 
   def create
+    return head :unprocessable_content unless Note::NOTEABLES.include?(params[:noteable_type])
+
     @note = Note.new(notes_params)
     @note.noteable_type = params[:noteable_type]
     @note.creator_id = current_role.id
@@ -82,7 +84,7 @@ class NotesController < ApplicationController
 
   # Used to update the values in the groupings dropdown in the new note form
   def new_update_groupings
-    retrieve_groupings(Assignment.find(params[:assignment_id]))
+    retrieve_groupings(current_course.assignments.find_by(id: params[:assignment_id]))
     render 'new_update_groupings', formats: [:js], handlers: [:erb]
   end
 
@@ -90,18 +92,21 @@ class NotesController < ApplicationController
   def noteable_object_selector
     case params[:noteable_type]
     when 'Student'
+      partial = 'student'
       @students = current_course.students.joins(:user).order(:user_name)
     when 'Assignment'
+      partial = 'assignment'
       @assignments = current_course.assignments
     when 'Grouping'
+      partial = 'grouping'
       new_retrieve
     else
       # default to groupings if all else fails.
-      params[:noteable_type] = 'Grouping'
+      partial = 'grouping'
       flash_message(:error, I18n.t('notes.new.invalid_selector'))
       new_retrieve
     end
-    render 'noteable_object_selector', formats: [:js], handlers: [:erb]
+    render 'noteable_object_selector', formats: [:js], handlers: [:erb], locals: { partial: partial }
   end
 
   def edit

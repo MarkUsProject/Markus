@@ -1,6 +1,7 @@
 {
   "name": "MarkUs",
   "dependencies": {
+    "@fontsource-variable/open-sans": "^5.3.1",
     "@fortawesome/fontawesome-svg-core": "^7.3.1",
     "@fortawesome/free-brands-svg-icons": "^7.3.1",
     "@fortawesome/free-regular-svg-icons": "^7.3.1",
@@ -16,7 +17,7 @@
     "core-js": "^3.43.0",
     "cropperjs": "^1.6.2",
     "dayjs": "^1.11.21",
-    "dompurify": "^3.4.17",
+    "dompurify": "^3.5.0",
     "flatpickr": "^4.6.13",
     "heic-convert": "^2.1.0",
     "i18n-js": "^4.5.4",
@@ -33,7 +34,6 @@
     "react-chartjs-2": "^5.3.0",
     "react-dom": "^19.2.8",
     "react-flatpickr": "^4.0.11",
-    "react-keyed-file-browser": "^1.14.0",
     "react-loader-spinner": "^8.0.2",
     "react-modal": "^3.16.3",
     "react-resizable-panels": "^4.11.2",
@@ -44,14 +44,14 @@
     "ui-contextmenu": "^1.18.1"
   },
   "devDependencies": {
-    "@babel/core": "^8.0.9",
-    "@babel/preset-env": "^8.0.7",
-    "@babel/preset-react": "^8.0.1",
+    "@babel/core": "^8.1.5",
+    "@babel/preset-env": "^8.1.5",
+    "@babel/preset-react": "^8.1.5",
     "@testing-library/dom": "^10.4.1",
     "@testing-library/jest-dom": "^6.9.1",
     "@testing-library/react": "^16.3.0",
     "@testing-library/user-event": "^14.6.1",
-    "autoprefixer": "^10.5.4",
+    "autoprefixer": "^10.7.1",
     "babel-jest": "^30.4.1",
     "babel-loader": "^10.1.1",
     "babel-plugin-polyfill-corejs3": "^1.0.0",
@@ -66,7 +66,7 @@
     "jest-fetch-mock": "^3.0.3",
     "jsdom-worker": "^0.3.0",
     "mini-css-extract-plugin": "^2.9.2",
-    "postcss": "^8.5.24",
+    "postcss": "^8.5.34",
     "postcss-loader": "^8.2.1",
     "postcss-scss": "^4.0.9",
     "prettier": "^3.9.9",
@@ -88,13 +88,6 @@
     "test-cov": "node_modules/.bin/jest --no-cache --collect-coverage"
   },
   "overrides": {
-    "react-keyed-file-browser": {
-      "react": "^19.2.7",
-      "classnames": "^2.5.1",
-      "date-fns": "^3.3.1",
-      "prop-types": "^15.8.1",
-      "react-dnd-html5-backend": "^16.0.1"
-    },
     "react-table": {
       "react": "^19.2.7",
       "react-dom": "^19.2.7"

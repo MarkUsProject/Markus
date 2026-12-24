@@ -5,6 +5,29 @@ describe AutotestResetUrlJob do
   let(:url) { 'http://example.com' }
   let(:course) { create(:course) }
 
+  describe '.js_update_form' do
+    it 'writes the url as a JSON string' do
+      expect(AutotestResetUrlJob.js_update_form('http://example.com')).to include('.value="http://example.com"')
+    end
+
+    it 'writes an empty string for a blank url and hides the connection controls' do
+      js = AutotestResetUrlJob.js_update_form('')
+      expect(js).to include('.value=""')
+      expect(js).to include("className='no-display'")
+    end
+
+    it 'escapes a double quote so the url cannot end the string' do
+      js = AutotestResetUrlJob.js_update_form('x"; alert(1); //')
+      expect(js).to include('.value="x\\"; alert(1); //"')
+    end
+
+    it 'escapes a closing script tag' do
+      js = AutotestResetUrlJob.js_update_form('http://a.com/</script><script>alert(1)</script>')
+      expect(js).not_to include('</script>')
+      expect(js).to include('\\u003c/script\\u003e')
+    end
+  end
+
   context 'when running as a background job' do
     let(:job_args) { [course, url, host_with_port] }
 
@@ -45,6 +68,46 @@ describe AutotestResetUrlJob do
       it 'should not change test runs for other courses' do
         subject
         expect(other_test_run.reload).to have_attributes(status: 'in_progress', autotest_test_id: 2)
+      end
+    end
+
+    context 'when the url is not a web address' do
+      let(:url) { 'file:///etc/passwd' }
+
+      it 'raises an error and leaves the course setting unchanged' do
+        expect { subject }.to raise_error(ActiveRecord::RecordInvalid)
+        expect(course.reload.autotest_setting).to be_nil
+      end
+    end
+
+    context 'when http is not allowed for the autotester' do
+      let(:url) { 'http://example.com' }
+
+      before { allow(Settings.autotest).to receive(:allow_http).and_return(false) }
+
+      it 'raises an error for a new http url and leaves the course setting unchanged' do
+        expect { subject }.to raise_error(ActiveRecord::RecordInvalid)
+        expect(course.reload.autotest_setting).to be_nil
+      end
+
+      it 'links the course to an http autotester saved before the rule' do
+        setting = build(:autotest_setting, url: url).tap { |s| s.save!(validate: false) }
+        subject
+        expect(course.reload.autotest_setting).to eq setting
+      end
+    end
+
+    context 'when the url host is off the autotest domains list' do
+      let(:old_setting) { create(:autotest_setting, url: 'http://autotest.example.com') }
+
+      before do
+        course.update!(autotest_setting: old_setting)
+        allow(Settings.autotest).to receive(:domains).and_return(%w[autotest.example.com])
+      end
+
+      it 'raises an error and leaves the course setting unchanged' do
+        expect { subject }.to raise_error(ActiveRecord::RecordInvalid)
+        expect(course.reload.autotest_setting).to eq old_setting
       end
     end
 

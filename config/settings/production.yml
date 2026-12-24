@@ -31,9 +31,13 @@ autotest:
 
 docs_url: https://markus-docs.teach.cs.toronto.edu
 
+rack_attack:
+  enabled: false
+
 # The settings below are for an experimental feature that is not available
 # in production yet. Please disregard for now.
 lti:
+  allow_http: false
   domains: <%= %w[canvas.instructure.com] %>
   token_endpoint: "https://canvas.instructure.com/login/oauth2/token"
   sync_schedule: "0 3 * * *"

@@ -26,6 +26,9 @@ const FILTER_VARIANT_SELECT = "select";
 const VIRTUALIZATION_THRESHOLD = 50;
 const STATUS_MESSAGE_DELAY = 500;
 
+// A cell's id, unique across all tables on the page
+export const getCellId = cell => `${cell.getContext().table.options.meta.tableId}-${cell.id}`;
+
 export const expanderColumn = columnHelper.display({
   id: "expander",
   header: () => null,
@@ -77,17 +80,27 @@ export const selectionColumn = columnHelper.display({
   maxSize: 30,
   enableResizing: false,
   enableSorting: false,
-  cell: ({row}) => (
-    <div style={{textAlign: "center"}}>
-      <input
-        type="checkbox"
-        checked={row.getIsSelected()}
-        disabled={!row.getCanSelect()}
-        onChange={row.getToggleSelectedHandler()}
-        aria-label={I18n.t("table.select_row")}
-      />
-    </div>
-  ),
+  cell: ({row, cell}) => {
+    const checkboxId = `${getCellId(cell)}-checkbox`;
+    const rowHeaderIds = row
+      .getVisibleCells()
+      .filter(rowCell => rowCell.column.columnDef.meta?.rowheader)
+      .map(getCellId);
+    return (
+      <div style={{textAlign: "center"}}>
+        <input
+          id={checkboxId}
+          type="checkbox"
+          checked={row.getIsSelected()}
+          disabled={!row.getCanSelect()}
+          onChange={row.getToggleSelectedHandler()}
+          // Named "Select row" plus the text of the row's header cells, e.g. "Select row c5bennet"
+          aria-label={I18n.t("table.select_row")}
+          aria-labelledby={[checkboxId, ...rowHeaderIds].join(" ")}
+        />
+      </div>
+    );
+  },
 });
 
 export default function Table({
@@ -101,13 +114,19 @@ export default function Table({
   renderSubRows,
   getRowCanExpand,
   getRowId,
+  getRowClassName,
+  getSubRows,
+  onRowClick,
   enableRowSelection,
   rowSelection: externalRowSelection,
   columnFilters: externalColumnFilters,
+  expanded: externalExpanded,
   onColumnFiltersChange: externalOnColumnFiltersChange,
+  onExpandedChange: externalOnExpandedChange,
   onRowSelectionChange,
   sorting: externalSorting,
   onSortingChange: externalOnSortingChange,
+  scrollToRowId,
   showRowNumbers = false,
 }) {
   const tableId = React.useId();
@@ -117,7 +136,10 @@ export default function Table({
     inactive: false,
     ...initialState?.columnVisibility,
   });
-  const [expanded, setExpanded] = React.useState({});
+  const [internalExpanded, setInternalExpanded] = React.useState({});
+  const expanded = externalExpanded !== undefined ? externalExpanded : internalExpanded;
+  const setExpanded =
+    externalOnExpandedChange !== undefined ? externalOnExpandedChange : setInternalExpanded;
   const [internalRowSelection, setInternalRowSelection] = React.useState({});
   const [grouping, setGrouping] = React.useState(initialState?.grouping ?? []);
   const [internalSorting, setInternalSorting] = React.useState(initialState?.sorting ?? []);
@@ -195,11 +217,15 @@ export default function Table({
     getFacetedRowModel: getFacetedRowModel(),
     getRowCanExpand,
     getRowId,
+    getSubRows,
+    // Do not autoreset expanded rows when expansion is controlled through props
+    autoResetExpanded: externalExpanded === undefined,
     groupedColumnMode: false,
     enableSortingRemoval: false,
     enableColumnResizing: true,
     enableRowSelection: enableRowSelection,
     columnResizeMode: "onChange",
+    meta: {tableId},
     // Rows are not paginated, so there is no page index to reset when the data changes
     autoResetPageIndex: false,
   });
@@ -220,6 +246,19 @@ export default function Table({
     overscan: 5,
   });
   const virtualRows = rowVirtualizer.getVirtualItems();
+
+  // If scrollToRowId is passed, scroll to the row with this id to ensure it is
+  // rendered (this matters when virtualizing rows)
+  React.useEffect(() => {
+    if (!virtualizeRows || scrollToRowId == null) {
+      return;
+    }
+    const index = rows.findIndex(row => row.id === scrollToRowId);
+    if (index !== -1) {
+      rowVirtualizer.scrollToIndex(index);
+    }
+  }, [scrollToRowId, rows, virtualizeRows, rowVirtualizer]);
+
   const topSpacerHeight = virtualRows[0]?.start ?? 0;
   const bottomSpacerHeight = virtualizeRows
     ? rowVirtualizer.getTotalSize() - (virtualRows.at(-1)?.end ?? 0)
@@ -268,6 +307,8 @@ export default function Table({
       index={index}
       ariaRowIndex={headerRowCount + index + 1}
       measureRow={virtualizeRows ? rowVirtualizer.measureElement : undefined}
+      className={getRowClassName?.(row)}
+      onRowClick={onRowClick}
       isExpanded={row.getIsExpanded()}
       isGrouped={row.getIsGrouped()}
       isSelected={row.getIsSelected()}

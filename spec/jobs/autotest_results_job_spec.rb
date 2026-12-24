@@ -89,6 +89,10 @@ describe AutotestResultsJob do
             expect_any_instance_of(ActiveJob::ConfiguredJob).to receive(:perform_later).once
             subject
           end
+
+          it 'should give the next job all of its retries' do
+            expect { AutotestResultsJob.perform_now(_retry: 1) }.to have_enqueued_job(AutotestResultsJob).with(no_args)
+          end
         end
 
         shared_examples 'getting results' do
@@ -135,6 +139,57 @@ describe AutotestResultsJob do
                   ).to eq 2
                 end
                 subject
+              end
+            end
+
+            context 'when a feedback file cannot be fetched' do
+              let(:result_url) { "#{assignment.course.autotest_setting.url}/settings/10/test/2" }
+              let(:test_run) { test_runs.second }
+              let(:error) { nil }
+              let(:problem) do
+                I18n.t('automated_tests.results.feedback_file_retrieval_failed', filename: 'feedback.txt')
+              end
+
+              before do
+                test = { name: 'test_sum', status: 'pass', marks_earned: 1, marks_total: 1, output: 'ok', time: 1 }
+                feedback = { filename: 'feedback.txt', mime_type: 'text/plain', compression: 'gzip', id: 7 }
+                test_group = create(:test_group, assignment: assignment)
+                result = { status: 'finished', error: error,
+                           test_groups: [{ extra_info: { test_group_id: test_group.id }, tests: [test],
+                                           feedback: [feedback] }] }
+                stub_request(:get, result_url).to_return(body: result.to_json)
+                stub_request(:get, "#{result_url}/feedback/7")
+                  .to_return(status: 429, body: { message: 'Too many requests' }.to_json)
+              end
+
+              it 'should save the test results without the feedback file' do
+                subject
+                expect(test_run.reload.status).to eq 'complete'
+                expect(test_run.test_group_results.flat_map { |r| r.test_results.pluck(:name) }).to eq ['test_sum']
+                expect(test_run.feedback_files).to be_empty
+              end
+
+              it 'should add a message to the test run problems' do
+                subject
+                expect(test_run.reload.problems).to eq problem
+              end
+
+              context 'when the autotester also reported an error' do
+                let(:error) { 'Timeout' }
+
+                it 'should add the message after the error' do
+                  subject
+                  expect(test_run.reload.problems).to eq "Timeout\n#{problem}"
+                end
+              end
+
+              it 'should log the error' do
+                expect { subject }.to log_semantic_logger_event(
+                  level: :error,
+                  message: Logging::Messages::FEEDBACK_FILE_RETRIEVAL_FAILED,
+                  payload: { test_run_id: test_run.id,
+                             details: AutomatedTestsHelper::AutotestApi::LimitExceededException.name }
+                )
               end
             end
           end
@@ -273,6 +328,29 @@ describe AutotestResultsJob do
           it_behaves_like 'web socket table update'
         end
 
+        context 'when all of the statuses are "finished"' do
+          let(:status_return) { { 1 => 'finished', 2 => 'finished', 3 => 'finished' } }
+
+          before do
+            allow_any_instance_of(AutotestResultsJob).to receive(:results) do |_job, _assignment, test_run|
+              test_run.update!(status: :complete)
+            end
+          end
+
+          it 'should not schedule another job' do
+            expect { subject }.not_to have_enqueued_job(AutotestResultsJob)
+          end
+
+          it 'should schedule another job if a test run was started during this one' do
+            allow_any_instance_of(AutotestResultsJob).to receive(:statuses) do
+              # the AutotestRunJob that started this test run could not enqueue a job while this one was running
+              create(:test_run, grouping: grouping, status: :in_progress)
+              status_return
+            end
+            expect { subject }.to have_enqueued_job(AutotestResultsJob)
+          end
+        end
+
         context 'when there is a test run with the same autotest_test_id in a different course' do
           let(:status_return) { { 1 => 'finished' } }
           let(:other_course) { create(:course, autotest_setting: create(:autotest_setting)) }
@@ -308,19 +386,63 @@ describe AutotestResultsJob do
           end
         end
       end
+
+      context 'when the request for an assignment polled before this one fails' do
+        let(:url) { assignment.course.autotest_setting.url }
+        let(:failing_assignment) do
+          create(:assignment, due_date: assignment.due_date - 1.day,
+                              assignment_properties_attributes: { remote_autotest_settings_id: 11 })
+        end
+        let!(:failing_test_run) do
+          create(:test_run, grouping: create(:grouping, assignment: failing_assignment),
+                            status: :in_progress, autotest_test_id: 4)
+        end
+
+        before do
+          stub_request(:get, "#{url}/settings/11/tests/status").to_timeout
+          stub_request(:get, "#{url}/settings/10/tests/status")
+            .to_return(body: { 1 => 'finished', 2 => 'finished', 3 => 'finished' }.to_json)
+          stub_request(:get, %r{\A#{url}/settings/10/test/\d\z})
+            .to_return(body: { status: 'finished', test_groups: [] }.to_json)
+        end
+
+        it 'should still get the results for this assignment' do
+          subject
+          expect(test_runs.map { |test_run| test_run.reload.status }).to all(eq 'complete')
+        end
+
+        it 'should poll the failing assignment again in 5 seconds' do
+          expect(AutotestResultsJob).to receive(:set).with(wait: 5.seconds).once.and_call_original
+          subject
+          expect(failing_test_run.reload.status).to eq 'in_progress'
+        end
+      end
     end
 
     context 'when tests are not set up' do
+      it 'should log the error and leave the test runs in progress' do
+        expect { subject }.to log_semantic_logger_event(
+          level: :error,
+          message: Logging::Messages::TEST_RESULTS_COLLECTION_FAILED,
+          payload: { assignment_id: assignment.id, details: I18n.t('automated_tests.settings_not_setup') }
+        )
+        expect(test_runs.map { |test_run| test_run.reload.status }).to all(eq 'in_progress')
+      end
+    end
+
+    context 'when the test runs in progress cannot be read' do
+      before { allow(Assignment).to receive(:joins).and_raise('could not connect to the database') }
+
       it 'should try again with reduced retries' do
-        expect { subject }.to raise_error(I18n.t('automated_tests.settings_not_setup'))
+        expect { subject }.to raise_error('could not connect to the database')
       end
 
       it 'stores the error in the job status' do
         job = AutotestResultsJob.new
-        expect { job.perform_now }.to raise_error(I18n.t('automated_tests.settings_not_setup'))
+        expect { job.perform_now }.to raise_error('could not connect to the database')
         expect(job.status.to_h).to include(
           status: :failed,
-          exception: { class: 'RuntimeError', message: I18n.t('automated_tests.settings_not_setup') }
+          exception: { class: 'RuntimeError', message: 'could not connect to the database' }
         )
       end
     end

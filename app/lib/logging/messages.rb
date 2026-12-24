@@ -5,9 +5,20 @@ module Logging
     # Users
     USER_AUTHENTICATED = 'User authenticated'.freeze
     USER_AUTHENTICATION_FAILED = 'User authentication failed'.freeze
+    REMOTE_USER_AUTHENTICATED = 'Remote user authenticated'.freeze
     USER_LOGGED_OUT = 'User logged out'.freeze
     ROLE_SWITCH_STARTED = 'Role switch started'.freeze
     ROLE_SWITCH_ENDED = 'Role switch ended'.freeze
+    ACCESS_DENIED = 'Access denied'.freeze
+
+    # Configuration
+    ENCRYPTION_KEYS_MISSING = 'Encryption keys missing, so database secrets stay in plain text'.freeze
+    # Roles
+    ROLE_CREATED = 'Role created'.freeze
+    ROLE_UPDATED = 'Role updated'.freeze
+    ROLE_DELETED = 'Role deleted'.freeze
+    ROLES_HIDDEN = 'Roles hidden'.freeze
+    GRADER_PERMISSION_UPDATED = 'Grader permission updated'.freeze
 
     # Grading
     VIEWED_SUBMISSION = 'Viewed submission'.freeze
@@ -16,7 +27,9 @@ module Logging
     MARK_UPDATE_FAILED = 'Mark update failed'.freeze
     MARKS_RELEASED = 'Marks released'.freeze
     MARKS_UNRELEASED = 'Marks unreleased'.freeze
+    FEEDBACK_FILE_RETRIEVAL_FAILED = 'Feedback file retrieval failed'.freeze
     TEST_RESULTS_PROCESSING_FAILED = 'Test results processing failed'.freeze
+    TEST_RESULTS_COLLECTION_FAILED = 'Test results collection failed'.freeze
 
     # Groups
     GROUP_CREATED = 'Group created'.freeze
@@ -38,6 +51,7 @@ module Logging
     # Submissions
     COLLECTING_SUBMISSION = 'Collecting submission'.freeze
     SUBMISSION_COLLECTION_PROCESS_DONE = 'Submission collection process done'.freeze
+    JUPYTER_REQUEST_FAILED = 'Jupyter request failed'.freeze
 
     # Exam templates
     GENERATING_EXAM_COPY = 'Generating exam copy'.freeze

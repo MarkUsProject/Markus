@@ -20,6 +20,7 @@
 @use 'single_select_dropdown';
 @use 'filter_modal';
 @use 'table';
+@use 'file_browser';
 
 /** Main */
 
@@ -1401,6 +1402,8 @@ nav {
   overflow-x: hidden;
   overflow-y: auto;
   padding-right: 5px;
+  // jQuery UI's own CSS (not loaded) sets this; without it the menu fills its container's width
+  position: absolute;
 }
 
 // Login
@@ -1437,6 +1440,10 @@ nav {
   display: inline-block;
   font-style: italic;
   min-width: 200px;
+
+  &.annotation-text-locked {
+    margin-bottom: 0.5em;
+  }
 }
 
 // Styling for grade entry form inputs

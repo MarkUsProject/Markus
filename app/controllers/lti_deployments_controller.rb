@@ -1,5 +1,5 @@
 class LtiDeploymentsController < ApplicationController
-  skip_verify_authorized except: [:choose_course]
+  skip_verify_authorized except: [:choose_course, :create_course]
   skip_forgery_protection except: [:choose_course, :create_course]
 
   before_action :authenticate, :check_course_switch, :check_record,
@@ -12,12 +12,12 @@ class LtiDeploymentsController < ApplicationController
 
   def launch
     if params[:client_id].blank? || params[:login_hint].blank? ||
-      params[:target_link_uri].blank? || params[:lti_message_hint].blank?
+      params[:target_link_uri].blank? || params[:lti_message_hint].blank? || params[:iss].blank?
       head :unprocessable_content
       return
     end
-    nonce = rand(10 ** 30).to_s.rjust(30, '0')
-    session_nonce = rand(10 ** 30).to_s.rjust(30, '0')
+    nonce = SecureRandom.hex(32)
+    session_nonce = SecureRandom.hex(32)
     lti_launch_data = {}
     lti_launch_data[:client_id] = params[:client_id]
     lti_launch_data[:iss] = params[:iss]
@@ -45,7 +45,12 @@ class LtiDeploymentsController < ApplicationController
     req.set_form_data(auth_params)
 
     res = http.request(req)
-    location = URI(res['location'])
+    location = URI(res['location'].to_s)
+    unless location.is_a?(URI::HTTP) && known_lti_host?(location.host)
+      render 'shared/http_status', locals: { code: '422', message: I18n.t('lti.config_error') },
+                                   status: :unprocessable_content, layout: false
+      return
+    end
     location.query = auth_params.to_query
     redirect_to location.to_s, allow_other_host: true
   end
@@ -54,7 +59,8 @@ class LtiDeploymentsController < ApplicationController
     if request.post?
       lti_launch_data = JSON.parse(cookies.encrypted[:lti_launch_data]).symbolize_keys
 
-      if params[:id_token].blank? || params[:state] != lti_launch_data[:state]
+      # JWT.decode skips the issuer check when the expected issuer is nil
+      if params[:id_token].blank? || params[:state] != lti_launch_data[:state] || lti_launch_data[:iss].blank?
         render 'shared/http_status', locals: { code: '422', message: I18n.t('lti.config_error') },
                                      layout: false
         return
@@ -185,6 +191,7 @@ class LtiDeploymentsController < ApplicationController
           return
         end
         @lti_deployment.update!(course: course)
+        clear_lti_launch_grant
       rescue StandardError
         flash_message(:error, t('lti.course_link_error'))
         render 'choose_course'
@@ -195,13 +202,18 @@ class LtiDeploymentsController < ApplicationController
     end
   end
 
+  # The LMS signing keys come from this host, so it must use https unless lti.allow_http is true
   def check_host
-    known_lti_hosts = Settings.lti.domains + [URI(root_url).host]
-    if known_lti_hosts.exclude?(URI(request.referer).host)
+    referer = URI(request.referer)
+    if !known_lti_host?(referer.host) || !(referer.is_a?(URI::HTTPS) || Settings.lti.allow_http)
       render 'shared/http_status', locals: { code: '422', message: I18n.t('lti.config_error') },
                                    status: :unprocessable_content, layout: false
       nil
     end
+  end
+
+  def known_lti_host?(host)
+    (Settings.lti.domains + [URI(root_url).host]).include?(host)
   end
 
   def create_course
@@ -233,6 +245,7 @@ class LtiDeploymentsController < ApplicationController
     end
     lti_deployment = record
     lti_deployment.update!(course: new_course)
+    clear_lti_launch_grant
     if Settings.autotest.default_url.present?
       current_job = AutotestResetUrlJob.perform_later(new_course, Settings.autotest.default_url,
                                                       request.protocol + request.host_with_port)
@@ -271,5 +284,10 @@ class LtiDeploymentsController < ApplicationController
     @title = I18n.t('lti.launch_required_title')
     @message = I18n.t('lti.launch_required')
     render 'message', status: :forbidden
+  end
+
+  # A launch grant is used up once its deployment is linked to a course
+  def clear_lti_launch_grant
+    session[:lti_privileged_deployments] = Array(session[:lti_privileged_deployments]) - [record.id]
   end
 end

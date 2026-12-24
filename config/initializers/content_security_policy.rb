@@ -7,8 +7,11 @@
 Rails.application.configure do
   config.content_security_policy do |policy|
     policy.default_src :self
-    policy.font_src :self
+    # data: for the fonts and images that webpack inlines into the compiled CSS (see webpack.common.js)
+    policy.font_src :self, :data
+    policy.img_src :self, :data
     policy.form_action :self
+    policy.frame_ancestors :self
 
     # img_src is overridden in specific controller methods. Rails default:
     # policy.img_src     :self, :https, :data

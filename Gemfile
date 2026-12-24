@@ -27,6 +27,9 @@ gem 'resque-scheduler'
 gem 'action_policy'
 gem 'rack-cors'
 
+# Throttling
+gem 'rack-attack', '~> 6.8'
+
 # Statistics
 gem 'descriptive_statistics', require: 'descriptive_statistics/safe'
 gem 'histogram'
@@ -37,6 +40,7 @@ gem 'i18n-js'
 gem 'rails-i18n', '~> 8.1.0'
 
 # Redis
+gem 'msgpack' # For the cache coder in config/message_pack_cache_coder.rb
 gem 'redis', '~> 6.0.0'
 
 # Exam template requirements
