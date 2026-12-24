@@ -77,7 +77,12 @@ class DownloadTestResultsModal extends React.Component {
                   id="type-all"
                   value="all"
                   checked={!this.state.latest}
-                  onChange={() => this.setState({latest: false, format: "json"})}
+                  onChange={() =>
+                    this.setState(prevState => ({
+                      latest: false,
+                      format: prevState.format === "csv" ? "json" : prevState.format,
+                    }))
+                  }
                 />
                 <label htmlFor="type-all">{I18n.t("all")}</label>
               </div>
@@ -117,6 +122,16 @@ class DownloadTestResultsModal extends React.Component {
                   onChange={() => this.setState({format: "csv"})}
                 />
                 <label htmlFor="format-csv">{I18n.t("format.csv")}</label>
+              </div>
+              <div className="feature-option">
+                <input
+                  type="radio"
+                  id="format-zip"
+                  value="zip"
+                  checked={this.state.format === "zip"}
+                  onChange={() => this.setState({format: "zip"})}
+                />
+                <label htmlFor="format-zip">{I18n.t("format.zip")}</label>
               </div>
             </div>
           </fieldset>

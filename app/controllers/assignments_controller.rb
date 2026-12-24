@@ -332,7 +332,7 @@ class AssignmentsController < ApplicationController
         )
       end
       format.zip do
-        data = @assignment.summary_test_result_json
+        data = test_results.as_json
         zip_name = "#{@assignment.short_identifier}_test_results.zip"
 
         zip_path = File.join('tmp', zip_name)

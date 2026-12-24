@@ -25,6 +25,7 @@ en:
   format:
     csv: CSV
     json: JSON
+    zip: ZIP
   help: Help
   latest: Latest
   lti:

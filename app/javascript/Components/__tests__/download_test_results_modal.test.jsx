@@ -39,6 +39,7 @@ describe("DownloadTestResultsModal", () => {
 
       expect(screen.getByLabelText(I18n.t("format.json"))).toBeInTheDocument();
       expect(screen.getByLabelText(I18n.t("format.csv"))).toBeInTheDocument();
+      expect(screen.getByLabelText(I18n.t("format.zip"))).toBeInTheDocument();
     });
   });
 
@@ -187,6 +188,25 @@ describe("DownloadTestResultsModal", () => {
 
       expect(screen.getByLabelText(I18n.t("format.json"))).toBeChecked();
       expect(screen.getByLabelText(I18n.t("format.csv"))).toBeDisabled();
+    });
+
+    it("should keep ZIP selected when switching from Latest to All", () => {
+      render(<DownloadTestResultsModal {...props} />);
+
+      fireEvent.click(screen.getByLabelText(I18n.t("format.zip")));
+      fireEvent.click(screen.getByLabelText(I18n.t("all")));
+
+      expect(screen.getByLabelText(I18n.t("format.zip"))).toBeChecked();
+      expect(screen.getByLabelText(I18n.t("format.zip"))).not.toBeDisabled();
+    });
+
+    it("should link to the ZIP download when ZIP is selected", () => {
+      render(<DownloadTestResultsModal {...props} />);
+
+      fireEvent.click(screen.getByLabelText(I18n.t("format.zip")));
+
+      const link = screen.getByText(I18n.t("download")).closest("a");
+      expect(link.getAttribute("href")).toContain(".zip");
     });
   });
 });

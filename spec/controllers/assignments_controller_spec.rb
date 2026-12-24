@@ -410,6 +410,29 @@ describe AssignmentsController do
     let(:user) { create(:instructor) }
     let(:assignment) { create(:assignment_with_criteria_and_test_results) }
 
+    it 'contains the test results matching the selected options' do
+      get_as user, :download_test_results, params: {
+        course_id: user.course.id,
+        id: assignment.id,
+        latest: true,
+        student_run: true,
+        instructor_run: false
+      }, format: 'zip'
+
+      expected = SummaryTestResultsHelper::SummaryTestResults.fetch(
+        test_groups: assignment.test_groups,
+        latest: true,
+        student_run: true,
+        instructor_run: false
+      ).as_json
+
+      Zip::InputStream.open(StringIO.new(response.body)) do |io|
+        entry = io.get_next_entry
+        expect(entry.name).to eq "#{assignment.short_identifier}_test_results.json"
+        expect(JSON.parse(io.read)).to eq JSON.parse(expected)
+      end
+    end
+
     it 'responds with the appropriate status' do
       get_as user, :download_test_results, params: { course_id: user.course.id, id: assignment.id }, format: 'zip'
       expect(response).to have_http_status :success
