@@ -85,6 +85,7 @@
 
 ### 🐛 Bug fixes
 - Fixed MarkUs theme colours and fonts not applying in production builds, caused by a byte-order mark in the middle of the compiled `application.css` (#8423)
+- Fixed the result page keeping its old overall comment after a test run until the page was reloaded (#8422)
 - Stopped repeating the name of a group's only member in the submissions table when the group has that name (#8384)
 - Fixed a Content Security Policy violation when dragging to reorder criteria, annotation categories and annotation texts (#8383)
 - Fixed autocomplete menus (e.g. page numbers when fixing scan errors) stretching wider than their input (#8382)
