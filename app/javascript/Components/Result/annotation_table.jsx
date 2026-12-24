@@ -229,6 +229,7 @@ export class AnnotationTable extends React.Component {
     return (
       <div id={"annotation_table"}>
         <Table
+          label={I18n.t("activerecord.models.annotation.other")}
           data={this.props.annotations}
           columns={this.state.columns}
           columnFilters={this.state.columnFilters}

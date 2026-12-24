@@ -4,7 +4,7 @@ import PropTypes from "prop-types";
 import safe_marked from "../common/safe_marked";
 import {renderMathInElement} from "../common/math_helper";
 
-export default class MarkdownPreview extends React.Component {
+export default class MarkdownPreview extends React.PureComponent {
   static defaultProps = {
     id: "annotation-preview",
     className: "preview",
@@ -22,22 +22,13 @@ export default class MarkdownPreview extends React.Component {
     }
   };
 
-  // Reuses the same object while the content is unchanged, so that React does not reset the
-  // inner HTML and discard the rendered math
-  getHtml = () => {
-    if (this.html?.content !== this.props.content) {
-      this.html = {content: this.props.content, value: {__html: safe_marked(this.props.content)}};
-    }
-    return this.html.value;
-  };
-
   render() {
     return (
       <div
         id={this.props.id}
         ref={this.preview}
         className={this.props.className}
-        dangerouslySetInnerHTML={this.getHtml()}
+        dangerouslySetInnerHTML={{__html: safe_marked(this.props.content)}}
       ></div>
     );
   }
