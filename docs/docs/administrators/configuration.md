@@ -75,7 +75,7 @@ rails:
     deprecation: # string indicating where to write deprecation warnings (See ActiveSupport::Deprecation::Behavior for details)
   action_controller:
      perform_caching: # boolean indicating whether to enable fragment caching (enable this for production only)
-     default_url_options: # options used to build links to MarkUs outside of a web request, such as the issuer URL in LTI token requests (required if LTI is used). When set, these also replace the request's host in the Rails Performance dashboard links.
+     default_url_options: # options used to build links to MarkUs outside of a web request, such as the issuer URL in LTI token requests (required if LTI is used)
        host: # public host name of the MarkUs server (for example: markus.example.com)
        port: # (optional) port of the MarkUs server, if it is not the default
   action_cable:

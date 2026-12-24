@@ -22,6 +22,12 @@ describe 'Rails Performance dashboard authorization' do
       it 'returns a 200 status code' do
         expect(response).to have_http_status :ok
       end
+
+      it 'builds links from the request host rather than the default URL options' do
+        links = response.body.scan(%r{href="([^"]*rails/performance/requests)"}).flatten
+        expect(links).to all(start_with('http://localhost/'))
+        expect(links).not_to be_empty
+      end
     end
 
     context 'and is an instructor' do
