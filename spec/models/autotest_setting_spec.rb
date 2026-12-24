@@ -1,4 +1,35 @@
 describe AutotestSetting do
+  describe 'api key encryption' do
+    before do
+      allow_any_instance_of(AutotestSetting).to receive(:register).and_return('the autotester key')
+      allow_any_instance_of(AutotestSetting).to receive(:get_schema).and_return('{}')
+    end
+
+    def stored_api_key(setting)
+      ActiveRecord::Base.connection.select_value(
+        ActiveRecord::Base.sanitize_sql_array(['SELECT api_key FROM autotest_settings WHERE id = ?', setting.id])
+      )
+    end
+
+    it 'stores the key encrypted' do
+      setting = create(:autotest_setting)
+      expect(stored_api_key(setting)).not_to include('the autotester key')
+    end
+
+    it 'reads the key back' do
+      setting = create(:autotest_setting)
+      expect(AutotestSetting.find(setting.id).api_key).to eq 'the autotester key'
+    end
+
+    it 'reads a key saved before encryption' do
+      setting = ActiveRecord::Encryption.without_encryption do
+        build(:autotest_setting).tap { |s| s.save!(validate: false) }.tap { |s| s.update_columns(api_key: 'plain') }
+      end
+      expect(stored_api_key(setting)).to eq 'plain'
+      expect(AutotestSetting.find(setting.id).api_key).to eq 'plain'
+    end
+  end
+
   describe 'url validation' do
     before do
       allow_any_instance_of(AutotestSetting).to receive(:register).and_return('key')
@@ -15,6 +46,40 @@ describe AutotestSetting do
      'http://exa mple.com'].each do |url|
       it "rejects #{url.inspect}" do
         expect(build(:autotest_setting, url: url)).not_to be_valid
+      end
+    end
+
+    context 'when http is not allowed for the autotester' do
+      before { allow(Settings.autotest).to receive(:allow_http).and_return(false) }
+
+      it 'rejects a new http url' do
+        expect(build(:autotest_setting, url: 'http://example.com')).not_to be_valid
+      end
+
+      it 'accepts a new https url' do
+        expect(build(:autotest_setting, url: 'https://example.com')).to be_valid
+      end
+
+      it 'keeps an http url saved before the rule working' do
+        setting = build(:autotest_setting, url: 'http://example.com').tap { |s| s.save!(validate: false) }
+        expect(AutotestSetting.find_or_create_by!(url: 'http://example.com')).to eq setting
+      end
+
+      it 'names https and the setting that allows http in the error' do
+        setting = build(:autotest_setting, url: 'http://example.com').tap(&:validate)
+        expect(setting.errors[:url]).to contain_exactly(include('https://').and(include('autotest.allow_http')))
+      end
+
+      it 'accepts an https url in upper case' do
+        expect(build(:autotest_setting, url: 'HTTPS://example.com')).to be_valid
+      end
+    end
+
+    context 'when http is allowed for the autotester' do
+      before { allow(Settings.autotest).to receive(:allow_http).and_return(true) }
+
+      it 'accepts a new http url' do
+        expect(build(:autotest_setting, url: 'http://example.com')).to be_valid
       end
     end
 

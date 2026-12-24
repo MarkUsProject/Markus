@@ -107,6 +107,7 @@ If you want to get started on working on MarkUs quickly and painlessly, this is 
     - To login as an instructor, use the username `instructor` and any non-empty password.
     - To login as an admin user, use the username `.admin` and any non-empty password.
     - To login as a student, use a student username from the seed data (e.g., `c5anthei`) and any non-empty password.
+    - The server answers this computer alone. Other devices on your network stay out. To pick a new address, set `MARKUS_BIND_ADDRESS`.
 
     *Tip*: to terminate the Rails server, go to the terminal window where the server is running and press `Ctrl + C`/`⌘ + C`.
 
@@ -221,7 +222,7 @@ To stop the documentation server, press `Ctrl + C`/`⌘ + C` in the terminal.
     - For Windows and macOS, visit `host.docker.internal:3000/csc108`. If that doesn't work:
         - Windows: first open a WSL terminal and enter the command `ip addr show eth0 | grep inet`. Use the IP address found after `inet`, which is a sequence of 4 numbers separated by `.`, e.g. `100.20.200.2`. Try visiting `<IP address>:3000/csc108` instead.
         - For macOS, visit `docker.for.mac.localhost:3000/csc108` instead.
-    - For Linux, visit `172.17.0.1:3000/csc108`.
+    - For Linux, start the server with `MARKUS_BIND_ADDRESS=172.17.0.1 docker compose up rails`. Then visit `172.17.0.1:3000/csc108`.
 9. Now, open a shell in the MarkUs docker container: `docker compose run --rm rails bash`.
 10. Execute the following commands in the MarkUs container.
     1. Create sample autotesting assignments: `rails db:autotest`.

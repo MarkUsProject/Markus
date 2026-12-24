@@ -406,5 +406,20 @@ shared_examples 'lti deployment controller' do
                                              client_id: 'LMS defined ID', target_link_uri: 'test.com' }
       expect(response).to have_http_status(:unprocessable_content)
     end
+
+    context 'when http is not allowed for LTI' do
+      before { allow(Settings.lti).to receive(:allow_http).and_return(false) }
+
+      it 'redirects to an error with an http host' do
+        get_as instructor, :redirect_login
+        expect(response).to have_http_status(:unprocessable_content)
+      end
+
+      it 'does not redirect to an error with an https host' do
+        request.env['HTTP_REFERER'] = root_url.sub('http://', 'https://')
+        get_as instructor, :redirect_login
+        expect(subject).to respond_with(:success)
+      end
+    end
   end
 end

@@ -1,9 +1,15 @@
 rails:
+  # Test values alone; a server sets its own (see the configuration docs)
+  active_record_encryption:
+    primary_key: 4rKrN41ue8XwpFdqJszyajCnGAJbCWRH
+    deterministic_key: 4G7YHQf7B80pblQjTvpSD1fkyr3OgjZA
+    key_derivation_salt: x8B6A1lSDigl53m84VZf5sKCgvQC7fDm
   force_ssl: false # Local servers use plain http
   session_store:
     args:
       secure: false
   cache_classes: true
+  cache_namespace: msgpack_test
   eager_load: false
   consider_all_requests_local: true
   log_level: debug
@@ -32,9 +38,14 @@ logging:
   format: color
 
 autotest:
+  allow_http: true
   max_batch_size: 10
 
+jupyter_server:
+  allow_http: true
+
 lti:
+  allow_http: true
   adapter_file: <%= "#{::Rails.root}/config/dummy_lti_config.rb" %>
   domains: <%= %w[test.host] %>
   token_endpoint: "http://test.host.com/login/oauth2/token"

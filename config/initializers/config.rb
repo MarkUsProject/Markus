@@ -53,6 +53,12 @@ Config.setup do |config|
         required(:eager_load).filled(:bool)
         required(:consider_all_requests_local).filled(:bool)
         optional(:hosts).array(:string)
+        required(:active_record_encryption).hash do
+          optional(:primary_key).maybe(:string)
+          optional(:deterministic_key).maybe(:string)
+          optional(:key_derivation_salt).maybe(:string)
+          required(:support_unencrypted_data).filled(:bool)
+        end
         required(:force_ssl).filled(:bool)
         required(:log_level).filled(included_in?: %w[debug info warn error fatal unknown])
         required(:active_support).hash do
@@ -63,6 +69,7 @@ Config.setup do |config|
           optional(:default_url_options).hash
         end
         optional(:cache_store).filled(:string)
+        required(:cache_namespace).filled(:string)
         required(:active_record).hash do
           required(:verbose_query_logs).filled(:bool)
         end
@@ -105,6 +112,7 @@ Config.setup do |config|
       end
       required(:jupyter_server).hash do
         required(:hosts).array(:string)
+        required(:allow_http).filled(:bool)
       end
       required(:queues).hash do
         required(:default).filled(:string)
@@ -165,6 +173,7 @@ Config.setup do |config|
         required(:default_locale).filled(:string)
       end
       required(:autotest).hash do
+        required(:allow_http).filled(:bool)
         required(:student_test_buffer_minutes).value(:integer, gt?: 0)
         required(:max_batch_size).value(:integer, gt?: 0)
         optional(:default_url).maybe(:string)
@@ -196,6 +205,7 @@ Config.setup do |config|
       end
       optional(:docs_url).filled(:string)
       optional(:lti).hash do
+        required(:allow_http).filled(:bool)
         optional(:course_filter_file).filled(:string)
         required(:domains).array(:str?)
         required(:token_endpoint).filled(:string)
@@ -210,5 +220,9 @@ Config.setup do |config|
         end
       end
     end
+
+    # Loaded by path: this file runs before the app's classes can autoload
+    require_relative '../settings_contract'
+    config.validation_contract = SettingsContract.new
   end
 end

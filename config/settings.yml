@@ -6,8 +6,11 @@ rails:
     prefix: /assets
   active_record:
     verbose_query_logs: false
+  active_record_encryption:
+    support_unencrypted_data: true
   force_ssl: true
   cache_store: redis_cache_store
+  cache_namespace: msgpack # prefix for cache keys, used when cache_store is redis_cache_store
   session_store:
     type: cookie_store
     args:
@@ -39,8 +42,10 @@ puma:
 jupyter:
   enabled: false
 
+# Jupyter gets a token, so its hosts must use https unless allow_http is true
 jupyter_server:
   hosts: []
+  allow_http: false
 
 queues:
   default: DEFAULT_QUEUE
@@ -111,6 +116,8 @@ resque_scheduler:
       job_class: LtiKeyMaintenanceJob
       arguments: []
 autotest:
+  # The autotester gets the MarkUs API key, so new autotester urls must use https unless this is true
+  allow_http: false
   student_test_buffer_minutes: 60
   # Hosts that new autotester urls may use (an empty list allows every host)
   domains: []
