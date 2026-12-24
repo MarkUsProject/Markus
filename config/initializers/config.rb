@@ -53,6 +53,12 @@ Config.setup do |config|
         required(:eager_load).filled(:bool)
         required(:consider_all_requests_local).filled(:bool)
         optional(:hosts).array(:string)
+        required(:active_record_encryption).hash do
+          optional(:primary_key).maybe(:string)
+          optional(:deterministic_key).maybe(:string)
+          optional(:key_derivation_salt).maybe(:string)
+          required(:support_unencrypted_data).filled(:bool)
+        end
         required(:force_ssl).filled(:bool)
         required(:log_level).filled(included_in?: %w[debug info warn error fatal unknown])
         required(:active_support).hash do

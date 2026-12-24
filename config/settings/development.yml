@@ -1,4 +1,9 @@
 rails:
+  # Development values alone; a server sets its own (see the configuration docs)
+  active_record_encryption:
+    primary_key: LuQvJcoJRbk66GITsMVcfOjvNipysqcI
+    deterministic_key: ie9ocutfWyJ1iLLIWOltJE8rC8MoXIN4
+    key_derivation_salt: 5hJA6gQAWZwXYZE0UpdUoX1w9ddPfPud
   force_ssl: false # Local servers use plain http
   session_store:
     args:

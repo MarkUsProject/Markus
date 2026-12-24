@@ -19,6 +19,7 @@
 - Limited fixing of scanned exam errors to the split PDF logs and pages of the current exam template (#8345)
 - Chose the list shown on the new note form in the controller, rather than from the request (#8391)
 - Logged a warning each time a user is denied access, naming the user, the page, and the permission rule (#8351)
+- Encrypted autotester API keys in the database when `rails.active_record_encryption` keys are set, and added the `markus:encrypt_autotest_keys` task for keys saved before (#8414)
 - Made the admin check that runs before the admin course and user rules deny users who are not admins (#8388)
 - Added `rack-attack` dependency to throttle login requests (#8306)
 - Escaped the autotest URL when the course form is updated after a URL change (#8366)

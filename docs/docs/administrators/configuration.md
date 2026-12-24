@@ -44,6 +44,11 @@ rails:
   eager_load: # boolean indicating whether to eager load namespaces
   consider_all_requests_local: # boolean indicating whether to display detailed debugging information on an error
   hosts: # (optional) list of hosts to allow when checking for Host header attacks (if empty, no checks are made)
+  active_record_encryption: # (optional, recommended) keys for encrypting secrets in the database (see "Database Encryption" below)
+    primary_key:
+    deterministic_key:
+    key_derivation_salt:
+    support_unencrypted_data: # boolean indicating whether to read secrets saved before encryption was set up (default: true)
   force_ssl: # boolean indicating that all traffic must be sent over ssl
   log_level: # log level (one of: debug info warn error fatal unknown)
   cache_store: # cache store name (redis_cache_store is recommended because MarkUs already uses redis elsewhere)
@@ -288,6 +293,24 @@ One setting option can only be changed by an environment variable. To set the re
 ```sh
 RAILS_RELATIVE_URL_ROOT=/csc108 bundle exec rails server
 ```
+
+## Database Encryption
+
+MarkUs encrypts secrets that it stores in the database, such as the API key each autotester gives it. Encryption uses the three keys under `rails.active_record_encryption`. Without them, these secrets stay in plain text, and MarkUs logs a warning each time it starts.
+
+To set up encryption:
+
+1. Make the keys with `bin/rails db:encryption:init`. Keep a copy with your database backups: without the keys, MarkUs cannot read the encrypted secrets.
+2. Set them in your settings file, or with environment variables such as `MARKUS__RAILS__ACTIVE_RECORD_ENCRYPTION__PRIMARY_KEY`. MarkUs stops at start when `primary_key` or `key_derivation_salt` is set without the other.
+3. Restart MarkUs, then encrypt the secrets saved before this step:
+
+```console
+bundle exec rake markus:encrypt_autotest_keys
+```
+
+4. Set `rails.active_record_encryption.support_unencrypted_data` to `false` and restart MarkUs. MarkUs then raises an error when it reads a secret that is still in plain text.
+
+Secrets saved before encryption was set up keep working while `support_unencrypted_data` is `true` (the default). Run the task before you set it to `false`: the task reads the plain text secrets too.
 
 ## Error Notification Emails
 
