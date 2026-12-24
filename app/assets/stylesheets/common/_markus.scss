@@ -1,25 +1,26 @@
 @charset "UTF-8";
 
-@import 'reset';
-@import 'constants';
-@import 'columns';
-@import 'file_viewer';
-@import 'login';
-@import 'mixins';
-@import 'modals';
-@import 'notes_dialog';
-@import 'annotations_dialog';
-@import 'icons';
-@import 'react_json_schema_form';
-@import 'react_tabs';
-@import 'courses';
-@import 'url_viewer';
-@import 'statistics';
-@import 'criteria_filter';
-@import 'multi_select_dropdown';
-@import 'single_select_dropdown';
-@import 'filter_modal';
-@import 'table';
+@use 'reset';
+@use 'constants' as *;
+@use 'columns';
+@use 'file_viewer';
+@use 'login';
+@use 'mixins';
+@use 'modals';
+@use 'notes_dialog';
+@use 'annotations_dialog';
+@use 'icons';
+@use 'react_json_schema_form';
+@use 'react_tabs';
+@use 'courses';
+@use 'url_viewer';
+@use 'statistics';
+@use 'criteria_filter';
+@use 'multi_select_dropdown';
+@use 'single_select_dropdown';
+@use 'filter_modal';
+@use 'table';
+@use 'file_browser';
 
 /** Main */
 
@@ -29,7 +30,7 @@ body {
   font: 400 0.8em/1.2em $fonts;
   transition: background-color $time-quick;
 
-  @include breakpoint(tiny) {
+  @include mixins.breakpoint(tiny) {
     background-color: $background-main;
   }
 }
@@ -174,6 +175,19 @@ strong a {
   padding: 0;
 }
 
+// Hides content visually while keeping it available to screen readers
+.visually-hidden {
+  border: 0;
+  clip-path: inset(50%);
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  padding: 0;
+  position: absolute;
+  white-space: nowrap;
+  width: 1px;
+}
+
 /** Text and number field inputs */
 
 input,
@@ -224,6 +238,15 @@ textarea {
     &.fixed-width {
       width: unset;
     }
+  }
+}
+
+input[type='checkbox'] {
+  cursor: pointer;
+
+  &[disabled],
+  &[readonly] {
+    cursor: default;
   }
 }
 
@@ -399,6 +422,14 @@ fieldset {
 
   > input[type='checkbox'] {
     margin-top: 0.2em;
+  }
+
+  .rotation-button {
+    height: 2.25em;
+    min-width: 2.25em;
+    padding: 0;
+    vertical-align: middle;
+    width: 2.25em;
   }
 }
 
@@ -598,6 +629,10 @@ kbd {
       width: 29.5%;
     }
 
+    &.pdfContainerParent {
+      padding: 1em 0;
+    }
+
     // TODO: decide whether to adopt this style more broadly
     // (currently only used in assignments/show and assignments/peer_review)
     &.block {
@@ -627,6 +662,13 @@ kbd {
 
         li {
           margin-bottom: 0.5em;
+        }
+
+        .copy-url-button {
+          margin-left: 0.5em;
+          margin-bottom: 0.3em;
+          min-width: auto;
+          padding: 0.2em 0.1em 0.2em 0.4em;
         }
       }
     }
@@ -878,6 +920,7 @@ ul.tags {
 }
 
 .ReactModal__Overlay--after-open {
+  background-color: rgba(0, 0, 0, 0.75) !important;
   z-index: 100;
 }
 
@@ -923,6 +966,15 @@ ul.tags {
     height: 10em;
     max-height: 10em;
   }
+
+  form label {
+    margin-right: 0.3em;
+  }
+}
+
+#invite_dialog label {
+  display: block;
+  margin-bottom: 0.5em;
 }
 
 /** Menus */
@@ -1003,24 +1055,12 @@ nav {
 }
 
 /** Dropdown menu */
-.arrow-down {
-  border-left: 7.5px solid transparent;
-  border-right: 7.5px solid transparent;
-  border-top: 7.5px solid $primary-one;
-  float: right;
-  height: 0;
-  margin-top: 4px;
-  width: 0;
-}
-
+.arrow-down,
 .arrow-up {
-  border-bottom: 7.5px solid $primary-one;
-  border-left: 7.5px solid transparent;
-  border-right: 7.5px solid transparent;
+  color: $primary-one;
   float: right;
-  height: 0;
-  margin-top: 4px;
-  width: 0;
+  margin-left: 5px;
+  margin-top: 1px;
 }
 
 .dropdown {
@@ -1095,11 +1135,6 @@ nav {
       text-transform: uppercase;
     }
   }
-
-  .arrow-down,
-  .arrow-up {
-    margin-left: 5px;
-  }
 }
 
 .nested-submenu {
@@ -1171,6 +1206,9 @@ nav {
 
 .crop-target {
   border: 1px solid $gridline;
+  display: block;
+  height: auto;
+  width: 100%;
 }
 
 // Text editing and previews
@@ -1295,7 +1333,7 @@ nav {
     min-width: 100px;
     padding: 0 0.4em;
 
-    @include breakpoint(mobile) {
+    @include mixins.breakpoint(mobile) {
       min-width: 3em;
 
       > .svg-inline--fa:only-child {
@@ -1364,6 +1402,8 @@ nav {
   overflow-x: hidden;
   overflow-y: auto;
   padding-right: 5px;
+  // jQuery UI's own CSS (not loaded) sets this; without it the menu fills its container's width
+  position: absolute;
 }
 
 // Login
@@ -1375,12 +1415,6 @@ nav {
 .flex-col {
   display: flex;
   flex-direction: column;
-}
-
-// Jcrop styling
-.jcrop-holder,
-.jcrop-holder div {
-  margin: 0;
 }
 
 // Styling for criteria/index.html
@@ -1406,6 +1440,10 @@ nav {
   display: inline-block;
   font-style: italic;
   min-width: 200px;
+
+  &.annotation-text-locked {
+    margin-bottom: 0.5em;
+  }
 }
 
 // Styling for grade entry form inputs
@@ -1488,47 +1526,14 @@ canvas {
 
 .exam-crop-container {
   display: flex;
-  height: 600px;
-  width: 1000px;
 }
 
 #exam-crop-img-container {
   background-color: $disabled-area;
   flex: 1;
-  margin-right: 5px;
   overflow-x: auto;
   overflow-y: auto;
   text-align: center;
-}
-
-.exam-crop-button-container {
-  display: flex;
-  flex-direction: column;
-  padding-left: 5px;
-  padding-top: 5px;
-  width: 40px;
-}
-
-#increase-crop-scale {
-  margin-bottom: 2px;
-}
-
-.crop-scale-button {
-  height: 40px;
-  margin-top: 2px;
-  min-width: 40px;
-  padding: 0;
-  transform: translate(-70px, 0);
-  width: 40px;
-  z-index: 800; // jcrop uses z-index of 690
-}
-
-.crop-scale-button > svg {
-  padding-right: 0;
-}
-
-.jcrop-centered {
-  display: inline-block;
 }
 
 .feature-option {

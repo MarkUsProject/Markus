@@ -10,6 +10,7 @@ en:
         assignment_files: Required files
         collection_date: Due date including maximum late penalty (if any)
         description: Assignment description
+        display_average_to_students: Display assignment average to students
         display_grader_names_to_students: Display grader names to students
         display_median_to_students: Display assignment median to students
         due_date: Due date
@@ -43,10 +44,14 @@ en:
         assignment_deletion: 'Problem with deletion: %{problem_message}'
         assignment_properties:
           attributes:
+            group_max:
+              less_than_group_min: must be greater than or equal to the minimum number of members
             is_timed:
               not_scanned: scanned_exam and is_timed cannot both be true
             remote_autotest_settings_id:
               taken: remote_autotest_settings_id has already been taken by the same autotester.
+            repo_folder_change:
+              repository_folder_unchanged: repository folder should not be changed once an assignment has been created
             start_time:
               before_due_date: must be before due date
     models:

@@ -37,23 +37,17 @@ shared_examples 'vcs_submit=true' do |class_type, update_hash|
   let(:membership) { create(class_type, grouping: grouping) }
 
   context 'when vcs_submit is true' do
+    include_context 'without enqueue deduplication'
+
     it "#{namer update_hash[:create]} permission file when created" do
-      if update_hash[:create]
-        expect(UpdateRepoPermissionsJob).to receive(:perform_later).once
-      else
-        expect(UpdateRepoPermissionsJob).not_to receive(:perform_later)
-      end
-      membership
+      expect { membership }
+        .to have_enqueued_job(UpdateRepoPermissionsJob).exactly(update_hash[:create] ? 1 : 0).times
     end
 
     it "#{namer update_hash[:destroy]} permission file when destroyed" do
       m = membership
-      if update_hash[:destroy]
-        expect(UpdateRepoPermissionsJob).to receive(:perform_later).once
-      else
-        expect(UpdateRepoPermissionsJob).not_to receive(:perform_later)
-      end
-      m.destroy
+      expect { m.destroy }
+        .to have_enqueued_job(UpdateRepoPermissionsJob).exactly(update_hash[:destroy] ? 1 : 0).times
     end
 
     status_hash = update_hash.reject { |key| [:create, :destroy].include?(key) }
@@ -61,13 +55,8 @@ shared_examples 'vcs_submit=true' do |class_type, update_hash|
     status_hash.each do |key, val|
       it "#{namer update_hash[key]} permission file when status is changed to #{key}" do
         m = membership
-        if val
-          expect(UpdateRepoPermissionsJob).to receive(:perform_later).once
-        else
-          expect(UpdateRepoPermissionsJob).not_to receive(:perform_later)
-        end
         m.membership_status = key
-        m.save!
+        expect { m.save! }.to have_enqueued_job(UpdateRepoPermissionsJob).exactly(val ? 1 : 0).times
       end
     end
   end
@@ -143,8 +132,8 @@ describe StudentMembership do
       expect(membership.inviter?).to be true
     end
 
-    update_hash = { create: true, destroy: true, inviter: false, accepted: false, pending: true, rejected: true }
-    it_behaves_like 'vcs_submit=true', :inviter_student_membership, update_hash
+    it_behaves_like 'vcs_submit=true', :inviter_student_membership,
+                    { create: true, destroy: true, inviter: false, accepted: false, pending: true, rejected: true }
     it_behaves_like 'vcs_submit=false', :inviter_student_membership
   end
 
@@ -155,8 +144,8 @@ describe StudentMembership do
       expect(membership.inviter?).to be false
     end
 
-    update_hash = { create: true, destroy: true, inviter: false, accepted: false, pending: true, rejected: true }
-    it_behaves_like 'vcs_submit=true', :accepted_student_membership, update_hash
+    it_behaves_like 'vcs_submit=true', :accepted_student_membership,
+                    { create: true, destroy: true, inviter: false, accepted: false, pending: true, rejected: true }
     it_behaves_like 'vcs_submit=false', :accepted_student_membership
   end
 
@@ -167,8 +156,8 @@ describe StudentMembership do
       expect(membership.inviter?).to be false
     end
 
-    update_hash = { create: false, destroy: false, inviter: true, accepted: true, pending: false, rejected: false }
-    it_behaves_like 'vcs_submit=true', :student_membership, update_hash
+    it_behaves_like 'vcs_submit=true', :student_membership,
+                    { create: false, destroy: false, inviter: true, accepted: true, pending: false, rejected: false }
     it_behaves_like 'vcs_submit=false', :student_membership
   end
 
@@ -179,8 +168,8 @@ describe StudentMembership do
       expect(membership.inviter?).to be false
     end
 
-    update_hash = { create: false, destroy: false, inviter: true, accepted: true, pending: false, rejected: false }
-    it_behaves_like 'vcs_submit=true', :rejected_student_membership, update_hash
+    it_behaves_like 'vcs_submit=true', :rejected_student_membership,
+                    { create: false, destroy: false, inviter: true, accepted: true, pending: false, rejected: false }
     it_behaves_like 'vcs_submit=false', :rejected_student_membership
   end
 end

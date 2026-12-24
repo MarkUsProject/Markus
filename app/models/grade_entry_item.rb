@@ -1,5 +1,28 @@
 # GradeEntryItem represents column names (i.e. question names and totals)
 # in a grade entry form.
+# rubocop:disable Layout/LineLength, Lint/RedundantCopDisableDirective
+# == Schema Information
+#
+# Table name: grade_entry_items
+#
+#  id            :integer          not null, primary key
+#  bonus         :boolean          default(FALSE), not null
+#  name          :string           not null
+#  out_of        :float            not null
+#  position      :integer          not null
+#  created_at    :datetime         not null
+#  updated_at    :datetime         not null
+#  assessment_id :bigint           not null
+#
+# Indexes
+#
+#  index_grade_entry_items_on_assessment_id_and_name  (assessment_id,name) UNIQUE
+#
+# Foreign Keys
+#
+#  fk_rails_...  (assessment_id => assessments.id)
+#
+# rubocop:enable Layout/LineLength, Lint/RedundantCopDisableDirective
 class GradeEntryItem < ApplicationRecord
   belongs_to :grade_entry_form, inverse_of: :grade_entry_items, foreign_key: :assessment_id
 
@@ -19,6 +42,7 @@ class GradeEntryItem < ApplicationRecord
 
   validates :position, presence: true
   validates :position, numericality: { greater_than_or_equal_to: 0 }
+  validates :bonus, inclusion: { in: [true, false] }
 
   BLANK_MARK = ''.freeze
 

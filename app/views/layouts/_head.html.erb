@@ -4,8 +4,12 @@
 <%= action_cable_meta_tag %>
 <%= csrf_meta_tags %>
 <%= csp_meta_tag %>
+<!-- The following meta tag is used by the styled-components dependency.
+     See https://styled-components.com/docs/advanced#security -->
+<meta property="csp-nonce" content="<%= content_security_policy_nonce %>">
+<%= stylesheet_link_tag 'fonts' %>
 <%= stylesheet_link_tag 'application' %>
-<%= stylesheet_link_tag 'application_webpack' %>
+<%= stylesheet_link_tag 'katex' %>
 <% if @current_user&.theme == 'dark' %>
   <%= stylesheet_link_tag 'dark_theme' %>
   <%= favicon_link_tag 'favicon_dark.svg' %>
@@ -15,9 +19,7 @@
 <% end %>
 <%= javascript_tag("const AUTH_TOKEN = document.querySelector('[name=\"csrf-token\"]').content;", nonce: true) if protect_against_forgery? %>
 <%= javascript_tag nonce: true do %>
-  const MARKUS_VERSION = '<%= Rails.configuration.markus_version %>';
+  const DOCS_URL = '<%= Settings.docs_url %>';
   const I18N_LOCALE = '<%= I18n.locale %>';
-<% end %>
-<%= javascript_tag nonce: true do %>
-  <%= render partial: 'layouts/mathjax_config', formats: :js %>
+  const RELATIVE_URL_ROOT = '<%= Rails.application.config.relative_url_root %>';
 <% end %>

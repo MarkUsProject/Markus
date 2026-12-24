@@ -1,9 +1,38 @@
+# rubocop:disable Layout/LineLength, Lint/RedundantCopDisableDirective
+# == Schema Information
+#
+# Table name: groupings
+#
+#  id                      :integer          not null, primary key
+#  criteria_coverage_count :integer          default(0)
+#  instructor_approved     :boolean          default(FALSE), not null
+#  is_collected            :boolean          default(FALSE), not null
+#  start_time              :datetime
+#  starter_file_changed    :boolean          default(FALSE), not null
+#  test_tokens             :integer          default(0), not null
+#  created_at              :datetime         not null
+#  updated_at              :datetime         not null
+#  assessment_id           :bigint           not null
+#  group_id                :integer          not null
+#
+# Indexes
+#
+#  groupings_u1                 (assessment_id,group_id) UNIQUE
+#  index_groupings_on_group_id  (group_id)
+#
+# Foreign Keys
+#
+#  fk_groupings_assignments  (assessment_id => assessments.id)
+#  fk_groupings_groups       (group_id => groups.id)
+#
+# rubocop:enable Layout/LineLength, Lint/RedundantCopDisableDirective
 require 'set'
 
 # Represents a grouping of students working together on a single assignment. This model manages various aspects of the
 # grouping's work, such as submissions, peer reviews, test runs, and repository management. A Grouping belongs to a
 # group and an assignment and can share a repository with other groupings.
 class Grouping < ApplicationRecord
+  include ActionPolicy::Behaviour
   include SubmissionsHelper
 
   after_create_commit -> { access_repo } # access the repo to trigger creation of assignment subdirectory
@@ -11,7 +40,7 @@ class Grouping < ApplicationRecord
   after_commit :update_repo_permissions_after_save, on: [:create, :update]
 
   has_many :memberships, dependent: :destroy
-  has_many :student_memberships, -> { order('id') }, inverse_of: :grouping
+  has_many :student_memberships, -> { order(:id) }, inverse_of: :grouping
   has_many :non_rejected_student_memberships,
            -> { where.not(memberships: { membership_status: StudentMembership::STATUSES[:rejected] }) },
            class_name: 'StudentMembership',
@@ -42,7 +71,7 @@ class Grouping < ApplicationRecord
            class_name: 'Student',
            through: :accepted_student_memberships,
            source: :role
-  has_many :submissions
+  has_many :submissions, dependent: :restrict_with_error
   has_one :current_submission_used,
           -> { where submission_version_used: true },
           class_name: 'Submission',
@@ -97,6 +126,8 @@ class Grouping < ApplicationRecord
   has_one :course, through: :assignment
 
   validates :is_collected, inclusion: { in: [true, false] }
+  validates :instructor_approved, inclusion: { in: [true, false] }
+  validates :starter_file_changed, inclusion: { in: [true, false] }
 
   validates :test_tokens, presence: true
   validates :test_tokens, numericality: { greater_than_or_equal_to: 0, only_integer: true }
@@ -112,17 +143,17 @@ class Grouping < ApplicationRecord
   # which is a parallel array to +ta_ids+. The groupings
   # must belong to the given assignment +assignment+.
   def self.randomly_assign_tas(grouping_ids, ta_ids, weightings_arr, assignment)
-    # Create a hash of TA's to the number of groups they are supposed to mark
-    total = weightings_arr.sum
-    weightings = {}
-    ta_ids.each_with_index do |group, index|
-      weightings[group] = (weightings_arr[index].to_f / total * grouping_ids.length).round
-    end
+    weightings = Array(ta_ids).map(&:to_i).zip(weightings_arr).to_h
 
-    assign_tas(grouping_ids, ta_ids, assignment) do |grouping_ids_, _|
-      # Create 1 TA for each group they are supposed to be assigned to
-      ta_ids = ta_ids.sort_by { |ta| weightings[ta] }
-      ta_ids_ = ta_ids.flat_map { |ta_id| [ta_id] * weightings[ta_id] }
+    assign_tas(grouping_ids, ta_ids, assignment) do |grouping_ids_, ta_ids_|
+      total = ta_ids_.sum { |ta_id| weightings[ta_id] || 0 }
+      next [] if total.zero?
+
+      assignment_counts = ta_ids_.index_with do |ta_id|
+        ((weightings[ta_id] || 0).to_f / total * grouping_ids_.length).round
+      end
+      ta_ids_ = ta_ids_.sort_by { |ta_id| assignment_counts[ta_id] }
+                       .flat_map { |ta_id| [ta_id] * assignment_counts[ta_id] }
       # Assign TAs in a round-robin fashion to a list of random groupings.
       grouping_ids_.shuffle.zip(ta_ids_.cycle).reject { |pair| pair.include?(nil) }
     end
@@ -161,8 +192,8 @@ class Grouping < ApplicationRecord
   def self.assign_tas(grouping_ids, ta_ids, assignment)
     grouping_ids, ta_ids = Array(grouping_ids), Array(ta_ids)
     # Only use IDs that identify existing model instances.
-    ta_ids = Ta.where(id: ta_ids).ids
-    grouping_ids = Grouping.where(id: grouping_ids).ids
+    ta_ids = assignment.course.course_staff.where(id: ta_ids).ids
+    grouping_ids = assignment.groupings.where(id: grouping_ids).ids
     # Get all existing memberships to avoid violating the unique constraint.
     existing_values = TaMembership
                       .where(grouping_id: grouping_ids, role_id: ta_ids)
@@ -193,8 +224,9 @@ class Grouping < ApplicationRecord
   # is a list of grouping IDs involved in the unassignment. The memberships
   # and groupings must belong to the given assignment +assignment+.
   def self.unassign_tas(ta_membership_ids, grouping_ids, assignment)
+    grouping_ids = assignment.groupings.where(id: grouping_ids).ids
     Repository.get_class.update_permissions_after do
-      TaMembership.where(id: ta_membership_ids).delete_all
+      TaMembership.where(id: ta_membership_ids, grouping_id: grouping_ids).delete_all
     end
     update_criteria_coverage_counts(assignment, grouping_ids)
     Criterion.update_assigned_groups_counts(assignment)
@@ -286,26 +318,41 @@ class Grouping < ApplicationRecord
     # overloading invite() to accept members arg as both a string and a array
     members = [members] unless members.instance_of?(Array) # put a string in an array
     all_errors = []
+    already_invited = Set.new
+    if members.empty?
+      return [[I18n.t('groups.invite_member.errors.empty_text_field')], already_invited]
+    end
     members.each do |m|
       m = m.strip
-      user = course.students.joins(:user).where(hidden: false).find_by('users.user_name': m)
+      user_name = false
+      if m.include?('@') # email
+        user = course.students.joins(:user).find_by('lower(users.email) = ?', m.downcase)
+      else
+        user = course.students.joins(:user).find_by('users.user_name': m)
+        user_name = true
+      end
       begin
         if user.nil?
-          raise I18n.t('groups.invite_member.errors.not_found', user_name: m)
+          if user_name
+            raise I18n.t('groups.invite_member.errors.user_name_not_found', user_name: m)
+          else
+            raise I18n.t('groups.invite_member.errors.email_not_found', email: m)
+          end
         end
-        if invoked_by_instructor || self.can_invite?(user)
+        if already_invited.exclude?(user) && (invoked_by_instructor || self.can_invite?(user))
           self.add_member(user, set_membership_status)
+          already_invited.add(user)
         end
       rescue StandardError => e
         all_errors << e.message
       end
     end
-    all_errors
+    [all_errors, already_invited]
   end
 
   # Add a new member to base
   def add_member(role, set_membership_status = StudentMembership::STATUSES[:accepted])
-    if role.has_accepted_grouping_for?(self.assessment_id) || role.hidden
+    if role.has_accepted_grouping_for?(self.assessment_id)
       nil
     else
       member = StudentMembership.new(role: role, membership_status:
@@ -329,6 +376,8 @@ class Grouping < ApplicationRecord
   def can_invite?(role)
     if self.inviter == role
       raise I18n.t('groups.invite_member.errors.inviting_self')
+    elsif role.hidden
+      raise I18n.t('groups.invite_member.errors.inactive_student', user_name: role.user_name)
     elsif !extension.nil?
       raise I18n.t('groups.invite_member.errors.extension_exists')
     elsif self.student_membership_number >= self.assignment.group_max
@@ -437,13 +486,6 @@ class Grouping < ApplicationRecord
         membership.save
       end
     end
-  end
-
-  def delete_grouping
-    Repository.get_class.update_permissions_after(only_on_request: true) do
-      student_memberships.includes(:role).find_each(&:destroy)
-    end
-    self.destroy
   end
 
   # Removes the member rejected by its membership id
@@ -627,7 +669,7 @@ class Grouping < ApplicationRecord
     fields = ['test_runs.id', 'test_runs.created_at', 'test_runs.problems', 'test_runs.status',
               'roles.type', 'users.user_name',
               'test_groups.id', 'test_groups.name', 'test_groups.position', 'test_groups.display_output',
-              'test_group_results.time',
+              'test_group_results.time', 'test_group_results.error_type',
               'test_results.name', 'test_results.status as test_results_status', 'test_results.marks_earned',
               'test_results.marks_total', 'test_results.output', 'test_results.time', 'test_results.position']
     fields << 'test_group_results.extra_info' if include_extra_info
@@ -723,20 +765,65 @@ class Grouping < ApplicationRecord
   end
 
   def get_next_grouping(current_role, reversed, filter_data = nil)
-    if current_role.ta?
-      results = self.assignment.current_results.joins(grouping: :tas).where(
-        'roles.id': current_role.id
-      )
-
-    else
-      results = self.assignment.current_results
-    end
-    results = results.joins(grouping: :group)
     if filter_data.nil?
       filter_data = {}
     end
+    results = navigation_results(current_role, filter_data).joins(grouping: :group)
     results = filter_results(current_role, results, filter_data)
     order_and_get_next_grouping(results, filter_data, reversed)
+  end
+
+  # Returns an ordered array of { result_id:, grouping_id: } hashes for all
+  # groupings matching the current filters and ordering.
+  def get_filtered_ordered_ids(current_role, filter_data = nil, limit: nil)
+    filter_data = {} if filter_data.nil?
+    results = navigation_results(current_role, filter_data)
+    results = filter_results(current_role, results, filter_data)
+
+    dir = filter_data['ascending'].nil? || filter_data['ascending'] == 'true' ? :asc : :desc
+
+    case filter_data['orderBy']
+    when 'submission_date'
+      results = results.joins(:submission)
+                       .group(['results.id', 'groupings.id', 'results.submission_id', 'groups.group_name',
+                               'submissions.revision_timestamp'])
+                       .order(submissions: { revision_timestamp: dir }, groups: { group_name: dir })
+    when 'total_mark'
+      # total_mark ordering requires Ruby computation (same as next_grouping_ordered_total_mark)
+      result_data = results.group(['results.id', 'groupings.id', 'results.submission_id', 'groups.group_name'])
+                           .pluck('results.id', 'groupings.id', 'results.submission_id', 'groups.group_name')
+                           .uniq { |id, _, _, _| id }
+      total_marks = Result.get_total_marks(result_data.map { |id, _, _, _| id })
+      sorted = result_data.sort_by { |id, _, _, group_name| [total_marks[id] || 0, group_name] }
+      sorted.reverse! if dir == :desc
+      all_ids = sorted.map { |id, gid, sid, _| { result_id: id, grouping_id: gid, submission_id: sid } }
+      if limit
+        current_index = all_ids.index { |entry| entry[:result_id] == self.current_result.id }
+        if current_index
+          start_idx = [current_index - limit, 0].max
+          end_idx = [current_index + limit, all_ids.length - 1].min
+          return all_ids[start_idx..end_idx]
+        end
+      end
+      return all_ids
+    else
+      results = results.group(['results.id', 'groupings.id', 'results.submission_id', 'groups.group_name'])
+                       .order(groups: { group_name: dir })
+    end
+
+    all_ids = results.pluck('results.id', 'groupings.id', 'results.submission_id')
+                     .uniq { |id, _, _| id }
+                     .map { |id, gid, sid| { result_id: id, grouping_id: gid, submission_id: sid } }
+
+    if limit
+      current_index = all_ids.index { |entry| entry[:result_id] == self.current_result.id }
+      if current_index
+        start_idx = [current_index - limit, 0].max
+        end_idx = [current_index + limit, all_ids.length - 1].min
+        return all_ids[start_idx..end_idx]
+      end
+    end
+    all_ids
   end
 
   def get_random_incomplete(current_role)
@@ -744,13 +831,13 @@ class Grouping < ApplicationRecord
       assigned_criteria = self.assignment.criteria.joins(:criterion_ta_associations)
                               .where(criterion_ta_associations: { ta_id: current_role.id })
 
-      results = self.assignment.current_results.joins(:marks, grouping: :ta_memberships)
+      results = self.assignment.current_results.joins(:marks, grouping: :memberships)
                     .where('memberships.role_id': current_role.id, 'marks.criterion_id': assigned_criteria.ids)
                     .where('marks.mark': nil)
     elsif current_role.ta?
-      results = self.assignment.current_results.joins(grouping: :tas).where(
+      results = self.assignment.current_results.joins(grouping: :memberships).where(
         marking_state: Result::MARKING_STATES[:incomplete],
-        'roles.id': current_role.id
+        'memberships.role_id': current_role.id
       )
     else
       results = self.assignment.current_results.where(
@@ -774,6 +861,24 @@ class Grouping < ApplicationRecord
   end
 
   private
+
+  def navigation_results(current_role, filter_data)
+    results = self.assignment.current_results
+    # Use instance_of? to exclude AdminRole, which cannot be assigned as a grader.
+    if current_role.instance_of?(Instructor) || current_role.ta?
+      can_manage_submissions = allowed_to?(
+        :manage_submissions?,
+        current_role,
+        context: { role: current_role, user: current_role.user, real_user: current_role.user }
+      )
+
+      assigned_only = filter_data.fetch('assignedGradersOnly', current_role.ta?).to_s != 'false'
+      if !can_manage_submissions || assigned_only
+        results = results.joins(grouping: :memberships).where('memberships.role_id': current_role.id)
+      end
+    end
+    results
+  end
 
   # Takes in a collection of results specified by +results+, and filters them using +filter_data+. Assumes
   # +filter_data+ is not nil.
@@ -828,17 +933,44 @@ class Grouping < ApplicationRecord
       results = results.joins(grouping: :tags).where('tags.name': filter_data['tags'])
     end
     unless filter_data.dig('totalMarkRange', 'max').blank? && filter_data.dig('totalMarkRange', 'min').blank?
-      result_ids = results.ids
-      total_marks_hash = Result.get_total_marks(result_ids)
-      if filter_data.dig('totalMarkRange', 'max').present?
-        total_marks_hash.select! { |_, value| value <= filter_data['totalMarkRange']['max'].to_f }
+      max_val = filter_data.dig('totalMarkRange', 'max')&.to_f
+      min_val = filter_data.dig('totalMarkRange', 'min')&.to_f
+      # Use SQL subquery for the mark subtotal to avoid loading all IDs into Ruby.
+      # Only fall back to Ruby for results that have extra marks (percentage-based
+      # extra marks require Ruby computation).
+      mark_subquery = Mark.joins(:criterion)
+                          .where('criteria.ta_visible': true)
+                          .where(marks: { result_id: results.select(:id) })
+                          .group(:result_id)
+                          .select('marks.result_id')
+      conditions = []
+      conditions << 'COALESCE(SUM(marks.mark), 0) <= ?' if max_val
+      conditions << 'COALESCE(SUM(marks.mark), 0) >= ?' if min_val
+      bind_values = [max_val, min_val].compact
+      mark_subquery = mark_subquery.having(conditions.join(' AND '), *bind_values)
+
+      # Check if any results have extra marks — if so, fall back to Ruby for those
+      result_ids_with_extra = ExtraMark.where(result_id: results.select(:id)).distinct.pluck(:result_id)
+      if result_ids_with_extra.empty?
+        # Pure SQL path — no extra marks to worry about
+        results = results.where(id: mark_subquery)
+      else
+        # Hybrid: SQL-filter results without extra marks, Ruby-filter those with extra marks
+        sql_filtered_ids = Mark.joins(:criterion)
+                               .where('criteria.ta_visible': true)
+                               .where(result_id: results.where.not(id: result_ids_with_extra).select(:id))
+                               .group(:result_id)
+                               .having(conditions.join(' AND '), *bind_values)
+                               .pluck(:result_id)
+        # Ruby path for results with extra marks (uses existing logic for percentage computation)
+        total_marks_hash = Result.get_total_marks(result_ids_with_extra)
+        total_marks_hash.select! { |_, v| v <= max_val } if max_val
+        total_marks_hash.select! { |_, v| v >= min_val } if min_val
+        results = results.where(id: sql_filtered_ids + total_marks_hash.keys)
       end
-      if filter_data.dig('totalMarkRange', 'min').present?
-        total_marks_hash.select! { |_, value| value >= filter_data['totalMarkRange']['min'].to_f }
-      end
-      results = Result.where('results.id': total_marks_hash.keys)
     end
     unless filter_data.dig('totalExtraMarkRange', 'max').blank? && filter_data.dig('totalExtraMarkRange', 'min').blank?
+      # Extra marks have percentage-based units that require Ruby computation
       result_ids = results.ids
       total_marks_hash = Result.get_total_extra_marks(result_ids)
       if filter_data.dig('totalExtraMarkRange', 'max').present?
@@ -909,9 +1041,8 @@ class Grouping < ApplicationRecord
     if ascending
       next_result = results.where('groups.group_name > ?', self.group.group_name).first
     else
-      # rubocop:disable Rails/WhereRange
+      # rubocop:disable-next Rails/WhereRange
       next_result = results.where('groups.group_name < ?', self.group.group_name).last
-      # rubocop:enable Rails/WhereRange
     end
     next_result&.grouping
   end
@@ -931,13 +1062,12 @@ class Grouping < ApplicationRecord
                                       self.current_submission_used.revision_timestamp)).first
 
     else
-      # rubocop:disable Rails/WhereRange
+      # rubocop:disable-next Rails/WhereRange
       next_result = results
                     .where('submissions.revision_timestamp < ?', self.current_submission_used.revision_timestamp)
                     .or(results.where('groups.group_name < ? AND submissions.revision_timestamp = ?',
                                       self.group.group_name,
                                       self.current_submission_used.revision_timestamp)).last
-      # rubocop:enable Rails/WhereRange
     end
     next_result&.grouping
   end
@@ -994,7 +1124,7 @@ class Grouping < ApplicationRecord
   def assignments_should_match
     return if assessment_id.nil?
     unless self.tags.pluck(:assessment_id).compact.all?(self.assessment_id)
-      errors.add(:base, 'tags must belong to the same assignment as this grouping')
+      errors.add(:base, :different_assignment_grouping)
     end
   end
 end

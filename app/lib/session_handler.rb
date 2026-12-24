@@ -84,7 +84,24 @@ module SessionHandler
     return page_not_found if request.path_parameters[:id] && record.nil?
     return page_not_found if parent_params.length != parent_records.compact.length
     records = [record, *parent_records].compact
-    page_not_found if records.any? { |r| !r.is_a?(Course) && r.try(:course) != current_course }
+    denied_record = records.find { |r| !r.is_a?(Course) && r.try(:course) != current_course }
+    return if denied_record.nil?
+
+    log_access_denied(record_type: denied_record.class.name, record_id: denied_record.id) if logged_in?
+    page_not_found
+  end
+
+  # Log that the current user was refused access to the current action
+  def log_access_denied(**details)
+    logger.warn(Logging::Messages::ACCESS_DENIED,
+                user_id: current_user&.id, real_user_id: real_user&.id,
+                controller: controller_path, action: action_name,
+                path_params: request.path_parameters.except(:controller, :action), **details)
+  end
+
+  # Check if the response refuses the request for lack of permission
+  def access_denied_response?
+    response.forbidden? || response.unauthorized?
   end
 
   # Check if there's any user associated with this session
@@ -108,11 +125,13 @@ module SessionHandler
   # If not, then user is redirected to login page for authentication.
   def authenticate
     if logged_in? && !session_expired?
+      log_remote_authenticated if remote_auth?
       refresh_timeout
     else
       remote_login_error = remote_auth? && remote_user_name
       clear_session
       if remote_login_error
+        log_remote_authentication_failed
         flash_message(:error,
                       I18n.t('main.external_authentication_user_not_found',
                              name: Settings.remote_auth_login_name ||
@@ -128,6 +147,20 @@ module SessionHandler
         redirect_to root_path
       end
     end
+  end
+
+  # Log the first request of a remote session, and any request after the remote user changes
+  def log_remote_authenticated
+    return if session[:remote_login_logged] == real_user.user_name
+
+    logger.info(Logging::Messages::REMOTE_USER_AUTHENTICATED, user_id: real_user.id, user_name: real_user.user_name)
+    session[:remote_login_logged] = real_user.user_name
+  end
+
+  # Log that the remote user named by the header does not exist. The header is client text, so it is capped.
+  def log_remote_authentication_failed
+    logger.warn(Logging::Messages::USER_AUTHENTICATION_FAILED,
+                user_name: remote_user_name.truncate(100), details: 'Remote user not found')
   end
 
   # Refreshes the timeout for this session to be
@@ -148,9 +181,11 @@ module SessionHandler
     Time.zone.parse(session[:timeout]) < Time.current
   end
 
-  def check_imminent_expiry
-    return false if remote_auth?
-    !session[:timeout].nil? && (Time.zone.parse(session[:timeout]) - Time.current) <= 5.minutes
+  def session_time_remaining
+    return 0 if remote_auth?
+    return 0 if session[:timeout].nil?
+
+    (Time.zone.parse(session[:timeout]) - Time.current).to_i
   end
 
   # Clear this current user's session set by this app
@@ -165,6 +200,6 @@ module SessionHandler
   end
 
   def remote_auth?
-    session[:auth_type] == 'remote'
+    session[:auth_type] == 'remote' && Settings.remote_auth_login_url.present?
   end
 end

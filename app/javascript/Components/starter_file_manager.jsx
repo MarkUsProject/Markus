@@ -1,10 +1,11 @@
 import React, {Fragment} from "react";
 import {createRoot} from "react-dom/client";
-import FileManager from "./markus_file_manager";
+import FileManager from "./file_manager/file_manager";
 import FileUploadModal from "./Modals/file_upload_modal";
 import ReactTable from "react-table";
 import {FontAwesomeIcon} from "@fortawesome/react-fontawesome";
 import {flashMessage} from "../common/flash";
+import InlineHelp from "./Helpers/inline_help";
 
 function blurOnEnter(event) {
   if (event.key === "Enter") {
@@ -31,6 +32,16 @@ class StarterFileManager extends React.Component {
 
   componentDidMount() {
     this.fetchData();
+    // takes over from _navigation_warning.js.erb to use React state as the source of truth
+    window.onbeforeunload = () => {
+      if (this.state.form_changed) {
+        return I18n.t("uncommitted_changes_warning");
+      }
+    };
+  }
+
+  componentWillUnmount() {
+    window.onbeforeunload = null;
   }
 
   toggleFormChanged = value => {
@@ -229,17 +240,12 @@ class StarterFileManager extends React.Component {
                 onCreateFiles={this.handleCreateFiles}
                 onDeleteFile={this.handleDeleteFile}
                 onCreateFolder={this.handleCreateFolder}
-                onRenameFolder={
-                  typeof this.handleCreateFolder === "function" ? () => {} : undefined
-                }
                 onDeleteFolder={this.handleDeleteFolder}
                 onActionBarAddFileClick={this.openUploadModal}
                 downloadAllURL={Routes.download_files_course_starter_file_group_path(
                   this.props.course_id,
                   id
                 )}
-                disableActions={{rename: true}}
-                canFilter={false}
               />
               <button
                 aria-label={I18n.t("assignments.starter_file.aria_labels.action_button")}
@@ -467,9 +473,7 @@ class StarterFileManager extends React.Component {
           />
           {I18n.t("assignments.starter_file.available_after_due")}
         </label>
-        <div className="inline-help">
-          <p>{I18n.t("assignments.starter_file.available_after_due_help")}</p>
-        </div>
+        <InlineHelp>{I18n.t("assignments.starter_file.available_after_due_help")}</InlineHelp>
       </Fragment>
     );
   };
@@ -634,19 +638,25 @@ class StarterFileFileUploadModal extends React.Component {
 }
 
 class StarterFileFileManager extends React.Component {
-  overridenProps = () => {
-    return {
-      onDeleteFile: (...args) => this.props.onDeleteFile(this.props.groupUploadTarget, ...args),
-      onCreateFolder: (...args) => this.props.onCreateFolder(this.props.groupUploadTarget, ...args),
-      onDeleteFolder: (...args) => this.props.onDeleteFolder(this.props.groupUploadTarget, ...args),
-      onCreateFiles: (...args) => this.props.onCreateFiles(this.props.groupUploadTarget, ...args),
-      onActionBarAddFileClick: (...args) =>
-        this.props.onActionBarAddFileClick(this.props.groupUploadTarget, ...args),
-    };
-  };
+  // Defined once per instance, so that FileManager gets the same functions on every render
+  onDeleteFile = (...args) => this.props.onDeleteFile(this.props.groupUploadTarget, ...args);
+  onCreateFolder = (...args) => this.props.onCreateFolder(this.props.groupUploadTarget, ...args);
+  onDeleteFolder = (...args) => this.props.onDeleteFolder(this.props.groupUploadTarget, ...args);
+  onCreateFiles = (...args) => this.props.onCreateFiles(this.props.groupUploadTarget, ...args);
+  onActionBarAddFileClick = (...args) =>
+    this.props.onActionBarAddFileClick(this.props.groupUploadTarget, ...args);
 
   render() {
-    return <FileManager {...{...this.props, ...this.overridenProps()}} />;
+    return (
+      <FileManager
+        {...this.props}
+        onDeleteFile={this.onDeleteFile}
+        onCreateFolder={this.onCreateFolder}
+        onDeleteFolder={this.onDeleteFolder}
+        onCreateFiles={this.onCreateFiles}
+        onActionBarAddFileClick={this.onActionBarAddFileClick}
+      />
+    );
   }
 }
 

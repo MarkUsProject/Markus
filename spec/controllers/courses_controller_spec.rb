@@ -1,4 +1,6 @@
 describe CoursesController do
+  include ActiveSupport::Testing::TimeHelpers
+
   let(:instructor) { create(:instructor) }
   let(:course) { instructor.course }
   let(:student) { create(:student, course: course) }
@@ -51,18 +53,18 @@ describe CoursesController do
 
         it 'fails the switch to the current instructor' do
           post_as instructor, :switch_role, params: { id: course.id, effective_user_login: instructor.user_name }
-          expect(response).to have_http_status(:unprocessable_entity)
+          expect(response).to have_http_status(:unprocessable_content)
         end
 
         it 'fails the switch to another instructor' do
           post_as instructor, :switch_role, params: { id: course.id, effective_user_login: second_instructor.user_name }
-          expect(response).to have_http_status(:unprocessable_entity)
+          expect(response).to have_http_status(:unprocessable_content)
         end
 
         it 'fails to switch to an admin' do
           admin = create(:admin_role, course: course)
           post_as instructor, :switch_role, params: { id: course.id, effective_user_login: admin.user_name }
-          expect(response).to have_http_status(:unprocessable_entity)
+          expect(response).to have_http_status(:unprocessable_content)
         end
 
         context 'when the current user is an admin' do
@@ -70,7 +72,7 @@ describe CoursesController do
 
           it 'fails the switch to the current admin' do
             post_as admin_role, :switch_role, params: { id: course.id, effective_user_login: admin_role.user_name }
-            expect(response).to have_http_status(:unprocessable_entity)
+            expect(response).to have_http_status(:unprocessable_content)
           end
 
           it 'switches to another instructor' do
@@ -81,7 +83,7 @@ describe CoursesController do
           it 'fails to switch to another admin' do
             admin = create(:admin_role, course: course)
             post_as admin_role, :switch_role, params: { id: course.id, effective_user_login: admin.user_name }
-            expect(response).to have_http_status(:unprocessable_entity)
+            expect(response).to have_http_status(:unprocessable_content)
           end
         end
       end
@@ -244,18 +246,19 @@ describe CoursesController do
 
         context 'updating the autotest_url' do
           it 'does not update the autotest_url as an instructor' do
-            expect(AutotestResetUrlJob).not_to receive(:perform_later)
-            put_as instructor, :update, params: { id: course.id, course: { autotest_url: 'http://example.com' } }
+            expect do
+              put_as instructor, :update, params: { id: course.id, course: { autotest_url: 'http://example.com' } }
+            end.not_to have_enqueued_job(AutotestResetUrlJob)
           end
 
           it 'does update the autotest_url as an admin' do
-            expect(AutotestResetUrlJob).to receive(:perform_later) do |course_, url|
+            admin = create(:admin_role)
+            expect do
+              put_as admin, :update, params: { id: course.id, course: { autotest_url: 'http://example.com' } }
+            end.to(have_enqueued_job(AutotestResetUrlJob).with do |course_, url, *|
               expect(course_).to eq course
               expect(url).to eq 'http://example.com'
-              nil # mocked return value
-            end
-            put_as create(:admin_role), :update,
-                   params: { id: course.id, course: { autotest_url: 'http://example.com' } }
+            end)
           end
         end
 
@@ -269,6 +272,34 @@ describe CoursesController do
           put_as create(:admin_role), :update, params: { id: course.id, course: { max_file_size: 200 } }
           updated_course = Course.find(course.id)
           expect(updated_course.max_file_size).to eq(200)
+        end
+
+        it 'does not update course start_at/end_at date as an instructor' do
+          old_start_at = course.start_at
+          old_end_at = course.end_at
+
+          put_as instructor, :update,
+                 params: { id: course.id, course: {
+                   start_at: Time.zone.parse('2026-01-05'),
+                   end_at: Time.zone.parse('2026-04-05')
+                 } }
+
+          course.reload
+          expect(course.start_at).to eq(old_start_at)
+          expect(course.end_at).to eq(old_end_at)
+        end
+
+        it 'does update course start_at/end_at date as an admin' do
+          new_start_at = Time.zone.parse('2026-01-05')
+          new_end_at = Time.zone.parse('2026-04-05')
+
+          put_as create(:admin_role, course: course), :update, params: { id: course.id, course: {
+            start_at: new_start_at, end_at: new_end_at
+          } }
+
+          course.reload
+          expect(course.start_at).to be_within(1.second).of(new_start_at)
+          expect(course.end_at).to be_within(1.second).of(new_end_at)
         end
 
         it 'does not update when parameters are invalid' do
@@ -325,6 +356,53 @@ describe CoursesController do
           let(:user) { create(:student) }
 
           it_behaves_like 'cannot update course'
+        end
+      end
+    end
+  end
+
+  describe '#show rendered visibility labels' do
+    render_views
+
+    let(:current_time) { Time.zone.local(2026, 5, 9, 12, 0, 0) }
+
+    # short_identifier and description keep text short so (hidden) is never truncated in _dashboard_list
+    visibility_cases = [
+      { label: 'future start',
+        options: -> { { short_identifier: 'A1', description: 'a', visible_on: 1.day.from_now } },
+        hidden: true },
+      { label: 'past end',
+        options: -> { { short_identifier: 'A2', description: 'a', visible_until: 1.day.ago } },
+        hidden: true },
+      { label: 'plain visible',
+        options: -> { { short_identifier: 'A3', description: 'a' } },
+        hidden: false },
+      { label: 'future end',
+        options: -> { { short_identifier: 'A4', description: 'a', visible_until: 1.day.from_now } },
+        hidden: false },
+      { label: 'starts now',
+        options: -> { { short_identifier: 'A5', description: 'a', visible_on: Time.current } },
+        hidden: false },
+      { label: 'ends now',
+        options: -> { { short_identifier: 'A6', description: 'a', visible_until: Time.current } },
+        hidden: false }
+    ]
+
+    before { travel_to current_time }
+
+    visibility_cases.each do |vc|
+      it "renders #{vc[:hidden] ? 'the hidden label' : 'no hidden label'} for #{vc[:label]}" do
+        assignment = create(:assignment, course: course, **vc[:options].call)
+        get_as instructor, :show, params: { id: course }
+
+        base_text = "#{assignment.short_identifier}: #{assignment.description}"
+        hidden_text = I18n.t('assignments.hidden', assignment_text: base_text)
+
+        if vc[:hidden]
+          expect(response.body).to include(hidden_text)
+        else
+          expect(response.body).to include(base_text)
+          expect(response.body).not_to include(hidden_text)
         end
       end
     end
@@ -400,6 +478,11 @@ describe CoursesController do
     end
     let!(:assignment) { create(:assignment) }
 
+    it 'escapes HTML in the flash message for an unrecognized format' do
+      get_as instructor, :download_assignments, params: { id: course.id, format: '<img src=x>' }
+      expect(flash[:error].join).to include('&lt;img src=x&gt;')
+    end
+
     it 'responds with appropriate status' do
       get_as instructor, :download_assignments, params: { id: course.id, format: 'csv' }
       expect(response).to have_http_status(:ok)
@@ -465,8 +548,13 @@ describe CoursesController do
       map = {}
       map[:assignments] = assignments.map do |assignment|
         m = {}
-        Assignment::DEFAULT_FIELDS.each do |f|
+        Assignment::ASSESSMENT_FIELDS.each do |f|
           m[f] = assignment.public_send(f)
+        end
+        # Add assignment_properties fields (nested)
+        m[:assignment_properties_attributes] = {}
+        Assignment::ASSIGNMENT_PROPERTIES_FIELDS.each do |f|
+          m[:assignment_properties_attributes][f] = assignment.public_send(f)
         end
         m
       end
@@ -603,6 +691,18 @@ describe CoursesController do
         expect(LtiUser.count).to eq(1)
       end
     end
+
+    context 'with a deployment from another course' do
+      let!(:other_deployment) { create(:lti_deployment, course: create(:course)) }
+
+      it 'raises a not found error and keeps the deployment' do
+        expect do
+          delete_as instructor, :destroy_lti_deployment,
+                    params: { id: course.id, lti_deployment_id: other_deployment.id }
+        end.to raise_error(ActiveRecord::RecordNotFound)
+        expect(LtiDeployment.exists?(other_deployment.id)).to be true
+      end
+    end
   end
 
   describe 'get lti deployments' do
@@ -660,6 +760,18 @@ describe CoursesController do
       post_as instructor, :sync_roster,
               params: { id: course.id, lti_deployment_id: lti_deployment.id, include_students: 'true' }
       expect(response).to have_http_status :redirect
+    end
+
+    context 'with a deployment from another course' do
+      let!(:other_deployment) { create(:lti_deployment, course: create(:course)) }
+
+      it 'raises a not found error without enqueuing a job' do
+        expect do
+          post_as instructor, :sync_roster,
+                  params: { id: course.id, lti_deployment_id: other_deployment.id, include_students: 'true' }
+        end.to raise_error(ActiveRecord::RecordNotFound)
+        expect(LtiRosterSyncJob).not_to have_been_enqueued
+      end
     end
   end
 end

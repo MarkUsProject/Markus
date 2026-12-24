@@ -28,23 +28,18 @@ module.exports = function (api) {
       (isProductionEnv || isDevelopmentEnv) && [
         require("@babel/preset-env").default,
         {
-          forceAllTransforms: true,
-          useBuiltIns: "entry",
-          corejs: "3.22",
           modules: false,
           exclude: ["transform-typeof-symbol"],
         },
       ],
-      require("@babel/preset-react"),
-    ].filter(Boolean),
-    plugins: [
       [
-        require("@babel/plugin-transform-runtime").default,
+        require("@babel/preset-react").default,
         {
-          helpers: false,
-          regenerator: true,
+          development: isDevelopmentEnv || isTestEnv,
         },
       ],
+    ].filter(Boolean),
+    plugins: [
       [
         "prismjs",
         {

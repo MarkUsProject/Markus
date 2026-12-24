@@ -69,7 +69,7 @@ module AutomatedTestsHelper
         criterion_name = extra_data_specs['criterion']
         criterion = assignment.ta_criteria.find_by(name: criterion_name)
         if criterion_name.present? && criterion.nil?
-          flash_message(:warning, I18n.t('automated_tests.no_criteria', name: criterion_name))
+          raise I18n.t('automated_tests.no_criteria', name: criterion_name)
         end
         fields = { name: test_group_name, display_output: display_output,
                    criterion_id: criterion&.id, autotest_settings: test_group_specs,
@@ -110,17 +110,17 @@ module AutomatedTestsHelper
            .each { |h| h[:test_categories] = [h['user_type'].downcase] }
   end
 
+  # Get the current URL for this MarkUs instance, with the relative url root appended if it exists.
+  # +MARKUS_URL+ overrides +host_with_port+ to give the autotester an address it can reach.
   def get_markus_address(host_with_port)
-    if Rails.application.config.relative_url_root.nil?
-      host_with_port
-    else
-      host_with_port + Rails.application.config.relative_url_root
-    end
+    base = ENV['MARKUS_URL'].presence || host_with_port
+    "#{base}#{Rails.application.config.relative_url_root}"
   end
 
   # Sends RESTful api requests to the autotester
   module AutotestApi
     include AutomatedTestsHelper
+
     AUTOTEST_USERNAME = "markus_#{Rails.application.config.relative_url_root}".freeze
 
     class LimitExceededException < StandardError; end
@@ -208,6 +208,8 @@ module AutomatedTestsHelper
       req.body = {
         test_data: test_data,
         categories: role.student? ? ['student'] : ['instructor'],
+        # Maps to TestBatch.id for telemetry attribution; null for solo runs.
+        batch_id: batch&.id,
         request_high_priority: batch.nil? && role.student?
       }.to_json
       res = send_request!(req, uri)
@@ -268,7 +270,7 @@ module AutomatedTestsHelper
       raise LimitExceededException if res.code == '429'
       if res.is_a?(Net::HTTPSuccess)
         results = JSON.parse(res.body)
-        add_feedback_data(results, settings_id, test_id, assignment.course.autotest_setting)
+        add_feedback_data(results, settings_id, test_run, assignment.course.autotest_setting)
         test_run.update_results!(results)
       else
         test_run.failure(res.body)
@@ -304,30 +306,30 @@ module AutomatedTestsHelper
       req['Content-Type'] = 'application/json'
     end
 
-    # Get the current URL for this MarkUs instance (adds the relative url root to +host_with_port+) if it exists.
-    def get_markus_address(host_with_port)
-      if Rails.application.config.relative_url_root.nil?
-        host_with_port
-      else
-        host_with_port + Rails.application.config.relative_url_root
-      end
-    end
-
-    # Gets the feedback file data from the autotester for the TestRun with autotest_test_id = +test_id+
-    # and adds it to the +results+ hash.
-    def add_feedback_data(results, settings_id, test_id, autotest_setting)
+    # Gets the feedback file data from the autotester for +test_run+ and adds it to the +results+ hash.
+    # A feedback file that cannot be fetched is left out, so that the test results are still saved
+    # (the autotester has already discarded them), and a message about it is added to the results' error,
+    # which becomes the test run's problems.
+    def add_feedback_data(results, settings_id, test_run, autotest_setting)
       return if results['test_groups'].blank?
 
+      test_id = test_run.autotest_test_id
       results['test_groups'].each do |result|
-        result['feedback']&.each do |feedback|
+        result['feedback']&.reject! do |feedback|
           feedback_id = feedback['id']
-          next if feedback_id.nil?
+          next false if feedback_id.nil?
 
           uri = URI("#{autotest_setting.url}/settings/#{settings_id}/test/#{test_id}/feedback/#{feedback_id}")
           req = Net::HTTP::Get.new(uri)
           set_headers(req, autotest_setting.api_key)
           res = send_request!(req, uri)
           feedback['content'] = res.body
+          false
+        rescue StandardError => e
+          logger.error(Logging::Messages::FEEDBACK_FILE_RETRIEVAL_FAILED, test_run_id: test_run.id, details: e.message)
+          problem = I18n.t('automated_tests.results.feedback_file_retrieval_failed', filename: feedback['filename'])
+          results['error'] = [results['error'].presence, problem].compact.join("\n")
+          true
         end
       end
     end

@@ -1,5 +1,5 @@
 import React from "react";
-import heic2any from "heic2any";
+import {ImageAnnotationManager} from "../../common/annotations/image_annotation_manager";
 
 export class ImageViewer extends React.PureComponent {
   constructor(props) {
@@ -39,9 +39,17 @@ export class ImageViewer extends React.PureComponent {
     if (["image/heic", "image/heif"].includes(this.props.mime_type)) {
       // Returns a promise containing an object URL for a JPEG image converted from the HEIC/HEIF format.
       return fetch(this.props.url)
-        .then(res => res.blob())
-        .then(blob => heic2any({blob, toType: "image/jpeg"}))
-        .then(conversionResult => URL.createObjectURL(conversionResult))
+        .then(res => res.arrayBuffer())
+        .then(arrayBuffer => new Uint8Array(arrayBuffer))
+        .then(inputBuffer =>
+          import("heic-convert/browser").then(({default: convert}) =>
+            convert({buffer: inputBuffer, format: "JPEG", quality: 1})
+          )
+        )
+        .then(conversionResult => {
+          const blob = new Blob([conversionResult], {type: "image/jpeg"});
+          return URL.createObjectURL(blob);
+        })
         .then(JPEGObjectURL => this.setState({url: JPEGObjectURL}));
     } else {
       return new Promise(() => this.setState({url: this.props.url}));
@@ -56,7 +64,7 @@ export class ImageViewer extends React.PureComponent {
   };
 
   ready_annotations = () => {
-    window.annotation_type = ANNOTATION_TYPES.IMAGE;
+    window.annotation_type = window.ANNOTATION_TYPES.IMAGE;
 
     $(".annotation_holder").remove();
     window.annotation_manager = new ImageAnnotationManager(!this.props.released_to_students);
@@ -188,10 +196,10 @@ export class ImageViewer extends React.PureComponent {
     let picture = document.getElementById("image_preview");
 
     if (this.state.rotation > 0) {
-      picture.addClass("rotate" + this.state.rotation.toString());
-      picture.removeClass("rotate" + (this.state.rotation - 90).toString());
+      picture.classList.add("rotate" + this.state.rotation.toString());
+      picture.classList.remove("rotate" + (this.state.rotation - 90).toString());
     } else {
-      picture.removeClass("rotate270");
+      picture.classList.remove("rotate270");
     }
   };
 
@@ -229,6 +237,7 @@ export class ImageViewer extends React.PureComponent {
               this.adjustPictureSize();
               this.rotateImage();
               this.display_annotations();
+              this.props.setLoadingCallback(false);
             }}
             alt={I18n.t("results.cant_display_image")}
           />

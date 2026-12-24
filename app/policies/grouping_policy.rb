@@ -7,7 +7,19 @@ class GroupingPolicy < ApplicationPolicy
   end
 
   def assigned_grader?
-    role.ta? && record.tas.exists?(role.id)
+    role.ta? && record.memberships.exists?(role_id: role.id)
+  end
+
+  # Instructors, graders who manage submissions, graders assigned to this grouping,
+  # and the grouping's own students can see and change its repository files.
+  def manage_repo_files?
+    check?(:manage_submissions?, role) || check?(:assigned_grader?) || check?(:member?)
+  end
+
+  # Anyone who can manage the repository files can download a submission file.
+  # Graders who manage assessments can download any file on a scanned exam, for assign scans.
+  def download_submission_file?
+    check?(:manage_repo_files?) || (record.assignment.scanned_exam? && check?(:manage_assessments?, role))
   end
 
   def not_in_progress?

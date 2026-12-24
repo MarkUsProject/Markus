@@ -1,4 +1,5 @@
-@import 'constants';
+@use 'constants' as *;
+@use 'mixins';
 
 // These styles are partially derived from React Table v6.
 // https://github.com/TanStack/table/blob/v6/src/index.styl
@@ -38,7 +39,8 @@
     border-left: 1px solid $gridline;
     border-right: 1px solid $gridline;
     overflow-x: hidden;
-    overflow-y: scroll;
+    overflow-y: auto;
+    scrollbar-gutter: stable;
 
     &.-headerGroups {
       background: rgba(0, 0, 0, 0.03);
@@ -71,6 +73,7 @@
     }
 
     .rt-tr {
+      background-color: $background-support;
       text-align: center;
     }
 
@@ -103,10 +106,6 @@
       }
     }
 
-    .rt-th:focus {
-      outline-width: 0;
-    }
-
     .rt-td {
       border-bottom: 1px solid $gridline;
       padding: 0;
@@ -128,6 +127,29 @@
     .rt-resizable-header-content {
       overflow: hidden;
       text-overflow: ellipsis;
+    }
+
+    // Undoes the global button styles so the sort button looks like the header text
+    .rt-sort-button {
+      background: none;
+      border: 0;
+      border-radius: 0;
+      box-shadow: none;
+      color: inherit;
+      display: block;
+      font: inherit;
+      min-width: 0;
+      padding: 0;
+      text-align: inherit;
+      transition: none;
+      white-space: inherit;
+      width: 100%;
+
+      // An offset of 0 keeps the outline off the sort direction stripe in the header's padding
+      &:focus-visible {
+        outline: 2px solid $primary-one;
+        outline-offset: 0;
+      }
     }
 
     .rt-header-pivot {
@@ -170,7 +192,8 @@
     border-left: 1px solid $gridline;
     border-right: 1px solid $gridline;
     overflow-x: hidden;
-    overflow-y: scroll;
+    overflow-y: auto;
+    scrollbar-gutter: stable;
 
     .rt-tr-group {
       border-bottom: solid 1px rgba(0, 0, 0, 0.05);
@@ -189,12 +212,35 @@
       }
     }
 
+    // Undoes the global button styles so the expand button shows only its icon
     .rt-expandable {
+      background: none;
+      border: 0;
+      border-radius: 0;
+      box-shadow: none;
+      color: inherit;
       cursor: pointer;
+      display: block;
+      font: inherit;
+      min-width: 0;
+      padding: 0;
       text-overflow: clip;
+      transition: none;
+      width: 100%;
 
       &:empty {
         cursor: default;
+      }
+
+      &:focus-visible {
+        outline: 2px solid $primary-one;
+        outline-offset: 2px;
+      }
+
+      // Undoes the global rule for icons inside buttons (_icons.scss), so the icon stays centred
+      > .svg-inline--fa {
+        padding-right: 0;
+        vertical-align: -0.125em;
       }
     }
   }
@@ -209,6 +255,28 @@
   .rt-tr {
     flex: 1 0 auto;
     display: inline-flex;
+    position: relative;
+  }
+
+  &.-show-row-numbers {
+    .rt-tbody .rt-tr::before {
+      align-items: center;
+      background-color: $background-support;
+      bottom: 0;
+      content: attr(data-row-number);
+      display: flex;
+      font-size: 0.85em;
+      font-variant-numeric: tabular-nums;
+      justify-content: center;
+      left: 0;
+      position: absolute;
+      top: 0;
+      width: var(--row-number-gutter-width);
+    }
+
+    .rt-tr {
+      padding-left: var(--row-number-gutter-width);
+    }
   }
 
   .rt-th,
@@ -237,30 +305,14 @@
     padding-right: 22px;
   }
 
+  .rt-expandable {
+    text-align: center;
+  }
+
   .rt-expander {
     display: inline-block;
     position: relative;
     margin: 0 10px;
-    color: transparent;
-
-    &::after {
-      content: '';
-      position: absolute;
-      width: 0;
-      height: 0;
-      top: 50%;
-      left: 50%;
-      transform: translate(-50%, -50%) rotate(-90deg);
-      border-left: 5.04px solid transparent;
-      border-right: 5.04px solid transparent;
-      border-top: 7px solid $sharp-line;
-      transition: all 0.3s var(--easeOutBack);
-      cursor: pointer;
-    }
-
-    &.-open::after {
-      transform: translate(-50%, -50%) rotate(0deg);
-    }
   }
 
   .rt-resizer {
@@ -295,6 +347,12 @@
 
   &.-highlight .rt-tbody .rt-tr:not(.-padRow):hover {
     background: rgba(0, 0, 0, 0.05);
+  }
+
+  // Rows marked as a success, e.g. collected submissions, keep their colour on hover
+  .rt-tbody .rt-tr.-success,
+  &.-highlight .rt-tbody .rt-tr.-success:hover {
+    background: $light-success;
   }
 
   .-pagination {
@@ -453,7 +511,8 @@
       cursor: default;
     }
 
-    .rt-expander {
+    .rt-expander,
+    .rt-expander-custom {
       display: none;
     }
   }
@@ -520,21 +579,22 @@
     color: $sharp-line;
   }
 
-  .rt-expandable:empty {
-    cursor: default;
-  }
+  .rt-tbody {
+    .rt-td.rt-expandable {
+      text-align: center;
 
-  .rt-expander::after {
-    border-top-color: $sharp-line;
-  }
+      &:empty {
+        cursor: default;
+      }
 
-  .hide-rt-expander {
-    &.rt-expandable {
-      cursor: default;
-    }
+      &.hide-rt-expander {
+        cursor: default;
 
-    .rt-expander {
-      display: none;
+        .rt-expander,
+        .rt-expander-custom {
+          display: none;
+        }
+      }
     }
   }
 
@@ -630,7 +690,7 @@
     min-width: 100px;
     padding: 0 0.4em;
 
-    @include breakpoint(mobile) {
+    @include mixins.breakpoint(mobile) {
       min-width: 3em;
     }
   }
@@ -657,4 +717,14 @@
   display: block;
   margin-bottom: 1em;
   width: 100%;
+}
+
+// Additional custom styles
+.loading-spinner {
+  padding: 10px 0;
+  text-align: center;
+}
+
+.grid-wrapper {
+  justify-content: center;
 }

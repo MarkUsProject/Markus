@@ -1,15 +1,27 @@
-// Source code highlighting
-//= require Annotations/globals
-//= require Annotations/annotation_manager
-//= require Annotations/annotation_text
-//= require Annotations/annotation_text_displayer
-//= require Annotations/annotation_text_manager
-//= require Annotations/source_code_line
-//= require Annotations/text_annotation_manager
-//= require Annotations/image_annotation_manager
-//= require Annotations/pdf_annotation_manager
-//= require Annotations/html_annotations
-
 // Page-specific Javascript
-//= require Grader/marking
-//= require panes
+(function () {
+  const domContentLoadedCB = function () {
+    // Handle indenting in the new annotation textarea (2 spaces)
+    $("#new_annotation_content").keydown(function (e) {
+      var keyCode = e.keyCode || e.which;
+
+      if (keyCode == 9) {
+        e.preventDefault();
+        var start = this.selectionStart;
+        var end = this.selectionEnd;
+
+        // Add the 2 spaces
+        this.value = this.value.substring(0, start) + "  " + this.value.substring(end);
+
+        // Put caret in correct position
+        this.selectionStart = this.selectionEnd = start + 2;
+      }
+    });
+  };
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", domContentLoadedCB);
+  } else {
+    domContentLoadedCB();
+  }
+})();

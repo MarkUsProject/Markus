@@ -1,6 +1,8 @@
 module Api
   # Api controller for starter file groups
   class StarterFileGroupsController < MainApiController
+    DEFAULT_FIELDS = [:id, :name, :entry_rename, :use_rename, :assessment_id].freeze
+
     def create
       assignment = Assignment.find_by(id: params[:assignment_id])
       other_params = params.permit(:entry_rename, :use_rename, :name).to_h.symbolize_keys
@@ -43,16 +45,16 @@ module Api
     def index
       assignment = Assignment.find_by(id: params[:assignment_id])
       respond_to do |format|
-        format.xml { render xml: assignment.starter_file_groups.to_xml(skip_types: 'true') }
-        format.json { render json: assignment.starter_file_groups.to_json }
+        format.xml { render xml: assignment.starter_file_groups.to_xml(only: DEFAULT_FIELDS, skip_types: 'true') }
+        format.json { render json: assignment.starter_file_groups.to_json(only: DEFAULT_FIELDS) }
       end
     end
 
     def show
       starter_file_group = record
       respond_to do |format|
-        format.xml { render xml: starter_file_group.to_xml(skip_types: 'true') }
-        format.json { render json: starter_file_group.to_json }
+        format.xml { render xml: starter_file_group.to_xml(only: DEFAULT_FIELDS, skip_types: 'true') }
+        format.json { render json: starter_file_group.to_json(only: DEFAULT_FIELDS) }
       end
     end
 
@@ -61,7 +63,7 @@ module Api
       if has_missing_params?([:filename, :file_content])
         # incomplete/invalid HTTP params
         render 'shared/http_status', locals: { code: '422', message:
-            HttpStatusHelper::ERROR_CODE['message']['422'] }, status: :unprocessable_entity
+            HttpStatusHelper::ERROR_CODE['message']['422'] }, status: :unprocessable_content
         return
       end
 
@@ -73,7 +75,7 @@ module Api
       file_path = FileHelper.checked_join(starter_file_group.path, params[:filename])
       if file_path.nil?
         render 'shared/http_status', locals: { code: '422', message:
-          HttpStatusHelper::ERROR_CODE['message']['422'] }, status: :unprocessable_entity
+          HttpStatusHelper::ERROR_CODE['message']['422'] }, status: :unprocessable_content
       else
         File.write(file_path, content, mode: 'wb')
         update_entries_and_warn(starter_file_group)
@@ -91,14 +93,14 @@ module Api
       if has_missing_params?([:folder_path])
         # incomplete/invalid HTTP params
         render 'shared/http_status', locals: { code: '422', message:
-            HttpStatusHelper::ERROR_CODE['message']['422'] }, status: :unprocessable_entity
+            HttpStatusHelper::ERROR_CODE['message']['422'] }, status: :unprocessable_content
         return
       end
 
       folder_path = FileHelper.checked_join(starter_file_group.path, params[:folder_path])
       if folder_path.nil?
         render 'shared/http_status', locals: { code: '422', message:
-          HttpStatusHelper::ERROR_CODE['message']['422'] }, status: :unprocessable_entity
+          HttpStatusHelper::ERROR_CODE['message']['422'] }, status: :unprocessable_content
       else
         FileUtils.mkdir_p(folder_path)
         update_entries_and_warn(starter_file_group)
@@ -116,13 +118,13 @@ module Api
       if has_missing_params?([:filename])
         # incomplete/invalid HTTP params
         render 'shared/http_status', locals: { code: '422', message:
-            HttpStatusHelper::ERROR_CODE['message']['422'] }, status: :unprocessable_entity
+            HttpStatusHelper::ERROR_CODE['message']['422'] }, status: :unprocessable_content
         return
       end
       file_path = FileHelper.checked_join(starter_file_group.path, params[:filename])
       if file_path.nil?
         render 'shared/http_status', locals: { code: '422', message:
-          HttpStatusHelper::ERROR_CODE['message']['422'] }, status: :unprocessable_entity
+          HttpStatusHelper::ERROR_CODE['message']['422'] }, status: :unprocessable_content
       else
         File.delete(file_path)
         update_entries_and_warn(starter_file_group)
@@ -140,14 +142,14 @@ module Api
       if has_missing_params?([:folder_path])
         # incomplete/invalid HTTP params
         render 'shared/http_status', locals: { code: '422', message:
-            HttpStatusHelper::ERROR_CODE['message']['422'] }, status: :unprocessable_entity
+            HttpStatusHelper::ERROR_CODE['message']['422'] }, status: :unprocessable_content
         return
       end
 
       folder_path = FileHelper.checked_join(starter_file_group.path, params[:folder_path])
       if folder_path.nil?
         render 'shared/http_status', locals: { code: '422', message:
-          HttpStatusHelper::ERROR_CODE['message']['422'] }, status: :unprocessable_entity
+          HttpStatusHelper::ERROR_CODE['message']['422'] }, status: :unprocessable_content
       else
         FileUtils.rm_rf(folder_path)
         update_entries_and_warn(starter_file_group)

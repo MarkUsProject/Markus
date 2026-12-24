@@ -1,7 +1,26 @@
+# rubocop:disable Layout/LineLength, Lint/RedundantCopDisableDirective
+# == Schema Information
+#
+# Table name: lti_clients
+#
+#  id         :bigint           not null, primary key
+#  host       :string           not null
+#  created_at :datetime         not null
+#  updated_at :datetime         not null
+#  client_id  :string           not null
+#  course_id  :bigint
+#
+# Indexes
+#
+#  index_lti_clients_on_course_id           (course_id)
+#  index_lti_clients_on_host_and_client_id  (host,client_id) UNIQUE
+#
+# rubocop:enable Layout/LineLength, Lint/RedundantCopDisableDirective
 class LtiClient < ApplicationRecord
   has_many :lti_deployments
   has_many :lti_users
-  validates :client_id, uniqueness: { scope: :host }
+  validates :client_id, presence: true, uniqueness: { scope: :host }
+  validates :host, presence: true
   include Rails.application.routes.url_helpers
 
   KEY_PATH = File.join(Settings.file_storage.lti || File.join(Settings.file_storage.default_root_path, 'lti',
@@ -23,8 +42,7 @@ class LtiClient < ApplicationRecord
       iat: iat,
       jti: jti
     }
-    key = OpenSSL::PKey::RSA.new File.read(KEY_PATH)
-    jwk = JWT::JWK.new(key)
+    jwk = LtiKeyStore.current_jwk
     token = JWT.encode payload, jwk.keypair, 'RS256', { kid: jwk.kid } # encode and add kid as a header
     # See https://canvas.instructure.com/doc/api/file.oauth_endpoints.html#post-login-oauth2-token
     client_credentials_request = {

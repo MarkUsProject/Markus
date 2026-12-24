@@ -1,4 +1,3 @@
-import React from "react";
 import {render, screen, waitFor} from "@testing-library/react";
 import {TextViewer} from "../Result/text_viewer";
 import fetchMock from "jest-fetch-mock";
@@ -23,6 +22,69 @@ describe("TextViewer", () => {
     fetchMock.resetMocks();
   });
 
+  describe("file preview", () => {
+    describe("viewing a markdown file", () => {
+      it("should show the file preview button", () => {
+        render(<TextViewer {...props} type="markdown" content="# MARKDOWN" />);
+        expect(screen.getByText(I18n.t("results.preview"))).toBeInTheDocument();
+      });
+
+      it("should replace the source with the markdown preview when rendered", async () => {
+        const {container} = render(<TextViewer {...props} type="markdown" content="# MARKDOWN" />);
+
+        expect(screen.getByText(I18n.t("results.preview"))).toBeInTheDocument();
+        expect(screen.getByText(I18n.t("results.copy_text"))).toBeInTheDocument();
+        expect(screen.getByText("+A")).toBeInTheDocument();
+        expect(screen.getByText("-A")).toBeInTheDocument();
+        expect(container.querySelector("pre")).toBeInTheDocument();
+
+        await userEvent.click(screen.getByText(I18n.t("results.preview")));
+
+        expect(screen.getByText(I18n.t("results.view_source"))).toBeInTheDocument();
+        expect(screen.queryByText(I18n.t("results.preview"))).not.toBeInTheDocument();
+        expect(screen.queryByText(I18n.t("results.copy_text"))).not.toBeInTheDocument();
+        expect(screen.queryByText("+A")).not.toBeInTheDocument();
+        expect(screen.queryByText("-A")).not.toBeInTheDocument();
+        expect(container.querySelector("pre")).not.toBeInTheDocument();
+        expect(container.querySelector(".preview")).toBeInTheDocument();
+
+        expect(screen.getByText("MARKDOWN")).toBeInTheDocument();
+      });
+    });
+
+    describe("viewing a html file", () => {
+      it("should show the file preview button", () => {
+        render(<TextViewer {...props} type="html" content="<html><p>HTML</p></html>" />);
+        expect(screen.getByText(I18n.t("results.preview"))).toBeInTheDocument();
+      });
+
+      it("should replace the source with the html preview when rendered", async () => {
+        const {container} = render(
+          <TextViewer {...props} type="html" content="<html><p>HTML</p></html>" />
+        );
+
+        expect(screen.getByText(I18n.t("results.preview"))).toBeInTheDocument();
+        expect(screen.getByText(I18n.t("results.copy_text"))).toBeInTheDocument();
+        expect(screen.getByText("+A")).toBeInTheDocument();
+        expect(screen.getByText("-A")).toBeInTheDocument();
+        expect(container.querySelector("pre")).toBeInTheDocument();
+
+        await userEvent.click(screen.getByText(I18n.t("results.preview")));
+
+        expect(screen.getByText(I18n.t("results.view_source"))).toBeInTheDocument();
+        expect(screen.queryByText(I18n.t("results.preview"))).not.toBeInTheDocument();
+        expect(screen.queryByText(I18n.t("results.copy_text"))).not.toBeInTheDocument();
+        expect(screen.queryByText("+A")).not.toBeInTheDocument();
+        expect(screen.queryByText("-A")).not.toBeInTheDocument();
+        expect(container.querySelector("pre")).not.toBeInTheDocument();
+
+        const iframe = container.querySelector(".preview");
+        expect(iframe).toBeInTheDocument();
+        expect(iframe).toHaveAttribute("srcdoc", "<html><p>HTML</p></html>");
+      });
+    });
+  });
+
   it("should save font size to localStorage when font size change", async () => {
     jest.spyOn(Storage.prototype, "setItem");
 
@@ -36,12 +98,18 @@ describe("TextViewer", () => {
 
   it("should remove local storage text_viewer_font_size when it is not a number", async () => {
     localStorage.setItem("text_viewer_font_size", "not a number");
+    const consoleError = jest.spyOn(global.console, "error").mockImplementation(() => {});
 
     render(<TextViewer {...props} />);
 
     await waitFor(() => {
       expect(localStorage.getItem("text_viewer_font_size")).toBeNull();
     });
+    expect(consoleError).toHaveBeenCalledWith(
+      "An error occurred:",
+      "Local storage item 'text_viewer_font_size' is not a number."
+    );
+    consoleError.mockRestore();
   });
 
   it("should render using font size from localStorage", async () => {
@@ -78,7 +146,7 @@ describe("TextViewer", () => {
     });
   });
 
-  it("should call loading callbacks before and after loading", async () => {
+  it("should call loading callback loading", async () => {
     fetchMock.mockOnce(successfulFetchResp);
 
     render(<TextViewer {...props} url={"/"} />);
@@ -86,9 +154,8 @@ describe("TextViewer", () => {
     await waitFor(() => {
       expect(fetchMock).toHaveBeenCalledTimes(1);
 
-      expect(loadingCallback.mock.calls).toHaveLength(2);
-      expect(loadingCallback.mock.calls[0][0]).toBe(true);
-      expect(loadingCallback.mock.calls[1][0]).toBe(false);
+      expect(loadingCallback.mock.calls).toHaveLength(1);
+      expect(loadingCallback.mock.calls[0][0]).toBe(false);
 
       expect(errorCallback.mock.calls).toHaveLength(0);
     });
@@ -96,6 +163,7 @@ describe("TextViewer", () => {
 
   it("should call an error callback when the requested file content is too large", async () => {
     fetchMock.mockOnce({}, {status: 413});
+    const consoleError = jest.spyOn(global.console, "error").mockImplementation(() => {});
 
     render(<TextViewer {...props} url={"/"} />);
 
@@ -106,24 +174,27 @@ describe("TextViewer", () => {
         I18n.t("submissions.oversize_submission_file")
       );
 
-      expect(loadingCallback.mock.calls).toHaveLength(2);
-      expect(loadingCallback.mock.calls[0][0]).toBe(true);
-      expect(loadingCallback.mock.calls[1][0]).toBe(false);
+      expect(loadingCallback.mock.calls).toHaveLength(1);
+      expect(loadingCallback.mock.calls[0][0]).toBe(false);
     });
+    expect(consoleError).toHaveBeenCalledWith(
+      new Error(I18n.t("submissions.oversize_submission_file"))
+    );
+    consoleError.mockRestore();
   });
 
   it("should console error on error", async () => {
     const fetchError = new Error("fetch error");
     fetchMock.mockRejectOnce(fetchError);
+    const mockedConsoleError = jest.spyOn(global.console, "error").mockImplementation(() => {});
 
     render(<TextViewer {...props} url={"/"} />);
-
-    const mockedConsoleError = jest.spyOn(global.console, "error").mockImplementation(() => {});
 
     await waitFor(() => {
       expect(fetchMock).toHaveBeenCalledTimes(1);
       expect(mockedConsoleError).toHaveBeenCalledWith(fetchError);
     });
+    mockedConsoleError.mockRestore();
   });
 
   it("should not perform a fetch request if the URL hasn't changed", async () => {

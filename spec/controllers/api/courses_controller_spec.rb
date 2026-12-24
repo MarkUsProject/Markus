@@ -33,6 +33,12 @@ describe Api::CoursesController do
           keys = Hash.from_xml(response.body).dig('courses', 'course').keys.map(&:to_sym)
           expect(keys).to match_array Api::CoursesController::DEFAULT_FIELDS
         end
+
+        it 'should return only requested fields' do
+          get :index, params: { fields: %w[id name] }
+          keys = Hash.from_xml(response.body).dig('courses', 'course').keys
+          expect(keys).to match_array(%w[id name])
+        end
       end
 
       context 'with multiple courses' do
@@ -92,6 +98,12 @@ describe Api::CoursesController do
           get :index
           keys = response.parsed_body&.first&.keys&.map(&:to_sym)
           expect(keys).to match_array Api::CoursesController::DEFAULT_FIELDS
+        end
+
+        it 'should return only requested fields' do
+          get :index, params: { fields: %w[id name] }
+          keys = response.parsed_body&.first&.keys
+          expect(keys).to match_array(%w[id name])
         end
       end
 
@@ -157,6 +169,11 @@ describe Api::CoursesController do
       put :reset_autotest_connection, params: { id: course.id }
       expect(response).to have_http_status(:forbidden)
     end
+
+    it 'should fail to authenticate a PUT refresh_autotest_schema request' do
+      put :refresh_autotest_schema, params: { id: course.id }
+      expect(response).to have_http_status(:forbidden)
+    end
   end
 
   context 'An instructor user in the course' do
@@ -169,6 +186,31 @@ describe Api::CoursesController do
 
     it_behaves_like 'Get #index', :instructor
 
+    describe '#show' do
+      let(:start_time) { Time.zone.parse('2026-01-05') }
+      let(:end_time) { Time.zone.parse('2026-04-05') }
+      let(:course) { create(:course, start_at: start_time, end_at: end_time) }
+
+      before do
+        request.env['HTTP_ACCEPT'] = 'application/json'
+        create(:instructor, user: user, course: course)
+      end
+
+      it 'returns course start_at and end_at dates' do
+        get :show, params: { id: course.id }
+        expect(response).to have_http_status(:ok)
+
+        expect(Time.zone.parse(response.parsed_body['start_at'])).to be_within(1.second).of(start_time)
+        expect(Time.zone.parse(response.parsed_body['end_at'])).to be_within(1.second).of(end_time)
+      end
+
+      it 'returns only requested fields' do
+        get :show, params: { id: course.id, fields: %w[id name] }
+
+        expect(response.parsed_body.keys).to match_array(%w[id name])
+      end
+    end
+
     it 'should fail to authenticate a POST create request' do
       get :create
       expect(response).to have_http_status(:forbidden)
@@ -179,9 +221,28 @@ describe Api::CoursesController do
       expect(response).to have_http_status(:forbidden)
     end
 
+    it 'should fail to authenticate a PUT refresh_autotest_schema request' do
+      put :refresh_autotest_schema, params: { id: course.id }
+      expect(response).to have_http_status(:forbidden)
+    end
+
     it 'should fail to authenticate a PUT update_autotest_url request' do
       get :update_autotest_url, params: { id: course.id }
       expect(response).to have_http_status(:forbidden)
+    end
+
+    it 'does not update course start_at/end_at date as an instructor' do
+      old_start_at = course.start_at
+      old_end_at = course.end_at
+
+      put :update, params: { id: course.id,
+                             start_at: Time.zone.parse('2026-01-05'), end_at: Time.zone.parse('2026-04-05') }
+
+      expect(response).to have_http_status(:forbidden)
+
+      course.reload
+      expect(course.start_at).to eq(old_start_at)
+      expect(course.end_at).to eq(old_end_at)
     end
   end
 
@@ -194,6 +255,20 @@ describe Api::CoursesController do
     end
 
     it_behaves_like 'Get #index', :student
+
+    it 'does not update course start_at/end_at date as a student' do
+      old_start_at = course.start_at
+      old_end_at = course.end_at
+
+      put :update, params: { id: course.id,
+                             start_at: Time.zone.parse('2026-01-05'), end_at: Time.zone.parse('2026-04-05') }
+
+      expect(response).to have_http_status(:forbidden)
+
+      course.reload
+      expect(course.start_at).to eq(old_start_at)
+      expect(course.end_at).to eq(old_end_at)
+    end
   end
 
   context 'An authenticated TA request' do
@@ -205,6 +280,20 @@ describe Api::CoursesController do
     end
 
     it_behaves_like 'Get #index', :ta
+
+    it 'does not update course start_at/end_at date as a TA' do
+      old_start_at = course.start_at
+      old_end_at = course.end_at
+
+      put :update, params: { id: course.id,
+                             start_at: Time.zone.parse('2026-01-05'), end_at: Time.zone.parse('2026-04-05') }
+
+      expect(response).to have_http_status(:forbidden)
+
+      course.reload
+      expect(course.start_at).to eq(old_start_at)
+      expect(course.end_at).to eq(old_end_at)
+    end
   end
 
   context 'an admin user' do
@@ -334,25 +423,114 @@ describe Api::CoursesController do
     describe '#create' do
       let(:params) { { name: 'test', display_name: 'test', is_hidden: true } }
 
-      before { get :create, params: params }
-
-      it 'creates a course' do
-        expect(Course.first).not_to be_nil
+      before do
+        allow_any_instance_of(AutotestSetting).to receive(:register).and_return('someapikey')
+        allow_any_instance_of(AutotestSetting).to receive(:get_schema).and_return('{}')
       end
 
-      it 'creates a course with the right attributes' do
-        expect(Course.find_by(params)).not_to be_nil
+      context 'when creating a course' do
+        before { get :create, params: params }
+
+        it 'creates a course' do
+          expect(Course.first).not_to be_nil
+        end
+
+        it 'creates a course with the right attributes' do
+          expect(Course.find_by(params)).not_to be_nil
+        end
+      end
+
+      context 'when a default autotest url is configured' do
+        before { allow(Settings.autotest).to receive(:default_url).and_return('http://autotest.example.com') }
+
+        it 'connects the new course to the default autotester' do
+          get :create, params: params
+          expect(response).to have_http_status(:ok)
+          expect(Course.find_by(name: 'test').autotest_setting.url).to eq 'http://autotest.example.com'
+        end
+
+        it 'uses the autotest_url parameter instead of the default when one is given' do
+          get :create, params: params.merge(autotest_url: 'http://custom.example.com')
+          expect(response).to have_http_status(:ok)
+          expect(Course.find_by(name: 'test').autotest_setting.url).to eq 'http://custom.example.com'
+        end
+
+        it 'does not connect the new course to an autotester when autotest_url is blank' do
+          expect(AutotestResetUrlJob).not_to receive(:perform_now)
+          get :create, params: params.merge(autotest_url: '')
+          expect(response).to have_http_status(:ok)
+          expect(Course.find_by(name: 'test').autotest_setting).to be_nil
+        end
+
+        it 'does not connect to an autotester when the course is invalid' do
+          expect(AutotestResetUrlJob).not_to receive(:perform_now)
+          get :create, params: params.merge(display_name: nil)
+          expect(response).to have_http_status(:unprocessable_content)
+        end
+
+        context 'when the autotester cannot be reached' do
+          render_views
+
+          before do
+            allow_any_instance_of(AutotestSetting).to receive(:register).and_raise(Errno::ECONNREFUSED)
+            request.env['HTTP_ACCEPT'] = 'application/json'
+          end
+
+          it 'responds with 500 and a message naming the autotester and the error' do
+            get :create, params: params
+            expect(response).to have_http_status(:internal_server_error)
+            expect(response.parsed_body['description']).to include('http://autotest.example.com')
+            expect(response.parsed_body['description']).to include('Connection refused')
+          end
+
+          it 'does not create the course' do
+            get :create, params: params
+            expect(Course.find_by(name: 'test')).to be_nil
+          end
+
+          it 'does not create an autotest setting' do
+            get :create, params: params
+            expect(AutotestSetting.find_by(url: 'http://autotest.example.com')).to be_nil
+          end
+        end
+      end
+
+      context 'when no default autotest url is configured' do
+        before { allow(Settings.autotest).to receive(:default_url).and_return(nil) }
+
+        it 'does not connect the new course to an autotester' do
+          expect(AutotestResetUrlJob).not_to receive(:perform_now)
+          get :create, params: params
+          expect(response).to have_http_status(:ok)
+          expect(Course.find_by(name: 'test').autotest_setting).to be_nil
+        end
+
+        it 'connects the new course to the autotester given by the autotest_url parameter' do
+          get :create, params: params.merge(autotest_url: 'http://custom.example.com')
+          expect(response).to have_http_status(:ok)
+          expect(Course.find_by(name: 'test').autotest_setting.url).to eq 'http://custom.example.com'
+        end
       end
     end
 
     describe '#update' do
       let(:course) { create(:course) }
-      let(:params) { { id: course.id, name: 'test', display_name: 'test', is_hidden: true } }
+      let(:start_time) { Time.zone.parse('2026-01-05') }
+      let(:end_time) { Time.zone.parse('2026-04-05') }
+      let(:params) do
+        { id: course.id, name: 'test', display_name: 'test', is_hidden: true, start_at: start_time, end_at: end_time }
+      end
 
       before { put :update, params: params }
 
       it 'updates the course with the right attributes' do
         expect(course.reload.attributes.slice(*params.keys.map(&:to_s))).to eq params.stringify_keys
+      end
+
+      it 'does update course start_at/end_at date as an admin' do
+        course.reload
+        expect(course.start_at).to be_within(1.second).of(start_time)
+        expect(course.end_at).to be_within(1.second).of(end_time)
       end
     end
 
@@ -386,7 +564,7 @@ describe Api::CoursesController do
       context 'there is no autotest_setting set' do
         it 'should return unprocessable_entity' do
           subject
-          expect(response).to have_http_status(:unprocessable_entity)
+          expect(response).to have_http_status(:unprocessable_content)
         end
       end
 
@@ -432,7 +610,7 @@ describe Api::CoursesController do
       context 'there is no autotest_setting set' do
         it 'should return unprocessable_entity' do
           subject
-          expect(response).to have_http_status(:unprocessable_entity)
+          expect(response).to have_http_status(:unprocessable_content)
         end
       end
 
@@ -455,6 +633,43 @@ describe Api::CoursesController do
 
         it 'should fail when an error is raised' do
           allow(AutotestResetUrlJob).to receive(:perform_now).and_raise(StandardError)
+          subject
+          expect(response).to have_http_status(:internal_server_error)
+        end
+      end
+    end
+
+    describe '#refresh_autotest_schema' do
+      subject { put :refresh_autotest_schema, params: { id: course.id } }
+
+      context 'there is no autotest_setting set' do
+        it 'should return unprocessable_entity' do
+          subject
+          expect(response).to have_http_status(:unprocessable_content)
+        end
+      end
+
+      context 'there is an autotest_setting' do
+        include_context 'course with an autotest setting'
+        let(:new_schema) { { 'title' => 'new' }.to_json }
+
+        it 'should store the schema fetched from the autotester' do
+          allow(controller).to receive(:get_schema).and_return(new_schema)
+          subject
+          expect(response).to have_http_status(:ok)
+          expect(course.autotest_setting.reload.schema).to eq new_schema
+        end
+
+        it 'should return unprocessable_entity when the record is invalid' do
+          allow(controller).to receive(:get_schema).and_return(new_schema)
+          allow_any_instance_of(AutotestSetting).to receive(:update!)
+            .and_raise(ActiveRecord::RecordInvalid.new(AutotestSetting.new))
+          subject
+          expect(response).to have_http_status(:unprocessable_content)
+        end
+
+        it 'should fail when the autotester cannot be reached' do
+          allow(controller).to receive(:get_schema).and_raise(StandardError, 'down')
           subject
           expect(response).to have_http_status(:internal_server_error)
         end

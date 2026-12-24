@@ -1,5 +1,5 @@
-@import 'mixins';
-@import 'constants';
+@use 'mixins';
+@use 'constants' as *;
 /**
  * Login screen
  */
@@ -17,7 +17,7 @@
   width: 500px;
 
   /* Mobile friendly! */
-  @include breakpoint(tiny) {
+  @include mixins.breakpoint(tiny) {
     border-radius: 0;
     box-shadow: none;
     left: 0;
@@ -61,6 +61,47 @@
       }
     }
 
+    .local-login {
+      margin: 0 0 25px;
+
+      summary {
+        color: $sharp-line;
+        cursor: pointer;
+        font-size: 0.9em;
+        list-style: none;
+        text-align: center;
+
+        &::-webkit-details-marker {
+          display: none;
+        }
+
+        // Chevron indicating that the local login form can be expanded (down) or collapsed (up)
+        &::after {
+          border: solid currentcolor;
+          border-width: 0 2px 2px 0;
+          content: '';
+          display: inline-block;
+          height: 0.45em;
+          margin-left: 0.6em;
+          transform: translateY(-0.2em) rotate(45deg);
+          width: 0.45em;
+        }
+
+        &:hover,
+        &:focus-visible {
+          text-decoration: underline;
+        }
+      }
+
+      &[open] summary::after {
+        transform: translateY(0.1em) rotate(-135deg);
+      }
+
+      .submit {
+        margin-bottom: 0;
+      }
+    }
+
     #login-or {
       display: flex;
       flex-direction: row;
@@ -92,7 +133,7 @@
   }
 
   .login-image {
-    background: transparent url('markus_logo.svg') no-repeat center center / contain;
+    background: transparent url('images/markus_logo.svg') no-repeat center center / contain;
     height: 115px;
     margin: 0 auto;
     width: 220px;

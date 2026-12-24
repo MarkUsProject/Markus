@@ -12,7 +12,10 @@ class AutomatedTestsController < ApplicationController
 
   def update
     assignment = Assignment.find(params[:assignment_id])
-    test_specs = params[:schema_form_data].permit!.to_h
+    # to_unsafe_h is used to bind arbitrary JSON to test_specs.
+    # The JSON validation currently occurs only on the autotesting server.
+    # TODO: perform JSON validation on the MarkUs side.
+    test_specs = params[:schema_form_data].to_unsafe_h
     begin
       assignment.update! assignment_params
     rescue StandardError => e
@@ -127,7 +130,7 @@ class AutomatedTestsController < ApplicationController
     if file_path.present? && File.exist?(file_path)
       send_file_download file_path, filename: filename
     else
-      render plain: t('student.submission.missing_file', file_name: params[:file_name])
+      render plain: t('submissions.student.missing_file', file_name: params[:file_name])
     end
   end
 
@@ -154,32 +157,41 @@ class AutomatedTestsController < ApplicationController
       return
     end
 
-    upload_files_helper(new_folders, new_files, unzip: unzip) do |f|
-      if f.is_a?(String) # is a directory
-        folder_path = FileHelper.checked_join(autotest_files_path, f)
-        if folder_path.nil?
-          flash_now(:error, I18n.t('errors.invalid_path'))
+    begin
+      upload_files_helper(new_folders,
+                          new_files,
+                          unzip: unzip,
+                          max_file_size: assignment.course.max_file_size) do |f|
+        if f.is_a?(String) # is a directory
+          folder_path = FileHelper.checked_join(autotest_files_path, f)
+          if folder_path.nil?
+            flash_now(:error, I18n.t('errors.invalid_path'))
+          else
+            FileUtils.mkdir_p(folder_path)
+          end
         else
-          FileUtils.mkdir_p(folder_path)
-        end
-      else
-        if f.size > assignment.course.max_file_size
-          flash_now(:error, t('student.submission.file_too_large',
-                              file_name: f.original_filename,
-                              max_size: (assignment.course.max_file_size / 1_000_000.00).round(2)))
-          next
-        elsif f.size == 0
-          flash_now(:warning, t('student.submission.empty_file_warning', file_name: f.original_filename))
-        end
-        file_path = FileHelper.checked_join(autotest_files_path, f.original_filename)
-        if file_path.nil?
-          flash_now(:error, I18n.t('errors.invalid_path'))
-        else
-          FileUtils.mkdir_p(File.dirname(file_path))
-          file_content = f.read
-          File.write(file_path, file_content, mode: 'wb')
+          if f.size > assignment.course.max_file_size
+            flash_now(:error, t('submissions.student.file_too_large',
+                                file_name: f.original_filename,
+                                max_size: (assignment.course.max_file_size / 1_000_000.00).round(2)))
+            next
+          elsif f.size == 0
+            flash_now(:warning, t('submissions.student.empty_file_warning', file_name: f.original_filename))
+          end
+          file_path = FileHelper.checked_join(autotest_files_path, f.original_filename)
+          if file_path.nil?
+            flash_now(:error, I18n.t('errors.invalid_path'))
+          else
+            FileUtils.mkdir_p(File.dirname(file_path))
+            file_content = f.read
+            File.write(file_path, file_content, mode: 'wb')
+          end
         end
       end
+    rescue StandardError => e
+      flash_now(:error, e.message)
+      render partial: 'update_files'
+      return
     end
     delete_folders.each do |f|
       folder_path = FileHelper.checked_join(assignment.autotest_files_dir, f)
@@ -219,17 +231,17 @@ class AutomatedTestsController < ApplicationController
         test_specs = JSON.parse file_content
       rescue JSON::ParserError
         flash_now(:error, I18n.t('automated_tests.invalid_specs_file'))
-        head :unprocessable_entity
+        head :unprocessable_content
       rescue StandardError => e
         flash_now(:error, e.message)
-        head :unprocessable_entity
+        head :unprocessable_content
       else
         @current_job = AutotestSpecsJob.perform_later(request.protocol + request.host_with_port, assignment, test_specs)
         session[:job_id] = @current_job.job_id
         render 'shared/_poll_job'
       end
     else
-      head :unprocessable_entity
+      head :unprocessable_content
     end
   end
 

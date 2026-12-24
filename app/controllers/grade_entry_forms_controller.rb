@@ -1,8 +1,8 @@
 # The actions necessary for managing grade entry forms.
 
 class GradeEntryFormsController < ApplicationController
-  include GradeEntryFormsHelper
   include RoutingHelper
+
   before_action { authorize! }
   layout 'assignment_content'
 
@@ -64,6 +64,7 @@ class GradeEntryFormsController < ApplicationController
   def student_interface
     @grade_entry_form = record
     unless allowed_to?(:see_hidden?)
+      log_access_denied(rule: :see_hidden?)
       render 'shared/http_status',
              formats: [:html],
              locals: {
@@ -175,29 +176,34 @@ class GradeEntryFormsController < ApplicationController
     else
       grade_entry_form = record
       release = params[:release_results] == 'true'
-      GradeEntryStudent.transaction do
+      updated_ids = GradeEntryStudent.transaction do
         data = record.course
                      .students
                      .joins(:grade_entry_students)
                      .where('grade_entry_students.assessment_id': grade_entry_form.id,
                             'grade_entry_students.id': params[:students])
                      .pluck('grade_entry_students.id', 'roles.id')
-                     .map { |ges_id, r_id| { id: ges_id, role_id: r_id, released_to_student: release } }
+                     .map do |ges_id, r_id|
+                       { id: ges_id, role_id: r_id, assessment_id: grade_entry_form.id,
+                         released_to_student: release }
+                     end
         GradeEntryStudent.upsert_all(data)
         num_changed = data.length
         flash_message(:success, I18n.t('grade_entry_forms.grades.successfully_changed',
                                        numGradeEntryStudentsChanged: num_changed))
-        action = release ? 'released' : 'unreleased'
-        log_message = "#{action} #{num_changed} for marks spreadsheet '#{grade_entry_form.short_identifier}'."
-        MarkusLogger.instance.log(log_message)
+        logger.info(release ? Logging::Messages::MARKS_RELEASED : Logging::Messages::MARKS_UNRELEASED,
+                    grade_entry_form_id: grade_entry_form.id, num_students: num_changed)
+        data.map { |row| row[:id] }
       rescue StandardError => e
         flash_message(:error, e.message)
         raise ActiveRecord::Rollback
       end
-      GradeEntryStudent.where(id: params[:students]).includes(:role).find_each do |current_student|
-        if current_student.role.receives_results_emails?
-          NotificationMailer.with(student: current_student, form: grade_entry_form, course: current_course)
-                            .release_spreadsheet_email.deliver_later
+      if updated_ids && release
+        GradeEntryStudent.where(id: updated_ids).includes(:role).find_each do |current_student|
+          if current_student.role.receives_results_emails?
+            NotificationMailer.with(student: current_student, form: grade_entry_form, course: current_course)
+                              .release_spreadsheet_email.deliver_later
+          end
         end
       end
     end
@@ -305,5 +311,46 @@ class GradeEntryFormsController < ApplicationController
       redirect_to edit_course_grade_entry_form_path(@current_course, params[:id])
       flash_message(:error, t('grade_entry_forms.failed_deletion'))
     end
+  end
+
+  # Helper functions
+  private
+
+  # Removes items that have empty names (so they don't get updated)
+  def update_grade_entry_form_params(attributes)
+    grade_entry_items =
+      params[:grade_entry_form][:grade_entry_items_attributes]
+
+    unless grade_entry_items.nil?
+      # Delete items with empty name and out_of
+      grade_entry_items.delete_if { |_, item| item[:name].empty? && item[:out_of].empty? }
+      # Update the attributes hash
+      max_position = 1
+      grade_entry_items.each_value do |item|
+        # Some items are being deleted so don't update those
+        unless item[:_destroy] == 1
+          item[:position] = max_position
+          max_position += 1
+        end
+      end
+    end
+    attributes[:grade_entry_items_attributes] = grade_entry_items
+    grade_entry_form_params(attributes)
+  end
+
+  def grade_entry_form_params(attributes)
+    attributes.require(:grade_entry_form)
+              .permit(:description,
+                      :message,
+                      :due_date,
+                      :show_total,
+                      :short_identifier,
+                      :is_hidden,
+                      grade_entry_items_attributes: [:name,
+                                                     :out_of,
+                                                     :position,
+                                                     :bonus,
+                                                     :_destroy,
+                                                     :id])
   end
 end

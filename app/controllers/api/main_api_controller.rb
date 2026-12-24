@@ -6,7 +6,8 @@ module Api
     include SessionHandler
     include ActionPolicy::Controller
 
-    before_action :check_format, :check_record, :authenticate
+    before_action :check_format, :authenticate, :check_record
+    # codeql[rb/csrf-protection-disabled] -- authenticated via header token, not cookies, so CSRF does not apply
     skip_before_action :verify_authenticity_token
 
     authorize :real_user, through: :real_user
@@ -15,6 +16,8 @@ module Api
     verify_authorized
     rescue_from ActionPolicy::Unauthorized, with: :user_not_authorized
     before_action { authorize! }
+    # log access denials that an action responds to itself
+    after_action :log_access_denied, if: :access_denied_response?
 
     AUTHTYPE = 'MarkUsAuth'.freeze
     AUTH_TOKEN_REGEX = /#{AUTHTYPE} ([^\s,]+)/
@@ -67,15 +70,30 @@ module Api
     #
     # Renders an error message and returns false if the filters are malformed
     def get_collection(collection)
-      filter_params = params[:filter] ? params[:filter].permit(self.class::DEFAULT_FIELDS) : {}
-      if params[:filter].present? && filter_params.empty?
+      return collection.order(:id) if params[:filter].blank?
+
+      filter_params = params[:filter].permit(self.class::DEFAULT_FIELDS).to_h.symbolize_keys
+                                     .slice(*self.class::DEFAULT_FIELDS)
+      if filter_params.empty?
         render 'shared/http_status', locals: { code: '422', message:
-          'Invalid or malformed parameter values' }, status: :unprocessable_entity
+          'Invalid or malformed parameter values' }, status: :unprocessable_content
         false
-      elsif filter_params.empty?
-        collection.order('id')
       else
-        collection.order('id').where(**filter_params)
+        collection.order(:id).where(filter_params)
+      end
+    end
+
+    def get_fields
+      return self.class::DEFAULT_FIELDS if params[:fields].blank?
+
+      fields = params.permit(fields: [])[:fields]&.map { |field| field.to_s.to_sym }
+      fields = fields&.intersection(self.class::DEFAULT_FIELDS)
+      if fields.blank?
+        render 'shared/http_status', locals: { code: '422', message:
+          'Invalid or malformed parameter values' }, status: :unprocessable_content
+        false
+      else
+        fields
       end
     end
 
@@ -87,7 +105,10 @@ module Api
       false
     end
 
-    def user_not_authorized
+    # Render a 403 error. The exception is nil when the API key is missing or unknown;
+    # that case is logged without the key.
+    def user_not_authorized(exception = nil)
+      log_access_denied(**{ policy: exception&.policy&.name, rule: exception&.rule }.compact)
       render 'shared/http_status',
              locals: { code: '403', message: HttpStatusHelper::ERROR_CODE['message']['403'] },
              status: :forbidden,

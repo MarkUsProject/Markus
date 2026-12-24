@@ -3,6 +3,7 @@ require 'json'
 class SubmissionsController < ApplicationController
   include SubmissionsHelper
   include RepositoryHelper
+
   before_action { authorize! }
 
   authorize :from_codeviewer, through: :from_codeviewer_param
@@ -10,15 +11,26 @@ class SubmissionsController < ApplicationController
 
   PERMITTED_IFRAME_SRC = ([:self] + %w[https://www.youtube.com https://drive.google.com https://docs.google.com]).freeze
   content_security_policy only: [:repo_browser, :file_manager] do |p|
-    # required because heic2any uses libheif which calls
-    # eval (javascript) and creates an image as a blob.
-    # TODO: remove this when possible
-    p.script_src :self, "'strict-dynamic'", "'unsafe-eval'"
-    p.img_src :self, :blob
+    # blob: is required because heic-convert creates an image as a blob;
+    # data: is for the images that webpack inlines into the compiled CSS
+    p.img_src :self, :blob, :data
     p.frame_src(*PERMITTED_IFRAME_SRC)
   end
 
-  content_security_policy_report_only only: :html_content
+  # Support inline images in rendered notebooks
+  content_security_policy only: [:download_file] do |p|
+    file = select_file
+    if params[:show_in_browser] && render_as_html?(file: file)
+      p.img_src :self, :data
+    end
+  end
+
+  # Support inline images in rendered notebooks
+  content_security_policy only: [:download] do |p|
+    if params[:preview] == 'true' && render_as_html?(file_type: FileHelper.get_file_type(params[:file_name]))
+      p.img_src :self, :data
+    end
+  end
 
   def index
     respond_to do |format|
@@ -36,6 +48,7 @@ class SubmissionsController < ApplicationController
     # TODO: move this to a new groupings controller
     @assignment = Assignment.find_by(id: params[:assignment_id])
     @grouping = @assignment.groupings.find(params[:grouping_id])
+    authorize! @grouping, to: :manage_repo_files?
     @collected_revision = nil
     @revision = nil
     @grouping.access_repo do |repo|
@@ -71,6 +84,7 @@ class SubmissionsController < ApplicationController
   def revisions
     assignment = Assignment.find_by(id: params[:assignment_id])
     grouping = assignment.groupings.find(params[:grouping_id])
+    authorize! grouping, to: :manage_repo_files?
     grouping.access_repo do |repo|
       # generate a history of relevant revisions (i.e. only related to the assignment) with date and identifier
       assignment_path = grouping.assignment.repository_folder
@@ -121,6 +135,10 @@ class SubmissionsController < ApplicationController
     set_filebrowser_vars(@grouping)
     flash_file_manager_messages
 
+    past_due_date = @assignment.grouping_past_due_date?(@grouping)
+    past_collection_date = @grouping.past_collection_date?
+    @show_late_submit_confirmation = past_due_date && !past_collection_date
+
     render 'file_manager', layout: 'assignment_content', locals: {}
   end
 
@@ -131,6 +149,7 @@ class SubmissionsController < ApplicationController
     else
       grouping = assignment.groupings.find(params[:grouping_id])
     end
+    authorize! grouping, to: :manage_repo_files?
     entries = []
     grouping.access_repo do |repo|
       if current_role.student? || params[:revision_identifier].blank?
@@ -206,6 +225,7 @@ class SubmissionsController < ApplicationController
     collect_current = params[:collect_current] == 'true'
     apply_late_penalty = params[:apply_late_penalty] == 'true'
     retain_existing_grading = params[:retain_existing_grading] == 'true'
+    assign_zero_to_empty = params[:assign_zero_to_empty] == 'true'
     assignment = Assignment.includes(:groupings).find(params[:assignment_id])
     groupings = assignment.groupings.find(params[:groupings])
     collectable = []
@@ -234,7 +254,8 @@ class SubmissionsController < ApplicationController
                                                  collect_current: collect_current,
                                                  apply_late_penalty: apply_late_penalty,
                                                  notify_socket: true,
-                                                 retain_existing_grading: retain_existing_grading)
+                                                 retain_existing_grading: retain_existing_grading,
+                                                 assign_zero_to_empty: assign_zero_to_empty)
       CollectSubmissionsChannel.broadcast_to(@current_user, ActiveJob::Status.get(current_job).to_h)
     end
     if some_before_due
@@ -272,7 +293,8 @@ class SubmissionsController < ApplicationController
       next unless g.has_non_empty_submission?
 
       submission = g.current_submission_used
-      unless flash_allowance(:error, allowance_to(:run_tests?, current_role, context: { submission: submission })).value
+      allowance = allowance_to(:run_tests?, current_role, context: { grouping: g, submission: submission })
+      unless flash_allowance(:error, allowance).value
         head :bad_request
         return
       end
@@ -353,7 +375,7 @@ class SubmissionsController < ApplicationController
     assignment_id = params[:assignment_id]
     unzip = params[:unzip] == 'true'
     @assignment = Assignment.find(assignment_id)
-    raise t('student.submission.external_submit_only') if current_role.student? && !@assignment.allow_web_submits
+    raise t('submissions.student.external_submit_only') if current_role.student? && !@assignment.allow_web_submits
 
     @path = params[:path].presence || '/'
 
@@ -368,6 +390,7 @@ class SubmissionsController < ApplicationController
     else
       @grouping = @assignment.groupings.find(params[:grouping_id])
     end
+    authorize! @grouping, to: :manage_repo_files?
 
     # The files that will be deleted
     delete_files = params[:delete_files] || []
@@ -389,7 +412,7 @@ class SubmissionsController < ApplicationController
     end
 
     if delete_files.empty? && new_files.empty? && new_folders.empty? && delete_folders.empty? && new_url.empty?
-      flash_message(:warning, I18n.t('student.submission.no_action_detected'))
+      flash_message(:warning, I18n.t('submissions.student.no_action_detected'))
     else
       messages = []
       path = FileHelper.checked_join(@grouping.assignment.repository_folder, @path.gsub(%r{^/}, ''))
@@ -427,7 +450,10 @@ class SubmissionsController < ApplicationController
           messages.concat msgs
         end
 
-        upload_files_helper(new_folders, new_files, unzip: unzip) do |f|
+        upload_files_helper(new_folders,
+                            new_files,
+                            unzip: unzip,
+                            max_file_size: @assignment.course.max_file_size) do |f|
           if f.is_a?(String) # is a directory
             authorize! to: :manage_subdirectories? # ensure user is authorized for directories in zip files
             success, msgs = add_folder(f, current_role, repo, path: path, txn: txn, required_files: required_files)
@@ -437,7 +463,7 @@ class SubmissionsController < ApplicationController
             expected_mime_type = Marcel::MimeType.for extension: file_extension
 
             if content_type != expected_mime_type && content_type != 'application/octet-stream'
-              flash_message(:warning, I18n.t('student.submission.file_extension_mismatch', extension: file_extension))
+              flash_message(:warning, I18n.t('submissions.student.file_extension_mismatch', extension: file_extension))
             end
             success, msgs = add_file(f, current_role, repo,
                                      path: path, txn: txn, check_size: true, required_files: required_files)
@@ -461,13 +487,15 @@ class SubmissionsController < ApplicationController
           messages << commit_msg
           head :ok
         else
-          head :unprocessable_entity
+          head :unprocessable_content
         end
       end
       flash_repository_messages messages, @grouping.course
       set_filebrowser_vars(@grouping)
       flash_file_manager_messages
     end
+  rescue ActionPolicy::Unauthorized
+    raise # ApplicationController answers with 403
   rescue StandardError => e
     flash_message(:error, e.message)
     head :bad_request
@@ -483,13 +511,8 @@ class SubmissionsController < ApplicationController
       return head :not_found
     end
 
-    nbconvert_enabled = Rails.application.config.nbconvert_enabled
-    rmd_convert_enabled = Rails.application.config.rmd_convert_enabled
-    if params[:show_in_browser] == 'true' &&
-      ((file.is_pynb? && nbconvert_enabled) || (file.is_rmd? && rmd_convert_enabled))
-      redirect_to html_content_course_assignment_submissions_url(current_course,
-                                                                 record.grouping.assignment,
-                                                                 select_file_id: params[:select_file_id])
+    if params[:show_in_browser] == 'true' && render_as_html?(file: file)
+      html_content file: file
       return
     end
 
@@ -507,7 +530,7 @@ class SubmissionsController < ApplicationController
 
     max_content_size = params[:max_content_size].blank? ? -1 : params[:max_content_size].to_i
     if max_content_size != -1 && file_contents.size > max_content_size
-      head :payload_too_large
+      head :content_too_large
       return
     end
 
@@ -562,26 +585,29 @@ class SubmissionsController < ApplicationController
 
   def download
     preview = params[:preview] == 'true'
-    nbconvert_enabled = Rails.application.config.nbconvert_enabled
-    rmd_convert_enabled = Rails.application.config.rmd_convert_enabled
     file_type = FileHelper.get_file_type(params[:file_name])
-    if ((file_type == 'jupyter-notebook' && nbconvert_enabled) \
-     || (file_type == 'rmarkdown' && rmd_convert_enabled)) && preview
-      redirect_to action: :html_content,
-                  course_id: current_course.id,
-                  assignment_id: params[:assignment_id],
-                  grouping_id: params[:grouping_id],
-                  revision_identifier: params[:revision_identifier],
-                  path: params[:path],
-                  file_name: params[:file_name]
-      return
-    end
     @assignment = Assignment.find(params[:assignment_id])
     # find_appropriate_grouping can be found in SubmissionsHelper
-    @grouping = find_appropriate_grouping(@assignment.id, params)
+    @grouping = find_appropriate_grouping(@assignment, params)
+
+    if @grouping.nil?
+      render 'shared/http_status', locals: { code: '404', message:
+        I18n.t('submissions.download.group_not_found') }, status: :not_found
+      return
+    end
+    authorize! @grouping, to: :manage_repo_files?
 
     revision_identifier = params[:revision_identifier]
     path = params[:path] || '/'
+
+    if preview && render_as_html?(file_type: file_type)
+      html_content grouping: @grouping,
+                   revision_identifier: revision_identifier,
+                   file_dir: path,
+                   filename: params[:file_name]
+      return
+    end
+
     @grouping.access_repo do |repo|
       if revision_identifier.nil?
         @revision = repo.get_latest_revision
@@ -604,7 +630,7 @@ class SubmissionsController < ApplicationController
         end
       rescue StandardError => e
         flash_message(:error, e.message)
-        render plain: I18n.t('student.submission.missing_file',
+        render plain: I18n.t('submissions.student.missing_file',
                              file_name: params[:file_name], message: e.message)
         return
       end
@@ -647,52 +673,6 @@ class SubmissionsController < ApplicationController
     send_data_download csv_data, filename: "#{assignment.short_identifier}_submissions.csv"
   end
 
-  def html_content
-    if params[:select_file_id]
-      file = SubmissionFile.find(params[:select_file_id])
-      file_contents = file.retrieve_file
-      grouping = file.submission.grouping
-      assignment = grouping.assignment
-      path = Pathname.new(file.path).relative_path_from(Pathname.new(assignment.repository_folder)).to_s
-      revision_identifier = file.submission.revision_identifier
-      filename = file.filename
-    else
-      assignment = Assignment.find(params[:assignment_id])
-      grouping = find_appropriate_grouping(assignment.id, params)
-      revision_identifier = params[:revision_identifier]
-
-      path = FileHelper.checked_join(assignment.repository_folder, params[:path] || '/')
-      if path.nil?
-        flash_message(:error, I18n.t('errors.invalid_path'))
-      else
-        file_contents = grouping.access_repo do |repo|
-          if revision_identifier.nil?
-            revision = repo.get_latest_revision
-          else
-            revision = repo.get_revision(revision_identifier)
-          end
-          file = revision.files_at_path(path)[params[:file_name]]
-          repo.download_as_string(file)
-        end
-      end
-      filename = params[:file_name]
-    end
-
-    @file_type = FileHelper.get_file_type(filename)
-    if path.nil?
-      @html_content = ''
-    else
-      sanitized_filename = ActiveStorage::Filename.new("#{filename}.#{revision_identifier}").sanitized
-      unique_path = File.join(grouping.group.repo_name, path, sanitized_filename)
-      if @file_type == 'rmarkdown'
-        @html_content = rmd_to_html(file_contents, unique_path)
-      else
-        @html_content = notebook_to_html(file_contents, unique_path, @file_type)
-      end
-    end
-    render layout: 'html_content'
-  end
-
   ##
   # Prepare all files from groupings with id in +params[:groupings]+ to be downloaded in a .zip file.
   ##
@@ -706,7 +686,7 @@ class SubmissionsController < ApplicationController
     zip_path = zipped_grouping_file_name(assignment)
 
     if current_role.ta?
-      groupings = groupings.joins(:ta_memberships).where('memberships.role_id': current_role.id)
+      groupings = groupings.joins(:memberships).where('memberships.role_id': current_role.id)
     end
 
     @current_job = DownloadSubmissionsJob.perform_later(groupings.ids, zip_path.to_s, assignment.id, course.id,
@@ -726,7 +706,7 @@ class SubmissionsController < ApplicationController
       send_file zip_path, disposition: 'inline', filename: zip_file
     rescue ActionController::MissingFile
       flash_message(:error, I18n.t('submissions.download_zipped_file.file_missing', zip_file: zip_file))
-      redirect_back(fallback_location: root_path)
+      redirect_back_or_to(root_path)
     end
   end
 
@@ -741,6 +721,7 @@ class SubmissionsController < ApplicationController
     else
       grouping = assignment.groupings.find(params[:grouping_id])
     end
+    authorize! grouping, to: :manage_repo_files?
     zip_name = "#{assignment.short_identifier}-#{grouping.group.group_name}"
     grouping.access_repo do |repo|
       if current_role.student? || params[:revision_identifier].nil?
@@ -750,7 +731,7 @@ class SubmissionsController < ApplicationController
           revision = repo.get_revision(params[:revision_identifier])
         rescue Repository::RevisionDoesNotExist
           flash_message(:error, t('submissions.student.no_revision_available'))
-          redirect_back(fallback_location: root_path)
+          redirect_back_or_to(root_path)
           return
         end
       end
@@ -758,7 +739,7 @@ class SubmissionsController < ApplicationController
       files = revision.files_at_path(assignment.repository_folder)
       if files.empty?
         flash_message(:error, t('submissions.no_files_available'))
-        redirect_back(fallback_location: root_path)
+        redirect_back_or_to(root_path)
         return
       end
 
@@ -800,19 +781,8 @@ class SubmissionsController < ApplicationController
         # These flashes don't get rendered. Find another way to display?
         flash_now(:success, I18n.t('submissions.successfully_changed',
                                    changed: changed))
-        if release
-          MarkusLogger.instance.log(
-            'Marks released for assignment ' \
-            "'#{assignment.short_identifier}', ID: '" \
-            "#{assignment.id}' for #{changed} group(s)."
-          )
-        else
-          MarkusLogger.instance.log(
-            'Marks unreleased for assignment ' \
-            "'#{assignment.short_identifier}', ID: '" \
-            "#{assignment.id}' for #{changed} group(s)."
-          )
-        end
+        logger.info(release ? Logging::Messages::MARKS_RELEASED : Logging::Messages::MARKS_UNRELEASED,
+                    assignment_id: assignment.id, num_groupings: changed)
       end
 
       head :ok
@@ -849,9 +819,15 @@ class SubmissionsController < ApplicationController
     end
 
     if is_review
-      results = Result.joins(:peer_reviews).where('peer_reviews.id': params[:peer_reviews])
+      results = Result.where(id: assignment.pr_peer_reviews.where(id: params[:peer_reviews]).select(:result_id))
     else
       results = assignment.current_results.where('groupings.id': params[:groupings])
+    end
+
+    unless grades_all_results?(results)
+      flash_now(:error, t('action_policy.policy.result.grade?'))
+      head :forbidden
+      return
     end
 
     errors = Hash.new { |h, k| h[k] = [] }
@@ -909,12 +885,62 @@ class SubmissionsController < ApplicationController
 
   private
 
+  # Whether the current role grades every result in +results+, as ResultPolicy#grade? would decide for each one.
+  # Uses two count queries for the whole set, in place of one policy check per result.
+  def grades_all_results?(results)
+    return true if allowed_to?(:manage_submissions?, current_role)
+    return false unless current_role.ta?
+
+    graded = results.joins(grouping: :ta_memberships).where('memberships.role_id': current_role.id)
+    graded.distinct.count(:id) == results.distinct.count(:id)
+  end
+
   def view_token_param
     if !record.nil?
       params[:view_token] || session['view_token']&.[](record.current_result&.id&.to_s)
     else
       false
     end
+  end
+
+  def html_content(file: nil, grouping: nil, revision_identifier: nil, file_dir: '/', filename: nil)
+    if file.present?
+      file_contents = file.retrieve_file
+      grouping = file.submission.grouping
+      assignment = grouping.assignment
+      path = Pathname.new(file.path).relative_path_from(Pathname.new(assignment.repository_folder)).to_s
+      revision_identifier = file.submission.revision_identifier
+      filename ||= file.filename
+    else
+      path = FileHelper.checked_join(grouping.assignment.repository_folder, file_dir)
+      if path.nil?
+        flash_message(:error, I18n.t('errors.invalid_path'))
+      else
+        file_contents = grouping.access_repo do |repo|
+          if revision_identifier.nil?
+            revision = repo.get_latest_revision
+          else
+            revision = repo.get_revision(revision_identifier)
+          end
+          file = revision.files_at_path(path)[filename]
+          repo.download_as_string(file)
+        end
+      end
+    end
+
+    @file_type = FileHelper.get_file_type(filename)
+    if path.nil?
+      @html_content = ''
+    else
+      sanitized_filename = ActiveStorage::Filename.new("#{filename}.#{revision_identifier}").sanitized
+      unique_path = File.join(grouping.group.repo_name, path, sanitized_filename)
+      if @file_type == 'rmarkdown'
+        @html_content = rmd_to_html(file_contents, unique_path)
+      else
+        @html_content = notebook_to_html(file_contents, unique_path, @file_type)
+      end
+    end
+    render 'html_content', layout: 'html_content'
   end
 
   def notebook_to_html(file_contents, unique_path, type)
@@ -965,7 +991,7 @@ class SubmissionsController < ApplicationController
           'pandoc',
           '-o', Rails.root.join(cache_file).to_s,
           '--to=html',
-          '--standalone'
+          '-f', 'markdown-raw_html'  # Escape raw HTML
         ]
         _stdout, stderr, status = Open3.capture3(*args, stdin_data: file_contents)
         return "#{I18n.t('submissions.cannot_display')}<br/><br/>#{stderr.lines.last}" unless status.exitstatus.zero?
@@ -1068,5 +1094,19 @@ class SubmissionsController < ApplicationController
 
   def from_codeviewer_param
     params[:from_codeviewer] == 'true'
+  end
+
+  def render_as_html?(file: nil, file_type: nil)
+    nbconvert_enabled = Rails.application.config.nbconvert_enabled
+    rmd_convert_enabled = Rails.application.config.rmd_convert_enabled
+
+    if file.present?
+      (file.is_pynb? && nbconvert_enabled) || (file.is_rmd? && rmd_convert_enabled)
+    elsif file_type.present?
+      (file_type == 'jupyter-notebook' && nbconvert_enabled) \
+        || (file_type == 'rmarkdown' && rmd_convert_enabled)
+    else
+      false
+    end
   end
 end

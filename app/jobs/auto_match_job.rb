@@ -1,4 +1,6 @@
 class AutoMatchJob < ApplicationJob
+  accesses_repositories_in_bulk
+
   def self.on_complete_js(_status)
     '() => {window.groupsManager && window.groupsManager.current.fetchData()}'
   end
@@ -8,7 +10,7 @@ class AutoMatchJob < ApplicationJob
   end
 
   def perform(groupings, exam_template)
-    return unless exam_template.automatic_parsing && Rails.application.config.scanner_enabled
+    return unless exam_template.automatic_parsing && Settings.scanned_exams.enabled
     progress.total = groupings.length
     raw_dir = File.join(exam_template.base_path, 'raw')
 
@@ -50,6 +52,16 @@ class AutoMatchJob < ApplicationJob
         next unless status.success? && parsed.length == 1
 
         student = match_student(parsed[0], exam_template)
+
+        # Store OCR match result in Redis for later suggestions
+        OcrMatchService.store_match(
+          grouping.id,
+          parsed[0],
+          exam_template.cover_fields,
+          matched: !student.nil?,
+          student_id: student&.id
+        )
+
         unless student.nil?
           StudentMembership.find_or_create_by(role: student,
                                               grouping: grouping,
@@ -67,7 +79,7 @@ class AutoMatchJob < ApplicationJob
   def match_student(parsed, exam_template)
     case exam_template.cover_fields
     when 'id_number'
-      Student.joins(:user).find_by('user.id_number': parsed)
+      Student.joins(:user).find_by('users.id_number': parsed)
     when 'user_name'
       Student.joins(:user).find_by(User.arel_table[:user_name].matches(parsed))
     end

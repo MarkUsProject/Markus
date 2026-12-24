@@ -1,82 +1,65 @@
 class AnnotationsController < ApplicationController
+  before_action :check_result, only: [:add_existing_annotation, :create]
   before_action { authorize! }
 
   def add_existing_annotation
-    result = Result.find(params[:result_id])
+    result = course_result
     submission = result.submission
     submission_file = submission.submission_files.find(params[:submission_file_id])
-    rmd_convert = submission_file.is_rmd? && Rails.application.config.rmd_convert_enabled
+    text = result.grouping.assignment.reusable_texts_for(current_role).find_by(id: params[:annotation_text_id])
+    if text.nil?
+      head :not_found
+      return
+    end
 
     base_attributes = {
       submission_file_id: submission_file.id,
       is_remark: submission.has_remark?,
-      annotation_text_id: params[:annotation_text_id],
+      annotation_text_id: text.id,
       annotation_number: result.annotations.size + 1,
-      creator: current_role,
-      result_id: params[:result_id]
+      creator: current_role
     }
 
-    if submission_file.is_supported_image?
-      @annotation = result.annotations.create(
-        type: 'ImageAnnotation',
-        x1: params[:x1],
-        y1: params[:y1],
-        x2: params[:x2],
-        y2: params[:y2],
-        **base_attributes
-      )
-    elsif submission_file.is_pdf?
-      @annotation = result.annotations.create(
-        type: 'PdfAnnotation',
-        x1: params[:x1],
-        y1: params[:y1],
-        x2: params[:x2],
-        y2: params[:y2],
-        page: params[:page],
-        **base_attributes
-      )
-    elsif submission_file.is_pynb? || rmd_convert
-      @annotation = result.annotations.create!(
-        type: 'HtmlAnnotation',
-        start_node: params[:start_node],
-        start_offset: params[:start_offset],
-        end_node: params[:end_node],
-        end_offset: params[:end_offset],
-        **base_attributes
-      )
-    else
-      @annotation = result.annotations.create(
-        type: 'TextAnnotation',
-        line_start: params[:line_start],
-        line_end: params[:line_end],
-        column_start: params[:column_start],
-        column_end: params[:column_end],
-        **base_attributes
-      )
-    end
-    render :create
+    annotation_class = submission_file.annotation_class
+    @annotation = result.annotations.create!(
+      type: annotation_class.name,
+      **params.to_unsafe_h.slice(*annotation_class.required_fields).symbolize_keys,
+      **base_attributes
+    )
+    render json: @annotation.to_json(current_role: current_role)
   end
 
   def create
-    result = Result.find(params[:result_id])
+    result = course_result
     submission = result.submission
     submission_file = submission.submission_files.find(params[:submission_file_id])
-    rmd_convert = submission_file.is_rmd? && Rails.application.config.rmd_convert_enabled
 
-    d = result.grouping.assignment.annotation_categories.find_by(id: params[:category_id])&.flexible_criterion_id
+    assignment = result.grouping.assignment
+    category = assignment.annotation_categories.find_by(id: params[:category_id]) if params[:category_id].present?
+    if params[:annotation_text_id].present?
+      reused = assignment.reusable_texts_for(current_role).find_by(id: params[:annotation_text_id])
+    end
+    missing_category = params[:category_id].present? && category.nil?
+    missing_text = params[:annotation_text_id].present? && reused.nil?
+    if missing_category || missing_text
+      head :not_found
+      return
+    end
 
-    if params[:annotation_text_id].present? && params[:category_id].present?
-      text = AnnotationText.find(params[:annotation_text_id])
-      unless text.annotation_category_id == params[:category_id].to_i
+    d = category&.flexible_criterion_id
+
+    if reused && category
+      text = reused
+      unless text.annotation_category_id == category.id
         text.update!(
-          annotation_category_id: params[:category_id],
+          annotation_category_id: category.id,
           last_editor_id: current_role.id
         )
       end
     else
       text = AnnotationText.create!(
         content: params[:content],
-        annotation_category_id: params[:category_id],
+        annotation_category_id: category&.id,
         creator_id: current_role.id,
         last_editor_id: current_role.id,
         deduction: d.nil? ? nil : 0.0
@@ -90,44 +73,13 @@ class AnnotationsController < ApplicationController
       is_remark: !result.remark_request_submitted_at.nil?,
       submission_file_id: submission_file.id
     }
-    if submission_file.is_supported_image?
-      @annotation = result.annotations.create!(
-        type: 'ImageAnnotation',
-        x1: params[:x1],
-        x2: params[:x2],
-        y1: params[:y1],
-        y2: params[:y2],
-        **base_attributes
-      )
-    elsif submission_file.is_pdf?
-      @annotation = result.annotations.create!(
-        type: 'PdfAnnotation',
-        x1: params[:x1],
-        x2: params[:x2],
-        y1: params[:y1],
-        y2: params[:y2],
-        page: params[:page],
-        **base_attributes
-      )
-    elsif submission_file.is_pynb? || rmd_convert
-      @annotation = result.annotations.create!(
-        type: 'HtmlAnnotation',
-        start_node: params[:start_node],
-        start_offset: params[:start_offset],
-        end_node: params[:end_node],
-        end_offset: params[:end_offset],
-        **base_attributes
-      )
-    else
-      @annotation = result.annotations.create!(
-        type: 'TextAnnotation',
-        line_start: params[:line_start],
-        line_end: params[:line_end],
-        column_start: params[:column_start],
-        column_end: params[:column_end],
-        **base_attributes
-      )
-    end
+    annotation_class = submission_file.annotation_class
+    @annotation = result.annotations.create!(
+      type: annotation_class.name,
+      **params.to_unsafe_h.slice(*annotation_class.required_fields).symbolize_keys,
+      **base_attributes
+    )
+    render json: @annotation.to_json(current_role: current_role)
   end
 
   def destroy
@@ -145,6 +97,7 @@ class AnnotationsController < ApplicationController
       end
     end
     text = @annotation.annotation_text
+    annotation_text_id = @annotation.annotation_text_id
     text.destroy if text.annotation_category_id.nil?
     @annotation.destroy
     result.annotations.reload.each do |annot|
@@ -152,20 +105,20 @@ class AnnotationsController < ApplicationController
         annot.update(annotation_number: annot.annotation_number - 1)
       end
     end
+    render json: { id: @annotation.id, annotation_text_id: annotation_text_id }
   end
 
   def update
     @annotation = record
     @annotation_text = @annotation.annotation_text
-    if !@annotation_text.deduction.nil? && (current_role.ta? || @annotation_text.annotations.joins(:result)
-                                             .exists?('results.released_to_students' => true))
+    if !@annotation_text.deduction.nil? && (current_role.ta? || AnnotationText.released_ids(@annotation_text).any?)
       flash_message(:error, t('annotations.prevent_update'))
       head :bad_request
       return
     end
 
     change_all = !params[:annotation_text] || !params[:annotation_text][:change_all] ||
-        params[:annotation_text][:change_all] == '1'
+        params[:annotation_text][:change_all].to_s == '1'
     if change_all
       @annotation_text.update(content: params[:content])
     else
@@ -180,11 +133,26 @@ class AnnotationsController < ApplicationController
         @annotation.update(annotation_text: new_text)
       end
     end
+    render json: { annotation: @annotation.reload.get_data(include_creator: true) }
   end
 
   protected
 
-  def identification_params
-    params.permit(:id, :result_id)
+  # Authorize the annotation named in the URL, or a new annotation on the requested result.
+  def implicit_authorization_target
+    record || Annotation.new(result: course_result)
+  end
+
+  private
+
+  def check_result
+    page_not_found if course_result.nil?
+  end
+
+  def course_result
+    return @course_result if defined?(@course_result)
+
+    @course_result = Result.joins(grouping: :assignment)
+                           .find_by(id: params[:result_id], 'assessments.course_id': current_course.id)
   end
 end

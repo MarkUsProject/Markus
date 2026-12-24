@@ -93,12 +93,13 @@
             </li>
           <% end %>
         <% elsif @assignment.submission_rule.type == "PenaltyDecayPeriodSubmissionRule" %>
+          <% suffix = @assignment.submission_rule.penalty_type || ExtraMark::PERCENTAGE %>
           <% @assignment.submission_rule.periods.each do |p| %>
             <% if p == @assignment.submission_rule.periods.first %>
-              <li><%= t('penalty_decay_period_submission_rules.details_message_first',
+              <li><%= t("penalty_decay_period_submission_rules.details_message_first_#{suffix}",
                         deduction: p.deduction, interval: p.interval, hours: p.hours) %> </li>
             <% else %>
-              <li><%= t('penalty_decay_period_submission_rules.details_message_other',
+              <li><%= t("penalty_decay_period_submission_rules.details_message_other_#{suffix}",
                         deduction: p.deduction, interval: p.interval, hours: p.hours) %> </li>
             <% end %>
           <% end %>
@@ -107,7 +108,8 @@
           <% @assignment.submission_rule.periods.each do |p| %>
             <% deduction += p.deduction %>
             <% hours += p.hours %>
-            <li><%= t('penalty_period_submission_rules.details_message',
+            <% suffix = @assignment.submission_rule.penalty_type || ExtraMark::PERCENTAGE %>
+            <li><%= t("penalty_period_submission_rules.details_message_#{suffix}" ,
                       hours: hours, deduction: deduction) %> </li>
           <% end %>
         <% end %>
@@ -122,10 +124,16 @@
     <% if allowed_to?(:access_repo?, @grouping) %>
       <h3><%= t('groups.student_interface.url_repository') %></h3>
       <div class='sub_block'>
-        HTTPS: <a href='#'><%= @grouping.group.repository_external_access_url %></a>
+        HTTPS: <code><%= @grouping.group.repository_external_access_url %></code>
+        <button class="copy-url-button" data-clipboard-text="<%= @grouping.group.repository_external_access_url %>">
+          <i class="fa-solid fa-copy"></i>
+        </button>
         <% if allowed_to?(:view?, with: KeyPairPolicy) %>
           <br>
-          SSH: <a href='#'><%= @grouping.group.repository_ssh_access_url %></a>
+          SSH: <code><%= @grouping.group.repository_ssh_access_url %></code>
+          <button class="copy-url-button" data-clipboard-text="<%= @grouping.group.repository_ssh_access_url %>">
+            <i class="fa-solid fa-copy"></i>
+          </button>
         <% end %>
       </div>
     <% end %>
@@ -199,3 +207,18 @@
     <% end %>
 <% end %>
 </div>
+
+<%= javascript_tag nonce: true do %>
+  document.addEventListener("DOMContentLoaded", () => {
+    document.querySelectorAll('.copy-url-button').forEach(button => {
+      button.addEventListener('click', () => {
+        navigator.clipboard.writeText(button.dataset.clipboardText).then(() => {
+          var flashDiv = document.getElementsByClassName("success")[0];
+          var contents = flashDiv.getElementsByClassName("flash-content")[0] || flashDiv;
+          contents.innerHTML = "<p><%= t('groups.student_interface.copied_to_clipboard') %></p>";
+          flashDiv.style.display = "block";
+        });
+      });
+    });
+  });
+<% end %>

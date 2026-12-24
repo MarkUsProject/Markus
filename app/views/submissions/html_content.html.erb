@@ -1,1 +1,1 @@
-<%= @html_content.html_safe %>
+<%= sanitize_rendered_html(inline_svg_data_uris(@html_content)) %>

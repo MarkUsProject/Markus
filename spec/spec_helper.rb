@@ -1,23 +1,31 @@
 # This file is copied to spec/ when you run 'rails generate rspec:install'
-require 'simplecov'
-require 'simplecov-lcov'
 require 'webmock/rspec'
 WebMock.disable_net_connect!(allow_localhost: true)
 
-SimpleCov::Formatter::LcovFormatter.config do |c|
-  c.report_with_single_file = true
-  c.output_directory = 'coverage'
-  c.lcov_file_name = 'lcov.info'
-end
+# Enable simplecov only when COVERAGE environment variable is set to true
+enable_coverage = ENV.fetch('COVERAGE', nil) == 'true'
+if enable_coverage
+  require 'simplecov'
+  require 'simplecov-lcov'
 
-SimpleCov.formatter = SimpleCov::Formatter::MultiFormatter.new([
-  SimpleCov::Formatter::HTMLFormatter,
-  SimpleCov::Formatter::LcovFormatter
-])
-SimpleCov.start do
-  add_filter 'better_errors'
-  add_filter 'bullet'
-  add_filter 'rails_erd'
+  SimpleCov::Formatter::LcovFormatter.config do |c|
+    c.report_with_single_file = true
+    c.output_directory = 'coverage'
+    c.lcov_file_name = 'lcov.info'
+  end
+
+  worker_id = ENV.fetch('TEST_ENV_NUMBER', 'main')
+  SimpleCov.coverage_dir "coverage/worker-#{worker_id}"
+  SimpleCov.formatter = SimpleCov::Formatter::MultiFormatter.new([
+    SimpleCov::Formatter::HTMLFormatter,
+    SimpleCov::Formatter::LcovFormatter
+  ])
+  SimpleCov.command_name "rspec-#{worker_id}"
+  SimpleCov.start do
+    add_filter 'better_errors'
+    add_filter 'bullet'
+    add_filter 'rails_erd'
+  end
 end
 
 ENV['RAILS_ENV'] ||= 'test'
@@ -28,18 +36,14 @@ require 'action_policy/rspec'
 require 'action_policy/rspec/dsl'
 require 'capybara/rspec'
 require 'selenium/webdriver'
+require 'semantic_logger/test/rspec'
 
 # Requires supporting ruby files with custom matchers and macros, etc,
 # in spec/support/ and its subdirectories.
 Rails.root.glob('spec/support/**/*.rb').sort.each { |f| require f }
 
 # Checks for pending migrations and applies them before tests are run.
-begin
-  ActiveRecord::Migration.maintain_test_schema!
-rescue ActiveRecord::PendingMigrationError => e
-  puts e.to_s.strip
-  exit 1
-end
+ActiveRecord::Migration.maintain_test_schema!
 
 Capybara.register_driver :selenium_remote_chrome do |app|
   chrome_options = Selenium::WebDriver::Chrome::Options.new(args: ['--no-sandbox', '--disable-gpu',
@@ -93,6 +97,7 @@ RSpec.configure do |config|
   config.include Helpers
   config.include AuthenticationHelper
   config.include ActiveJob::TestHelper
+  config.include SemanticLogger::Test::RSpec
 
   # If you're not using ActiveRecord, or you'd prefer not to run each of your
   # examples within a transaction, remove the following line or assign false
@@ -103,7 +108,9 @@ RSpec.configure do |config|
     # Override the default driver used by rspec system tests
     driven_by :selenium_remote_chrome
 
-    SimpleCov.command_name 'system'
+    if enable_coverage
+      SimpleCov.command_name 'system'
+    end
   end
 
   config.before :each, type: :request do

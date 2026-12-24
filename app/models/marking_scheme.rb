@@ -1,12 +1,33 @@
+# rubocop:disable Layout/LineLength, Lint/RedundantCopDisableDirective
+# == Schema Information
+#
+# Table name: marking_schemes
+#
+#  id         :integer          not null, primary key
+#  name       :string
+#  created_at :datetime         not null
+#  updated_at :datetime         not null
+#  course_id  :bigint           not null
+#
+# Indexes
+#
+#  index_marking_schemes_on_course_id_and_name  (course_id,name) UNIQUE
+#
+# Foreign Keys
+#
+#  fk_rails_...  (course_id => courses.id)
+#
+# rubocop:enable Layout/LineLength, Lint/RedundantCopDisableDirective
 class MarkingScheme < ApplicationRecord
   include CourseSummariesHelper
+
   has_many :marking_weights, dependent: :destroy
   accepts_nested_attributes_for :marking_weights
   validates :name, uniqueness: { scope: :course_id }
 
   belongs_to :course
 
-  default_scope { order('id ASC') }
+  default_scope { order(:id) }
 
   # Returns an array of all students' weighted grades that are not nil
   def students_weighted_grades_array(current_role)

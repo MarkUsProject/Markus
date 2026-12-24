@@ -1,3 +1,31 @@
+# rubocop:disable Layout/LineLength, Lint/RedundantCopDisableDirective
+# == Schema Information
+#
+# Table name: criteria
+#
+#  id                    :bigint           not null, primary key
+#  assigned_groups_count :integer          default(0), not null
+#  bonus                 :boolean          default(FALSE), not null
+#  description           :text             default(""), not null
+#  max_mark              :decimal(10, 1)   not null
+#  name                  :string           not null
+#  peer_visible          :boolean          default(FALSE), not null
+#  position              :integer          not null
+#  ta_visible            :boolean          default(TRUE), not null
+#  type                  :string           not null
+#  created_at            :datetime         not null
+#  updated_at            :datetime         not null
+#  assessment_id         :bigint           not null
+#
+# Indexes
+#
+#  index_criteria_on_assessment_id_and_name  (assessment_id,name) UNIQUE
+#
+# Foreign Keys
+#
+#  fk_rails_...  (assessment_id => assessments.id)
+#
+# rubocop:enable Layout/LineLength, Lint/RedundantCopDisableDirective
 class RubricCriterion < Criterion
   before_validation :scale_marks_if_max_mark_changed
   before_save :round_max_mark
@@ -150,10 +178,6 @@ class RubricCriterion < Criterion
                                                          'mark' => level.mark }
     end
     levels_to_yml
-  end
-
-  def weight
-    self.max_mark
   end
 
   def round_max_mark

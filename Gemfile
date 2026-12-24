@@ -7,19 +7,16 @@
 source 'https://rubygems.org'
 
 # Bundler requires these gems in all environments
+gem 'propshaft'
 gem 'puma'
-gem 'rails', '~> 8.0.2.1'
-gem 'sprockets'
-gem 'sprockets-rails'
+gem 'rails', '~> 8.1.4'
 
 # Models and database interactions
 gem 'pluck_to_hash'
 
 # CSS and JavaScript
-gem 'autoprefixer-rails'
 gem 'jsbundling-rails'
 gem 'js-routes'
-gem 'terser'
 
 # Background tasks
 gem 'activejob-status'
@@ -30,6 +27,9 @@ gem 'resque-scheduler'
 gem 'action_policy'
 gem 'rack-cors'
 
+# Throttling
+gem 'rack-attack', '~> 6.8'
+
 # Statistics
 gem 'descriptive_statistics', require: 'descriptive_statistics/safe'
 gem 'histogram'
@@ -37,16 +37,17 @@ gem 'histogram'
 # Internationalization
 gem 'i18n'
 gem 'i18n-js'
-gem 'rails-i18n', '~> 8.0.1'
+gem 'rails-i18n', '~> 8.1.0'
 
 # Redis
-gem 'redis', '~> 5.4.1'
+gem 'msgpack' # For the cache coder in config/message_pack_cache_coder.rb
+gem 'redis', '~> 6.0.0'
 
 # Exam template requirements
 gem 'combine_pdf'
 gem 'prawn'
 gem 'prawn-qrcode'
-gem 'rmagick', '~> 6.1.2'
+gem 'rmagick', '~> 7.0.5'
 gem 'rtesseract'
 
 # Ruby miscellany
@@ -54,7 +55,7 @@ gem 'csv'
 gem 'json'
 gem 'mini_mime'
 gem 'redcarpet'
-gem 'rubyzip', require: 'zip'
+gem 'rubyzip', '~> 3.7.0'
 gem 'rugged'
 
 # Rails miscellany
@@ -64,8 +65,10 @@ gem 'cookies_eu'
 gem 'dry-validation'  # For settings schema validation
 gem 'exception_notification'
 gem 'marcel'
+gem 'pghero'
 gem 'rails-html-sanitizer'
 gem 'rails_performance'
+gem 'rails_semantic_logger'
 gem 'responders'
 
 # LTI and OAuth
@@ -74,15 +77,39 @@ gem 'jwt'
 # Postgres
 gem 'pg'
 
+# Tracing with OpenTelemetry (loaded by config/initializers/opentelemetry.rb when telemetry is enabled)
+group :telemetry do
+  gem 'opentelemetry-exporter-otlp'
+  gem 'opentelemetry-instrumentation-net_http'
+  gem 'opentelemetry-instrumentation-pg'
+  gem 'opentelemetry-instrumentation-rack'
+  gem 'opentelemetry-instrumentation-rails'
+  gem 'opentelemetry-instrumentation-redis'
+  gem 'opentelemetry-sdk'
+end
+
 # Gems only used for development should be listed here so that they
 # are not loaded in other environments.
 group :development do
+  gem 'annotaterb', require: false
   gem 'awesome_print'
   gem 'better_errors'
   gem 'binding_of_caller' # supplement for better_errors
   gem 'bootsnap', require: false
   gem 'brakeman', require: false
+  gem 'erb_lint', require: false
   gem 'listen' # to listen for changes in i18n-js files
+  gem 'rubocop', require: false
+  gem 'rubocop-capybara', require: false
+  gem 'rubocop-factory_bot', require: false
+  gem 'rubocop-performance', require: false
+  gem 'rubocop-rails', require: false
+  gem 'rubocop-rspec', require: false
+  gem 'rubocop-rspec_rails', require: false
+end
+
+group :development_extra, optional: true do
+  gem 'ruby-lsp', require: false
 end
 
 group :test do
@@ -92,7 +119,7 @@ group :test do
   gem 'rails-controller-testing'
   gem 'shoulda-callback-matchers', '~> 1.1.1'
   gem 'shoulda-context', '~> 3.0.0.rc1'
-  gem 'shoulda-matchers', '~> 6.5'
+  gem 'shoulda-matchers', '~> 7.0'
   gem 'simplecov', require: false
   gem 'simplecov-lcov', require: false
   gem 'timecop'
@@ -102,11 +129,13 @@ end
 # Gems needed (wanted) for both development and test can be
 # listed here
 group :development, :test do
+  gem 'active_record_doctor'
   gem 'bullet'
   gem 'capybara'
   gem 'debug', '>= 1.0.0'
   gem 'i18n-tasks', require: false
-  gem 'rspec-rails', '~> 8.0.1'
+  gem 'parallel_tests'
+  gem 'rspec-rails', '~> 8.0.4'
   gem 'selenium-webdriver'
 end
 
@@ -125,4 +154,9 @@ group :unicorn do
   gem 'unicorn'
 end
 
-gem 'cssbundling-rails', '~> 1.4'
+group :docs do
+  gem 'jekyll', '~> 4.4'
+  gem 'jekyll-relative-links'
+  gem 'jekyll-seo-tag'
+  gem 'just-the-docs'
+end

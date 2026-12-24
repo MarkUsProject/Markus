@@ -1,18 +1,34 @@
 module Api
   class GradeEntryFormsController < MainApiController
-    DEFAULT_FIELDS = [:id, :short_identifier, :description, :due_date, :is_hidden, :show_total].freeze
+    DEFAULT_FIELDS = [:id, :short_identifier, :description, :due_date, :is_hidden, :visible_on, :visible_until,
+                      :show_total].freeze
 
-    # Sends the contents of the specified grade entry form
+    # Returns the specified grade entry form
     # Requires: id
+    # Default: returns CSV export (backward compatible)
+    # Optional: .json extension or Accept: application/json header for structured JSON with student grades
+    #           user_names[] (filter to specific students)
     def show
       grade_entry_form = record
-      send_data grade_entry_form.export_as_csv(current_role),
-                type: 'text/csv',
-                filename: "#{grade_entry_form.short_identifier}_grades_report.csv",
-                disposition: 'inline'
-    rescue ActiveRecord::RecordNotFound => e
-      # could not find grade entry form
-      render 'shared/http_status', locals: { code: '404', message: e }, status: :not_found
+      if grade_entry_form.nil?
+        render 'shared/http_status', locals: { code: '404', message:
+          'Grade Entry Form not found' }, status: :not_found
+        return
+      end
+
+      user_names = params[:user_names].presence
+
+      respond_to do |format|
+        format.json do
+          render json: grade_entry_form.export_as_json(current_role, user_names: user_names)
+        end
+        format.any do
+          send_data grade_entry_form.export_as_csv(current_role, user_names: user_names),
+                    type: 'text/csv',
+                    filename: "#{grade_entry_form.short_identifier}_grades_report.csv",
+                    disposition: 'inline'
+        end
+      end
     end
 
     def index
@@ -40,7 +56,7 @@ module Api
       if has_missing_params?([:short_identifier])
         # incomplete/invalid HTTP params
         render 'shared/http_status', locals: { code: '422', message:
-          HttpStatusHelper::ERROR_CODE['message']['422'] }, status: :unprocessable_entity
+          HttpStatusHelper::ERROR_CODE['message']['422'] }, status: :unprocessable_content
         return
       end
 
@@ -60,7 +76,7 @@ module Api
         new_form = GradeEntryForm.new(create_params)
         unless new_form.save
           render 'shared/http_status', locals: { code: '422', message:
-            new_form.errors.full_messages.first }, status: :unprocessable_entity
+            new_form.errors.full_messages.first }, status: :unprocessable_content
           raise ActiveRecord::Rollback
         end
 
@@ -69,7 +85,7 @@ module Api
           grade_item = new_form.grade_entry_items.build(**column_params, position: i + 1)
           unless grade_item.save
             render 'shared/http_status', locals: { code: '422', message:
-              grade_item.errors.full_messages.first }, status: :unprocessable_entity
+              grade_item.errors.full_messages.first }, status: :unprocessable_content
             raise ActiveRecord::Rollback
           end
         end
@@ -137,7 +153,7 @@ module Api
       if has_missing_params?([:user_name, :grade_entry_items])
         # incomplete/invalid HTTP params
         render 'shared/http_status', locals: { code: '422', message:
-          HttpStatusHelper::ERROR_CODE['message']['422'] }, status: :unprocessable_entity
+          HttpStatusHelper::ERROR_CODE['message']['422'] }, status: :unprocessable_content
         return
       end
 
@@ -151,7 +167,7 @@ module Api
       if grade_entry_student.nil?
         # There is no student with that user_name
         render 'shared/http_status', locals: { code: '422', message:
-          'There is no student with that user_name' }, status: :unprocessable_entity
+          'There is no student with that user_name' }, status: :unprocessable_content
         return
       end
 
@@ -162,7 +178,7 @@ module Api
           if grade_entry_item.nil?
             # There is no such grade entry item
             render 'shared/http_status', locals: { code: '422', message:
-              "There is no grade entry item named #{item}" }, status: :unprocessable_entity
+              "There is no grade entry item named #{item}" }, status: :unprocessable_content
             raise ActiveRecord::Rollback
           end
           grade = grade_entry_student.grades.find_or_create_by(grade_entry_item_id: grade_entry_item.id)

@@ -1,3 +1,24 @@
+# rubocop:disable Layout/LineLength, Lint/RedundantCopDisableDirective
+# == Schema Information
+#
+# Table name: submission_rules
+#
+#  id            :integer          not null, primary key
+#  penalty_type  :string           default("percentage")
+#  type          :string           default("NoLateSubmissionRule")
+#  created_at    :datetime         not null
+#  updated_at    :datetime         not null
+#  assessment_id :bigint           not null
+#
+# Indexes
+#
+#  index_submission_rules_on_assessment_id  (assessment_id) UNIQUE
+#
+# Foreign Keys
+#
+#  fk_rails_...  (assessment_id => assessments.id)
+#
+# rubocop:enable Layout/LineLength, Lint/RedundantCopDisableDirective
 class SubmissionRule < ApplicationRecord
   class InvalidRuleType < RuntimeError
     def initialize(rule_name)
@@ -11,6 +32,9 @@ class SubmissionRule < ApplicationRecord
   accepts_nested_attributes_for :periods, allow_destroy: true
   validates_associated :periods
   validates :assignment, uniqueness: true
+  validates :penalty_type,
+            inclusion: { in: [ExtraMark::PERCENTAGE, ExtraMark::POINTS, ExtraMark::PERCENTAGE_OF_MARK, nil] },
+            allow_nil: true
 
   def self.descendants
     [NoLateSubmissionRule,

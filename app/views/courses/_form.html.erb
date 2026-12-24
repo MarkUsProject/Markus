@@ -24,9 +24,10 @@
                        readonly: !allowed_to?(:edit?, with: Admin::CoursePolicy) %>
     <%= f.label :autotest_url,
                 AutotestSetting.human_attribute_name(:url) %>
+    <% autotest_url = @current_course.new_record? ? (params.dig(:course, :autotest_url) || Settings.autotest.default_url) : @current_course.autotest_setting&.url %>
     <%= f.text_field :autotest_url,
                      size: 35,
-                     value: @current_course.autotest_setting&.url,
+                     value: autotest_url,
                      readonly: !allowed_to?(:edit?, with: Admin::CoursePolicy) %>
     <%= f.label :is_hidden, Course.human_attribute_name(:is_hidden) %>
     <span>
@@ -35,6 +36,18 @@
       <%= f.label :is_hidden, I18n.t('courses.visible'),  value: 'false' %>
       <%= f.radio_button :is_hidden, false %>
     </span>
+    <%= f.label :start_at, Course.human_attribute_name(:start_at) %>
+    <%= f.text_field :start_at,
+                     value: @current_course.start_at.nil? ? '' : l(@current_course.start_at, format: :flatpickr),
+                     size: 35,
+                     placeholder: t('time.format_string.placeholder'),
+                     readonly: !allowed_to?(:edit?, with: Admin::CoursePolicy) %>
+    <%= f.label :end_at, Course.human_attribute_name(:end_at) %>
+    <%= f.text_field :end_at,
+                     value: @current_course.end_at.nil? ? '' : l(@current_course.end_at, format: :flatpickr),
+                     size: 35,
+                     placeholder: t('time.format_string.placeholder'),
+                     readonly: !allowed_to?(:edit?, with: Admin::CoursePolicy) %>
   </div>
   <p>
     <%= f.submit t(:save),
@@ -44,6 +57,20 @@
 <% if @current_course.persisted? && allowed_to?(:edit?, with: Admin::CoursePolicy) %>
   <fieldset id="manage-connection" class="<%= @current_course.autotest_setting_id ? '' : 'no-display' %>">
     <legend><span><%= t('automated_tests.manage_connection.title') %></span></legend>
+    <div>
+      <%= link_to t('automated_tests.manage_connection.refresh_schema_bottom'),
+                  refresh_autotest_schema_admin_course_path(@current_course),
+                  method: :post,
+                  class: 'button',
+                  data: { confirm: I18n.t('automated_tests.manage_connection.refresh_schema_confirm') } %>
+      <div class='inline-help'>
+        <p>
+          <%= I18n.t('automated_tests.manage_connection.refresh_schema_tooltip',
+                     url: @current_course.autotest_setting&.url) %>
+        </p>
+      </div>
+    </div>
+    <br>
     <div>
       <%= link_to I18n.t('automated_tests.manage_connection.test'),
                   test_autotest_connection_admin_course_path(@current_course),
@@ -70,4 +97,14 @@
       </div>
     </div>
   </fieldset>
+<% end %>
+
+<%= javascript_tag nonce: true do %>
+  document.addEventListener("DOMContentLoaded", function() {
+    const start_date = document.querySelector("#course_start_at");
+    const end_date = document.querySelector("#course_end_at");
+
+    if (start_date && !start_date.readOnly) flatpickr(start_date);
+    if (end_date && !end_date.readOnly) flatpickr(end_date);
+  });
 <% end %>

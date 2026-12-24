@@ -1,10 +1,31 @@
+# rubocop:disable Layout/LineLength, Lint/RedundantCopDisableDirective
+# == Schema Information
+#
+# Table name: sections
+#
+#  id         :integer          not null, primary key
+#  name       :string           not null
+#  created_at :datetime         not null
+#  updated_at :datetime         not null
+#  course_id  :bigint           not null
+#
+# Indexes
+#
+#  index_sections_on_course_id           (course_id)
+#  index_sections_on_name_and_course_id  (name,course_id) UNIQUE
+#
+# Foreign Keys
+#
+#  fk_rails_...  (course_id => courses.id)
+#
+# rubocop:enable Layout/LineLength, Lint/RedundantCopDisableDirective
 class Section < ApplicationRecord
   validates :name, presence: true, allow_blank: false,
                    format: { with: /\A[a-zA-Z0-9\-_ ]+\z/ }
   validates :name, uniqueness: { scope: :course_id }
-  has_many :students
-  has_many :assessment_section_properties, class_name: 'AssessmentSectionProperties'
-  has_many :section_starter_file_groups
+  has_many :students, dependent: :restrict_with_error
+  has_many :assessment_section_properties, class_name: 'AssessmentSectionProperties', dependent: :destroy
+  has_many :section_starter_file_groups, dependent: :destroy
   has_many :starter_file_groups, through: :section_starter_file_groups
 
   belongs_to :course, inverse_of: :sections

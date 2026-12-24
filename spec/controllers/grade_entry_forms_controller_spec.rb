@@ -396,7 +396,53 @@ describe GradeEntryFormsController do
       @this_form = grade_entry_form_with_data
     end
 
+    let(:other_form) { create(:grade_entry_form_with_data, course: course) }
+    let(:other_form_student) do
+      other_form.grade_entry_students.joins(:user).find_by('users.user_name': 'c8shosta')
+    end
+
     around { |example| perform_enqueued_jobs(&example) }
+
+    it 'releases the marks of the selected students' do
+      post_as user, :update_grade_entry_students,
+              params: { id: @this_form.id,
+                        course_id: course.id,
+                        students: [@student.id],
+                        release_results: 'true' }
+      expect(@student.reload).to have_attributes(released_to_student: true, assessment_id: @this_form.id)
+    end
+
+    it 'unreleases the marks of the selected students' do
+      @student.update!(released_to_student: true)
+      post_as user, :update_grade_entry_students,
+              params: { id: @this_form.id,
+                        course_id: course.id,
+                        students: [@student.id],
+                        release_results: 'false' }
+      expect(@student.reload).to have_attributes(released_to_student: false, assessment_id: @this_form.id)
+    end
+
+    it 'does not send emails when the marks are unreleased' do
+      @student.update!(released_to_student: true)
+      expect do
+        post_as user, :update_grade_entry_students,
+                params: { id: @this_form.id,
+                          course_id: course.id,
+                          students: [@student.id],
+                          release_results: 'false' }
+      end.not_to(change { ActionMailer::Base.deliveries.count })
+    end
+
+    it 'does not send emails when the marks fail to be released' do
+      allow(GradeEntryStudent).to receive(:upsert_all).and_raise(ActiveRecord::NotNullViolation)
+      expect do
+        post_as user, :update_grade_entry_students,
+                params: { id: @this_form.id,
+                          course_id: course.id,
+                          students: [@student.id],
+                          release_results: 'true' }
+      end.not_to(change { ActionMailer::Base.deliveries.count })
+    end
 
     it 'sends an email to a student who has grades for this form if only one exists' do
       expect do
@@ -440,13 +486,32 @@ describe GradeEntryFormsController do
                           release_results: 'true' }
       end.to change { ActionMailer::Base.deliveries.count }.by(1)
     end
+
+    it 'does not send emails to students of another grade entry form' do
+      expect do
+        post_as user, :update_grade_entry_students,
+                params: { id: @this_form.id,
+                          course_id: course.id,
+                          students: [other_form_student.id],
+                          release_results: 'true' }
+      end.not_to(change { ActionMailer::Base.deliveries.count })
+    end
+
+    it 'does not release the marks of students of another grade entry form' do
+      post_as user, :update_grade_entry_students,
+              params: { id: @this_form.id,
+                        course_id: course.id,
+                        students: [other_form_student.id],
+                        release_results: 'true' }
+      expect(other_form_student.reload.released_to_student).to be false
+    end
   end
 
   describe '#student_interface' do
     it 'does not allow students to see hidden grade entry forms' do
       grade_entry_form.update!(is_hidden: true)
       get_as @student, :student_interface, params: { course_id: course.id, id: grade_entry_form.id }
-      assert_response :not_found
+      expect(response).to have_http_status(:not_found)
     end
 
     it 'allows students to see non hidden grade entry forms' do
@@ -497,6 +562,38 @@ describe GradeEntryFormsController do
         patch_as user, :update,
                  params: { course_id: course.id, id: grade_entry_form.id, grade_entry_form: { due_date: '2019-11-14' } }
         expect(grade_entry_form.reload.due_date.to_date).to eq Date.new(2019, 11, 14)
+      end
+
+      it 'ignores items with empty name and out_of' do
+        patch_as user, :update,
+                 params: { course_id: course.id, id: grade_entry_form.id,
+                           grade_entry_form: {
+                             grade_entry_items_attributes: {
+                               '0' => { name: 'Assignment 1', out_of: 10 },
+                               '1' => { name: '', out_of: '' }
+                             }
+                           } }
+        items = grade_entry_form.reload.grade_entry_items
+        expect(items.count).to eq 1
+        expect(items.first).to have_attributes(name: 'Assignment 1', out_of: 10, position: 1)
+      end
+
+      it 'assigns sequential positions after ignoring empty items' do
+        patch_as user, :update,
+                 params: { course_id: course.id, id: grade_entry_form.id,
+                           grade_entry_form: {
+                             grade_entry_items_attributes: {
+                               '0' => { name: 'Assignment 1', out_of: 10 },
+                               '1' => { name: '', out_of: '' },
+                               '2' => { name: '', out_of: '' },
+                               '3' => { name: 'Assignment 2', out_of: 20 },
+                               '4' => { name: '', out_of: '' }
+                             }
+                           } }
+        items = grade_entry_form.reload.grade_entry_items
+        expect(items.count).to eq 2
+        expect(items.first).to have_attributes(name: 'Assignment 1', out_of: 10, position: 1)
+        expect(items.second).to have_attributes(name: 'Assignment 2', out_of: 20, position: 2)
       end
     end
   end

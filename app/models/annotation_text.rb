@@ -1,9 +1,39 @@
+# rubocop:disable Layout/LineLength, Lint/RedundantCopDisableDirective
+# == Schema Information
+#
+# Table name: annotation_texts
+#
+#  id                     :integer          not null, primary key
+#  content                :text
+#  deduction              :float
+#  position               :integer
+#  created_at             :datetime         not null
+#  updated_at             :datetime         not null
+#  annotation_category_id :integer
+#  creator_id             :integer
+#  last_editor_id         :integer
+#
+# Indexes
+#
+#  index_annotation_texts_on_annotation_category_id  (annotation_category_id)
+#  index_annotation_texts_on_creator_id              (creator_id)
+#  index_annotation_texts_on_last_editor_id          (last_editor_id)
+#
+# Foreign Keys
+#
+#  fk_annotation_labels_annotation_categories  (annotation_category_id => annotation_categories.id) ON DELETE => cascade
+#  fk_rails_...                                (creator_id => roles.id)
+#  fk_rails_...                                (last_editor_id => roles.id)
+#
+# rubocop:enable Layout/LineLength, Lint/RedundantCopDisableDirective
 class AnnotationText < ApplicationRecord
-  belongs_to :creator, class_name: 'Role'
+  belongs_to :creator, class_name: 'Role', optional: true
   belongs_to :last_editor, class_name: 'Role', optional: true
 
   has_one :course, through: :creator
 
+  before_validation :set_position, if: :will_save_change_to_annotation_category_id?,
+                                   unless: :will_save_change_to_position?
   before_update :check_if_released
   after_update :update_mark_deductions,
                unless: ->(t) {
@@ -27,10 +57,28 @@ class AnnotationText < ApplicationRecord
 
   validates :deduction, absence: { unless: :should_have_deduction? }
 
+  validates :position, numericality: { only_integer: true, greater_than_or_equal_to: 1 },
+                       uniqueness: { scope: :annotation_category_id },
+                       allow_nil: true
+
   validate :courses_should_match
 
   def should_have_deduction?
     !self.annotation_category&.flexible_criterion_id.nil?
+  end
+
+  # Places this annotation text after the other annotation texts in its annotation category. For backwards
+  # compatibility, the other annotation texts are first given positions if any of them do not have one.
+  def set_position
+    # Lock the annotation category so that annotation texts added to it at the same time get different positions
+    category = AnnotationCategory.lock.find_by(id: annotation_category_id)
+    if category.nil?
+      self.position = nil
+    else
+      other_texts = category.annotation_texts.where.not(id: id)
+      category.update_annotation_text_positions(other_texts.ids) if other_texts.exists?(position: nil)
+      self.position = other_texts.maximum(:position).to_i + 1
+    end
   end
 
   def escape_content
@@ -38,16 +86,21 @@ class AnnotationText < ApplicationRecord
            .gsub(/\r?\n/, '\\n')
   end
 
-  # Do not update if any associated results have been released. This includes results
-  # that were previously released and are now the subject of a remark request.
-  def check_if_released
-    annotation_results = self.annotations.joins(result: :submission)
+  # Returns the ids of the annotation texts in +texts+ that cannot be changed or deleted because they are used in a
+  # released result, or in a submission with a remark request (whatever the state of the remark result).
+  def self.released_ids(texts)
+    annotations = Annotation.joins(:result).where(annotation_text_id: texts)
+    remarked_submission_ids = Result.where.not(remark_request_submitted_at: nil).select(:submission_id)
+    annotations.where('results.released_to_students': true)
+               .or(annotations.where('results.submission_id': remarked_submission_ids))
+               .distinct
+               .pluck(:annotation_text_id)
+  end
 
-    return if annotation_results.where('results.released_to_students': true).empty? &&
-              Result.where(submission_id: annotation_results.pluck('submissions.id'))
-                    .where.not(remark_request_submitted_at: nil)
-                    .empty?
-    errors.add(:base, 'Cannot update/destroy annotation_text once results are released.')
+  # Do not update or destroy this annotation text if it cannot be changed (see AnnotationText.released_ids).
+  def check_if_released
+    return if AnnotationText.released_ids(self).empty?
+    errors.add(:base, :results_already_released)
     throw(:abort)
   end
 
@@ -56,8 +109,9 @@ class AnnotationText < ApplicationRecord
     criterion_id = self.annotation_category.flexible_criterion_id
     annotations = self.annotations.includes(:result)
     annotations.each do |annotation|
+      # The mark may not exist yet, e.g. if the criterion was created after the result
       annotation.result.marks
-                .find_by(criterion_id: criterion_id)
+                .find_or_create_by(criterion_id: criterion_id)
                 .update_deduction
     end
   end

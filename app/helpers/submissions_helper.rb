@@ -1,11 +1,14 @@
 module SubmissionsHelper
+  # HTML elements that collect input from the person viewing the page
+  INPUT_ELEMENTS = %w[form input button select option optgroup textarea datalist].freeze
+
   include RepositoryHelper
 
-  def find_appropriate_grouping(assignment_id, params)
+  def find_appropriate_grouping(assignment, params)
     if current_role.instructor? || current_role.ta?
-      Grouping.find(params[:grouping_id])
+      assignment.groupings.find_by(id: params[:grouping_id])
     else
-      current_role.accepted_grouping_for(assignment_id)
+      current_role.accepted_grouping_for(assignment.id)
     end
   end
 
@@ -57,7 +60,7 @@ module SubmissionsHelper
     if has_missing_params?([:filename, :mime_type, :file_content])
       # incomplete/invalid HTTP params
       render 'shared/http_status', locals: { code: '422', message:
-        HttpStatusHelper::ERROR_CODE['message']['422'] }, status: :unprocessable_entity
+        HttpStatusHelper::ERROR_CODE['message']['422'] }, status: :unprocessable_content
       return
     end
 
@@ -66,7 +69,7 @@ module SubmissionsHelper
 
     if FileHelper.checked_join(path.to_s, filename).nil?
       message = I18n.t('errors.invalid_path')
-      render 'shared/http_status', locals: { code: '422', message: message }, status: :unprocessable_entity
+      render 'shared/http_status', locals: { code: '422', message: message }, status: :unprocessable_content
       return
     end
 
@@ -75,7 +78,7 @@ module SubmissionsHelper
     if only_required_files && required_files.exclude?(filename)
       message = t('assignments.upload_file_requirement', file_name: params[:filename]) +
         "\n#{Assignment.human_attribute_name(:assignment_files)}: #{required_files.join(', ')}"
-      render 'shared/http_status', locals: { code: '422', message: message }, status: :unprocessable_entity
+      render 'shared/http_status', locals: { code: '422', message: message }, status: :unprocessable_content
       return
     end
 
@@ -85,7 +88,7 @@ module SubmissionsHelper
       content = params[:file_content]
     end
 
-    tmpfile = Tempfile.new
+    tmpfile = Tempfile.new(binmode: true)
     begin
       tmpfile.write(content)
       tmpfile.rewind
@@ -108,5 +111,13 @@ module SubmissionsHelper
       message = "#{HttpStatusHelper::ERROR_CODE['message']['500']}\n\n#{message_string}"
       render 'shared/http_status', locals: { code: '500', message: message }, status: :internal_server_error
     end
+  end
+
+  # Sanitizes the HTML of a converted notebook or RMarkdown file, which a student wrote. Input elements are removed as
+  # well as scripts, so that the file cannot show a grader a convincing login form.
+  def sanitize_rendered_html(html)
+    scrubber = Rails::HTML::PermitScrubber.new(prune: true)
+    scrubber.tags = Loofah::HTML5::SafeList::ALLOWED_ELEMENTS.to_a - INPUT_ELEMENTS
+    sanitize(html, scrubber: scrubber)
   end
 end

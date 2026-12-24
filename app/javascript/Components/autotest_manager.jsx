@@ -1,6 +1,6 @@
 import React from "react";
 import {createRoot} from "react-dom/client";
-import FileManager from "./markus_file_manager";
+import FileManager from "./file_manager/file_manager";
 import Form from "@rjsf/core";
 import {TranslatableString} from "@rjsf/utils";
 import {customizeValidator} from "@rjsf/validator-ajv8";
@@ -10,9 +10,6 @@ import {FontAwesomeIcon} from "@fortawesome/react-fontawesome";
 import FileUploadModal from "./Modals/file_upload_modal";
 import AutotestSpecsUploadModal from "./Modals/autotest_specs_upload_modal";
 import {flashMessage} from "../common/flash";
-
-const ajvOptionsOverrides = {discriminator: true};
-const validator = customizeValidator({ajvOptionsOverrides});
 
 class AutotestManager extends React.Component {
   constructor(props) {
@@ -45,7 +42,7 @@ class AutotestManager extends React.Component {
               items: {
                 "ui:placeholder": I18n.t("automated_tests.test_group", {count: 1}),
                 "ui:title": I18n.t("automated_tests.test_group", {count: 1}),
-                "ui:order": ["extra_info", "*"],
+                "ui:order": ["extra_info", "*", "feedback_file_names"],
                 "ui:options": {label: false},
                 category: {
                   "ui:title": I18n.t("automated_tests.category"),
@@ -76,10 +73,11 @@ class AutotestManager extends React.Component {
               },
             },
             "ui:options": {label: false},
+            "ui:order": ["tester_type", "env_data", "test_data", "*"],
           },
         },
       },
-      formData: {},
+      formData: null,
       enable_test: true,
       enable_student_tests: true,
       token_start_date: "",
@@ -100,6 +98,16 @@ class AutotestManager extends React.Component {
 
   componentDidMount() {
     this.fetchData();
+    // takes over from _navigation_warning.js.erb to use React state as the source of truth
+    window.onbeforeunload = () => {
+      if (this.state.form_changed) {
+        return I18n.t("uncommitted_changes_warning");
+      }
+    };
+  }
+
+  componentWillUnmount() {
+    window.onbeforeunload = null;
   }
 
   fetchData = () => {
@@ -207,7 +215,10 @@ class AutotestManager extends React.Component {
   };
 
   handleFormChange = data => {
-    this.setState({formData: data.formData}, () => this.toggleFormChanged(true));
+    this.setState({formData: data.formData});
+    if (this.state.formData !== null) {
+      this.toggleFormChanged(true);
+    }
   };
 
   toggleEnableTest = () => {
@@ -465,11 +476,9 @@ class AutotestManager extends React.Component {
             onCreateFiles={this.handleCreateFiles}
             onDeleteFile={this.handleDeleteFile}
             onCreateFolder={this.handleCreateFolder}
-            onRenameFolder={typeof this.handleCreateFolder === "function" ? () => {} : undefined}
             onDeleteFolder={this.handleDeleteFolder}
             onActionBarAddFileClick={this.openUploadModal}
             downloadAllURL={this.getDownloadAllURL()}
-            disableActions={{rename: true}}
           />
         </fieldset>
         <fieldset>
@@ -490,9 +499,9 @@ class AutotestManager extends React.Component {
             disabled={!this.state.enable_test}
             schema={this.state.schema}
             uiSchema={this.state.uiSchema}
-            formData={this.state.formData}
+            formData={this.state.formData ?? {}}
             onChange={this.handleFormChange}
-            validator={validator}
+            validator={this.props.validator}
             templates={{
               ErrorListTemplate: AutotestErrorList,
               ButtonTemplates: {
@@ -558,14 +567,13 @@ function AddButton(props) {
   if (label) {
     label = `${I18n.t("add")} ${label}`;
   }
-  console.log(props);
   return (
     <div className="row">
       <p className={`col-xs-3 col-xs-offset-9 text-right`}>
         <button
           type="button"
           className={`btn btn-info btn-add col-xs-12`}
-          title={translateString(TranslatableString.AddButton)}
+          title={label || translateString(TranslatableString.AddButton)}
           {...btnProps}
         >
           {label || <FontAwesomeIcon icon="fa-solid fa-add" />}
@@ -629,9 +637,12 @@ function MoveUpButton(props) {
   );
 }
 
+export {AutotestManager};
+
 export function makeAutotestManager(elem, props) {
+  const validator = customizeValidator({ajvOptionsOverrides: {discriminator: true}});
   const root = createRoot(elem);
   const component = React.createRef();
-  root.render(<AutotestManager {...props} ref={component} />);
+  root.render(<AutotestManager {...props} validator={validator} ref={component} />);
   return component;
 }

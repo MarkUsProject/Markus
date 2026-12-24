@@ -6,13 +6,17 @@
 //
 // To reference this file, add <%= javascript_include_tag 'application_webpack' %> to the appropriate
 // layout file, like app/views/layouts/application.html.erb
-import "mathjax/es5/tex-svg";
+
+import {renderMathInElement} from "./common/math_helper";
+window.renderMathInElement = renderMathInElement;
 
 // jquery (should be the first to be loaded, as many other libs depend on it)
 import $ from "jquery";
 window.$ = window.jQuery = $;
-import "jquery-ui/dist/jquery-ui";
-import "ui-contextmenu";
+// Only the jQuery UI widgets that are used; each one imports its own dependencies.
+import "jquery-ui/ui/widgets/autocomplete"; // groups/assign_scans, exam_templates/_assign_errors
+import "jquery-ui/ui/widgets/sortable"; // criteria, annotation categories and annotation texts
+import "ui-contextmenu"; // imports jquery-ui/ui/widgets/menu
 
 // Callbacks for AJAX events (both jQuery and ujs).
 import * as ajax_events from "./common/ajax_events";
@@ -48,14 +52,11 @@ import translations from "translations.json";
 window.I18n = new I18n(translations);
 window.I18n.locale = I18N_LOCALE;
 
-// JCrop
-import Jcrop from "jcrop";
-window.Jcrop = Jcrop;
+// Cropper.js
+import Cropper from "cropperjs";
+window.Cropper = Cropper;
 
 // chart.js
-import {Chart, registerables} from "chart.js";
-Chart.register(...registerables);
-window.Chart = Chart;
 import "./common/chart_config";
 
 // flatpickr
@@ -65,7 +66,6 @@ window.flatpickr = flatpickr;
 // prism
 window.Prism = window.Prism || {};
 window.Prism.manual = true;
-import "prismjs/plugins/line-numbers/prism-line-numbers.css";
 
 // pdf.js
 import * as pdfjs from "pdfjs-dist";
@@ -74,9 +74,12 @@ import * as pdfjsViewer from "pdfjs-dist/web/pdf_viewer.mjs";
 window.pdfjs = pdfjs;
 window.pdfjsViewer = pdfjsViewer;
 
-import "pdfjs-dist/web/pdf_viewer.css";
-
 window.Routes = require("./routes");
+window.Routes.configure({
+  url_links: true,
+  default_url_options: {script_name: RELATIVE_URL_ROOT},
+});
+window.Routes.config();
 
 // create a global icon for the help system
 import {icon} from "@fortawesome/fontawesome-svg-core";
@@ -92,6 +95,7 @@ import "./common/menu";
 import "./common/react_config";
 import "./common/redirect";
 import "./common/fetch_proxy";
+import "./common/annotations/globals";
 
 // assets that export vars/functions/classes
 // TODO: We shouldn't need to make everything global.
@@ -105,6 +109,8 @@ import {refreshOrLogout} from "./common/refresh_or_logout";
 window.refreshOrLogout = refreshOrLogout;
 import {ModalMarkus} from "./common/modals";
 window.ModalMarkus = ModalMarkus;
+import {updateOcrSuggestions} from "./common/ocr_suggestions";
+window.updateOcrSuggestions = updateOcrSuggestions;
 import {makeDashboard} from "./Components/dashboard";
 window.makeDashboard = makeDashboard;
 import {makeAssignmentSummary} from "./Components/assignment_summary";

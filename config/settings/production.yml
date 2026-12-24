@@ -25,16 +25,23 @@ i18n:
 validate_user_not_allowed_message: ~
 incorrect_login_message: ~
 
-logging:
-  log_file: log/info_production.log
-  error_file: log/error_production.log
-
 autotest:
   max_batch_size: 500
+  default_url:
+
+docs_url: https://markus-docs.teach.cs.toronto.edu
+
+rack_attack:
+  enabled: false
 
 # The settings below are for an experimental feature that is not available
 # in production yet. Please disregard for now.
 lti:
+  allow_http: false
   domains: <%= %w[canvas.instructure.com] %>
   token_endpoint: "https://canvas.instructure.com/login/oauth2/token"
   sync_schedule: "0 3 * * *"
+  rotation:
+    enabled: false
+    max_age_days: 90
+    overlap_days: 7

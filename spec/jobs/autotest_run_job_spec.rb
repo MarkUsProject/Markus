@@ -7,6 +7,9 @@ describe AutotestRunJob do
   let(:role) { create(:instructor) }
 
   before do
+    # MARKUS_URL overrides host_with_port when set, so unset it here to keep these
+    # expectations independent of the developer's environment.
+    stub_const('ENV', ENV.to_h.except('MARKUS_URL'))
     allow_any_instance_of(AutotestSetting).to(
       receive(:send_request!).and_return(OpenStruct.new(body: { api_key: 'someapikey' }.to_json))
     )
@@ -109,6 +112,33 @@ describe AutotestRunJob do
             expect_any_instance_of(AutotestRunJob).to receive(:run_tests).exactly(4).times
             subject
           end
+
+          context 'when the rate limit is hit after the first groups have been sent' do
+            before do
+              requests = 0
+              test_id = 0
+              allow_any_instance_of(AutotestRunJob).to receive(:send_request!) do |_job, req|
+                requests += 1
+                raise AutomatedTestsHelper::AutotestApi::LimitExceededException if requests == 2
+
+                OpenStruct.new(body: { test_ids: JSON.parse(req.body)['test_data'].map { test_id += 1 } }.to_json)
+              end
+            end
+
+            it 'should send the other groups a minute later' do
+              subject
+              expect(AutotestRunJob).to have_been_enqueued
+                .with(host_with_port, role.id, assignment.id, groups.drop(2).map(&:id),
+                      user: role.user, collected: collected)
+                .at(a_value_within(1.second).of(1.minute.from_now))
+            end
+
+            it 'should create one test run for each group' do
+              subject
+              perform_enqueued_jobs(only: AutotestRunJob)
+              expect(TestRun.group(:grouping_id).count).to eq(groupings.to_h { |grouping| [grouping.id, 1] })
+            end
+          end
         end
 
         it 'should create a test run with a batch' do
@@ -140,9 +170,12 @@ describe AutotestRunJob do
         end
       end
 
-      it 'should enqueue an AutotestResultsJob job' do
-        expect(AutotestResultsJob).to receive(:perform_later).once
-        subject
+      context 'when enqueuing results jobs' do
+        include_context 'without enqueue deduplication'
+
+        it 'should enqueue an AutotestResultsJob job' do
+          expect { subject }.to have_enqueued_job(AutotestResultsJob).once
+        end
       end
 
       it 'should send an api request to the autotester' do
@@ -287,11 +320,64 @@ describe AutotestRunJob do
           end
         end
       end
+
+      context 'batch_id attribution' do
+        it 'forwards the batch id for a multi-group run' do
+          expect_any_instance_of(AutotestRunJob).to receive(:send_request!) do |_j, net_obj|
+            expect(JSON.parse(net_obj.body)['batch_id']).to eq TestBatch.first.id
+            dummy_return
+          end
+          subject
+        end
+
+        context 'when there is a single group' do
+          let(:n_groups) { 1 }
+
+          it 'forwards a null batch id for a solo run' do
+            expect_any_instance_of(AutotestRunJob).to receive(:send_request!) do |_j, net_obj|
+              expect(JSON.parse(net_obj.body)).to include('batch_id' => nil)
+              dummy_return
+            end
+            subject
+          end
+        end
+      end
+
+      context 'file_url host' do
+        it 'uses MARKUS_URL when set, since the autotester may not reach the browser-facing host' do
+          stub_const('ENV', ENV.to_h.merge('MARKUS_URL' => 'http://autotest-reachable:3000'))
+          expect_any_instance_of(AutotestRunJob).to receive(:send_request!) do |_j, net_obj|
+            urls = JSON.parse(net_obj.body)['test_data'].pluck('file_url')
+            expect(urls).to all(start_with('http://autotest-reachable:3000/'))
+            dummy_return
+          end
+          subject
+        end
+
+        it 'falls back to host_with_port when MARKUS_URL is set but empty' do
+          stub_const('ENV', ENV.to_h.merge('MARKUS_URL' => ''))
+          expect_any_instance_of(AutotestRunJob).to receive(:send_request!) do |_j, net_obj|
+            urls = JSON.parse(net_obj.body)['test_data'].pluck('file_url')
+            expect(urls).to all(start_with("#{host_with_port}/"))
+            dummy_return
+          end
+          subject
+        end
+      end
     end
 
     context 'tests are not set up' do
       it 'should raise an error' do
         expect { subject }.to raise_error(I18n.t('automated_tests.settings_not_setup'))
+      end
+
+      it 'stores the error in the job status' do
+        job = AutotestRunJob.new(host_with_port, role.id, assignment.id, groups.map(&:id), collected: collected)
+        expect { job.perform_now }.to raise_error(I18n.t('automated_tests.settings_not_setup'))
+        expect(job.status.to_h).to include(
+          status: :failed,
+          exception: { class: 'RuntimeError', message: I18n.t('automated_tests.settings_not_setup') }
+        )
       end
     end
 

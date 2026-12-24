@@ -1,3 +1,31 @@
+# rubocop:disable Layout/LineLength, Lint/RedundantCopDisableDirective
+# == Schema Information
+#
+# Table name: users
+#
+#  id           :integer          not null, primary key
+#  api_key      :string
+#  display_name :string           not null
+#  email        :string
+#  first_name   :string           not null
+#  id_number    :string
+#  last_name    :string           not null
+#  locale       :string           default("en"), not null
+#  theme        :integer          default("light"), not null
+#  time_zone    :string           not null
+#  type         :string
+#  user_name    :string           not null
+#  created_at   :datetime         not null
+#  updated_at   :datetime         not null
+#
+# Indexes
+#
+#  index_users_on_api_key    (api_key) UNIQUE
+#  index_users_on_email      (email) UNIQUE
+#  index_users_on_id_number  (id_number) UNIQUE
+#  index_users_on_user_name  (user_name) UNIQUE
+#
+# rubocop:enable Layout/LineLength, Lint/RedundantCopDisableDirective
 require 'English'
 require 'digest' # required for {set,reset}_api_token
 require 'base64' # required for {set,reset}_api_token
@@ -16,10 +44,10 @@ class User < ApplicationRecord
   has_many :key_pairs, dependent: :destroy
   has_many :roles, inverse_of: :user
   has_many :courses, through: :roles
-  has_many :lti_users
+  has_many :lti_users, dependent: :destroy
   validates :type, format: { with: /\AEndUser|AutotestUser|AdminUser\z/ }
 
-  validates :user_name, :last_name, :first_name, :time_zone, :display_name, presence: true
+  validates :user_name, :last_name, :first_name, :time_zone, :display_name, :theme, presence: true
   validates :user_name, uniqueness: true
   validates :email, uniqueness: { allow_nil: true }
   validates :id_number, uniqueness: { allow_nil: true }
@@ -49,9 +77,8 @@ class User < ApplicationRecord
     # are delimited by \n and C programs use \0 to terminate strings
     not_allowed_regexp = /[\n\0]+/
     if not_allowed_regexp.match(login) || not_allowed_regexp.match(password)
-      m_logger = MarkusLogger.instance
-      m_logger.log("User '#{login}' failed to log in. Username/password contained " \
-                   'illegal characters', MarkusLogger::ERROR)
+      logger.warn(Logging::Messages::USER_AUTHENTICATION_FAILED,
+                  user_name: login, details: 'Username/password contained illegal characters')
       AUTHENTICATE_BAD_CHAR
     else
       # Open a pipe and write to stdin of the program specified by Settings.validate_file.
@@ -66,20 +93,19 @@ class User < ApplicationRecord
       # In general, the external password validation program should exit with 0 for success
       # and exit with any other integer for failure.
       validate_script = auth_type == AUTHENTICATE_LOCAL ? Settings.validate_file : Settings.remote_validate_file
-      pipe = IO.popen("'#{validate_script}'", 'w+') # quotes to avoid choking on spaces
+      pipe = IO.popen([validate_script.to_s], 'w+') # array form avoids invoking a shell
       to_stdin = [login, password, ip].compact.join("\n")
       pipe.puts(to_stdin) # write to stdin of Settings.validate_file
       pipe.close
-      m_logger = MarkusLogger.instance
       custom_message = Settings.validate_custom_status_message[$CHILD_STATUS.exitstatus.to_s]
       if $CHILD_STATUS.exitstatus == 0
-        m_logger.log("User '#{login}' logged in.", MarkusLogger::INFO)
+        logger.info(Logging::Messages::USER_AUTHENTICATED, user_name: login)
         AUTHENTICATE_SUCCESS
       elsif custom_message
-        m_logger.log("Login failed for user #{login}. Reason: #{custom_message}", MarkusLogger::ERROR)
+        logger.warn(Logging::Messages::USER_AUTHENTICATION_FAILED, user_name: login, details: custom_message)
         $CHILD_STATUS.exitstatus.to_s
       else
-        m_logger.log("User '#{login}' failed to log in.", MarkusLogger::ERROR)
+        logger.warn(Logging::Messages::USER_AUTHENTICATION_FAILED, user_name: login)
         AUTHENTICATE_ERROR
       end
     end
@@ -112,7 +138,7 @@ class User < ApplicationRecord
   end
 
   # Reset API key for user model. The key is a SHA2 512 bit long digest,
-  # which is in turn MD5 digested and Base64 encoded so that it doesn't
+  # which is then SHA-256 hashed and Base64 encoded so that it doesn't
   # include bad HTTP characters.
   #
   # TODO: If we end up using this heavily we should probably let this key
@@ -120,10 +146,9 @@ class User < ApplicationRecord
   # automatically generated.
   def reset_api_key
     key = generate_api_key
-    md5 = Digest::MD5.new
-    md5.update(key)
-    # base64 encode md5 hash
-    self.update(api_key: Base64.encode64(md5.to_s).strip)
+
+    # base64 encode SHA-256 hash
+    self.update(api_key: Digest::SHA256.base64digest(key))
   end
 
   def admin_courses

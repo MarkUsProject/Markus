@@ -28,8 +28,18 @@ describe GradersController do
       expect(response).to have_http_status(:forbidden)
     end
 
+    it 'GET on :grader_criteria_mapping' do
+      get_as @student, :grader_criteria_mapping, params: { course_id: course.id, assignment_id: assignment.id }
+      expect(response).to have_http_status(:forbidden)
+    end
+
     it 'POST on :global_actions' do
       post_as @student, :global_actions, params: { course_id: course.id, assignment_id: assignment.id }
+      expect(response).to have_http_status(:forbidden)
+    end
+
+    it 'GET on :grader_groupings_mapping' do
+      get_as @student, :grader_groupings_mapping, params: { course_id: course.id, assignment_id: assignment.id }
       expect(response).to have_http_status(:forbidden)
     end
   end
@@ -46,6 +56,47 @@ describe GradersController do
       get_as @instructor, :index, params: { course_id: course.id, assignment_id: @assignment.id }
       expect(response).to have_http_status(:ok)
       expect(assigns(:assignment)).not_to be_nil
+    end
+
+    it 'includes instructors in the grader data used by the UI' do
+      other_instructor = create(:instructor, course: course)
+      admin_role = create(:admin_role, course: course)
+
+      get_as @instructor, :index,
+             params: { course_id: course.id, assignment_id: @assignment.id }, format: :json
+
+      grader_ids = response.parsed_body['graders'].pluck('_id')
+      expect(response).to have_http_status(:ok)
+      expect(grader_ids).to include(@instructor.id, other_instructor.id)
+      expect(grader_ids).not_to include(admin_role.id)
+    end
+
+    it 'doing a GET on :grader_criteria_mapping' do
+      ta1 = create(:ta)
+      ta2 = create(:ta)
+      ta3 = create(:ta)
+      criterion1 = create(:rubric_criterion, assignment: @assignment)
+      criterion2 = create(:rubric_criterion, assignment: @assignment)
+      criterion3 = create(:rubric_criterion, assignment: @assignment)
+
+      criterion1.tas << [ta1, ta2]
+      criterion2.tas << ta1
+      criterion3.tas << ta3
+
+      get_as @instructor, :grader_criteria_mapping, params: { course_id: course.id, assignment_id: @assignment.id }
+
+      expect(response).to have_http_status(:ok)
+      expect(response.content_type).to eq('text/csv')
+      expect(response.headers['Content-Disposition']).to include('attachment')
+      expect(response.headers['Content-Disposition'])
+        .to include("#{@assignment.short_identifier}_grader_criteria_mapping.csv")
+
+      rows = CSV.parse(response.body).map { |row| [row.first, row.drop(1).sort] }.sort
+      expect(rows).to eq([
+        [criterion1.name, [ta1.user.user_name, ta2.user.user_name].sort],
+        [criterion2.name, [ta1.user.user_name]],
+        [criterion3.name, [ta3.user.user_name]]
+      ].sort)
     end
 
     context 'doing a POST on :upload (assigning to groups)' do
@@ -97,12 +148,17 @@ describe GradersController do
         end
       end
 
-      it 'and a successful call updates repository permissions exactly once' do
-        expect(UpdateRepoPermissionsJob).to receive(:perform_later)
-        post_as @instructor,
-                :upload,
-                params: { course_id: course.id, assignment_id: @assignment.id,
-                          upload_file: @group_grader_map_file, groupings: true }
+      context 'when checking repository permission updates' do
+        include_context 'without enqueue deduplication'
+
+        it 'and a successful call updates repository permissions exactly once' do
+          expect do
+            post_as @instructor,
+                    :upload,
+                    params: { course_id: course.id, assignment_id: @assignment.id,
+                              upload_file: @group_grader_map_file, groupings: true }
+          end.to have_enqueued_job(UpdateRepoPermissionsJob).once
+        end
       end
 
       it 'and some graders are invalid' do
@@ -182,6 +238,46 @@ describe GradersController do
 
         expect(response).to be_redirect
         expect(@grouping4.tas.count).to eq 0
+      end
+
+      it 'and uploading the same mappings twice does not create duplicates' do
+        @ta1 = create(:ta, user: create(:end_user, user_name: 'g9browni'))
+        @ta2 = create(:ta, user: create(:end_user, user_name: 'g9younas'))
+        @ta3 = create(:ta, user: create(:end_user, user_name: 'c7benjam'))
+        @grouping1 = create(:grouping,
+                            assignment: @assignment,
+                            group: create(:group, course: @assignment.course, group_name: 'test_group'))
+        @grouping2 = create(:grouping,
+                            assignment: @assignment,
+                            group: create(:group, course: @assignment.course, group_name: 'second_test_group'))
+        @grouping3 = create(:grouping,
+                            assignment: @assignment,
+                            group: create(:group, course: @assignment.course, group_name: 'Group 3'))
+
+        # First upload
+        post_as @instructor,
+                :upload,
+                params: { course_id: course.id, assignment_id: @assignment.id,
+                          upload_file: @group_grader_map_file, groupings: true }
+
+        expect(response).to be_redirect
+        expect(@grouping1.tas.count).to eq 2
+
+        # Second upload of the same file without removing existing mappings
+        post_as @instructor,
+                :upload,
+                params: { course_id: course.id, assignment_id: @assignment.id,
+                          upload_file: @group_grader_map_file, groupings: true }
+
+        expect(response).to be_redirect
+        # Should still have the same count, no duplicates
+        expect(@grouping1.tas.count).to eq 2
+        expect(@grouping1.tas).to include(@ta1)
+        expect(@grouping1.tas).to include(@ta2)
+        expect(@grouping2.tas.count).to eq 1
+        expect(@grouping2.tas).to include(@ta1)
+        expect(@grouping3.tas.count).to eq 1
+        expect(@grouping3.tas).to include(@ta3)
       end
     end
 
@@ -340,6 +436,33 @@ describe GradersController do
           expect(@criterion3.tas.count).to eq 1
           expect(@criterion3.tas).to include(@ta3)
         end
+      end
+    end
+
+    context 'doing a GET on :grader_groupings_mapping' do
+      it 'returns a CSV mapping each grouping to its assigned graders' do
+        ta1 = create(:ta)
+        ta2 = create(:ta)
+        ta3 = create(:ta)
+        grouping1 = create(:grouping, assignment: @assignment, group: create(:group, course: course))
+        grouping2 = create(:grouping, assignment: @assignment, group: create(:group, course: course))
+        grouping1.tas << [ta1, ta2]
+        grouping2.tas << ta3
+
+        get_as @instructor, :grader_groupings_mapping,
+               params: { course_id: course.id, assignment_id: @assignment.id }
+
+        expect(response).to have_http_status(:ok)
+        expect(response.media_type).to eq 'text/csv'
+        expect(response.headers['Content-Disposition']).to include('attachment')
+        expect(response.headers['Content-Disposition'])
+          .to include("#{@assignment.short_identifier}_grader_groupings_mapping.csv")
+
+        rows = CSV.parse(response.body).map { |row| [row.first, row.drop(1).sort] }.sort
+        expect(rows).to eq([
+          [grouping1.group.group_name, [ta1.user.user_name, ta2.user.user_name].sort],
+          [grouping2.group.group_name, [ta3.user.user_name]]
+        ].sort)
       end
     end
 
@@ -615,6 +738,18 @@ describe GradersController do
           expect(@grouping3.tas).to eq []
         end
 
+        it 'and an instructor is selected as the grader' do
+          grader = create(:instructor, course: course)
+
+          post_as @instructor,
+                  :global_actions,
+                  params: { course_id: course.id, assignment_id: @assignment.id, global_actions: 'assign',
+                            groupings: [@grouping1.id], graders: [grader.id], current_table: 'groups_table' }
+
+          expect(response).to have_http_status(:ok)
+          expect(@grouping1.reload.tas).to include(grader)
+        end
+
         it 'and one grader and two groupings are selected' do
           post_as @instructor,
                   :global_actions,
@@ -742,8 +877,22 @@ describe GradersController do
           context 'and the group has no submission' do
             let(:submission) { nil }
 
-            it 'should not assign graders' do
-              expect(@grouping1.tas).to be_empty
+            it 'should assign graders' do
+              expect(@grouping1.tas).to include(@ta1)
+            end
+
+            it 'should not display a message about skipped groups' do
+              expect(flash[:notice]).to be_nil
+            end
+          end
+
+          context 'and the group has an uncollected submission' do
+            let(:submission) do
+              create(:submission, grouping: @grouping1, is_empty: true, submission_version_used: false)
+            end
+
+            it 'should assign graders' do
+              expect(@grouping1.tas).to include(@ta1)
             end
           end
 
@@ -758,8 +907,12 @@ describe GradersController do
           context 'and the group has an empty submission' do
             let(:submission) { create(:version_used_submission, grouping: @grouping1, is_empty: true) }
 
-            it 'should assign graders' do
+            it 'should not assign graders' do
               expect(@grouping1.tas).to be_empty
+            end
+
+            it 'should display a message about skipped groups' do
+              expect(flash[:notice]).to have_message(I18n.t('graders.group_submission_no_files'))
             end
           end
         end
@@ -937,6 +1090,20 @@ describe GradersController do
           expect(@grouping1.tas).to eq []
           expect(@grouping2.tas).to eq []
           expect(@grouping3.tas).to eq [@ta3]
+        end
+
+        it 'and an instructor is unassigned by user name' do
+          grader = create(:instructor, course: course)
+          create(:ta_membership, role: grader, grouping: @grouping1)
+
+          post_as @instructor,
+                  :global_actions,
+                  params: { course_id: course.id, assignment_id: @assignment.id, global_actions: 'unassign',
+                            groupings: [@grouping1.id], grader_user_names: [grader.user_name],
+                            current_table: 'groups_table' }
+
+          expect(response).to have_http_status(:ok)
+          expect(@grouping1.reload.tas).not_to include(grader)
         end
 
         it 'and all groupings from one grader are selected' do
@@ -1197,6 +1364,19 @@ describe GradersController do
             expect(@criterion1.tas[0].id).to eq @ta1.id
             expect(@criterion2.tas).to eq []
             expect(@criterion3.tas).to eq []
+          end
+
+          it 'and an instructor is selected as the grader' do
+            grader = create(:instructor, course: course)
+
+            post_as @instructor,
+                    :global_actions,
+                    params: { course_id: course.id, assignment_id: @assignment.id, global_actions: 'assign',
+                              criteria: [@criterion1.position], graders: [grader.id],
+                              current_table: 'criteria_table' }
+
+            expect(response).to have_http_status(:ok)
+            expect(@criterion1.reload.tas).to include(grader)
           end
 
           it 'and one grader and two criteria are selected' do

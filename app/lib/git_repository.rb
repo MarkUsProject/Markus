@@ -45,14 +45,13 @@ class GitRepository < Repository::AbstractRepository
   # location 'connect_string'
   def self.create(connect_string, course)
     if GitRepository.repository_exists?(connect_string)
-      raise RepositoryCollision, "There is already a repository at #{connect_string}"
-    end
-    if File.exist?(connect_string)
-      raise IOError, "Could not create a repository at #{connect_string}: some directory with same name exists
-                         already"
+      raise Repository::RepositoryCollision, "There is already a repository at #{connect_string}"
     end
     # Repo is created bare, then clone it in the repository storage location
     barepath = bare_path(connect_string)
+    if File.exist?(barepath)
+      raise IOError, "Could not create a repository at #{barepath}: a directory with the same name already exists"
+    end
     self.redis_exclusive_lock(connect_string, namespace: :repo_lock) do
       FileUtils.mkdir_p(File.dirname(barepath))
       Rugged::Repository.init_at(barepath, :bare)
@@ -91,7 +90,10 @@ class GitRepository < Repository::AbstractRepository
     rescue StandardError
       FileUtils.rm_rf(barepath)
       raise
+    ensure
+      repo&.close
     end
+    track_bulk_access
     true
   end
 
@@ -107,6 +109,7 @@ class GitRepository < Repository::AbstractRepository
     yield repo
   ensure
     repo&.close
+    track_bulk_access
   end
 
   # static method that deletes the git repo
@@ -247,15 +250,6 @@ class GitRepository < Repository::AbstractRepository
     end
   end
 
-  #  Converts a pathname to an absolute pathname
-  def expand_path(file_name, dir_string = '/')
-    expanded = File.expand_path(file_name, dir_string)
-    if RUBY_PLATFORM.match?(/(:?mswin|mingw)/)  # only if the platform is Windows
-      expanded = expanded[2..-1] # remove the drive letter
-    end
-    expanded
-  end
-
   def self.closable?
     # return if the git library supports close,
     # probably going to need to be a dumby method
@@ -309,17 +303,14 @@ class GitRepository < Repository::AbstractRepository
   end
   alias download_as_string stringify # create alias
 
-  # Static method: Reports if a Git repository exists.
-  # Done in a similarly hacky method as the git side.
-  # TODO - find a better way to do this.
-  def self.repository_exists?(repos_path)
-    repos_meta_files_exist = false
-    if File.exist?(File.join(repos_path, '.git/config')) &&
-        File.exist?(File.join(repos_path, '.git/description')) &&
-        File.exist?(File.join(repos_path, '.git/HEAD'))
-      repos_meta_files_exist = true
-    end
-    repos_meta_files_exist
+  # Static method: Reports if the bare Git repository for connect_string exists.
+  def self.repository_exists?(connect_string)
+    git_dir_exists?(bare_path(connect_string))
+  end
+
+  # Static method: Reports if git_dir holds Git metadata (a bare repo or a .git directory).
+  def self.git_dir_exists?(git_dir)
+    %w[config description HEAD].all? { |file| File.exist?(File.join(git_dir, file)) }
   end
 
   # Returns a Repository::TransAction object, to work with. Do operations,
@@ -441,7 +432,7 @@ class GitRepository < Repository::AbstractRepository
   def non_bare_repo
     return @non_bare_repo unless @non_bare_repo.nil?
 
-    if GitRepository.repository_exists?(tmp_repo)
+    if GitRepository.git_dir_exists?(File.join(tmp_repo, '.git'))
       begin
         @non_bare_repo = Rugged::Repository.new(tmp_repo)
         # make sure working directory is up-to-date
@@ -454,13 +445,12 @@ class GitRepository < Repository::AbstractRepository
         end
         @non_bare_repo.reset('origin/master', :hard) # align to whatever is in origin/master
       rescue Rugged::Error, Rugged::OSError => e
-        m_logger = MarkusLogger.instance
-        m_logger.log "Error accessing repository #{tmp_repo}: #{e.message}"
+        Rails.logger.warn(Logging::Messages::REPOSITORY_ACCESS_FAILED, repo_path: tmp_repo.to_s, details: e.message)
         @non_bare_repo = reclone_repo(tmp_repo)
       end
     else
-      m_logger = MarkusLogger.instance
-      m_logger.log "Error accessing repository #{tmp_repo}: repository missing"
+      Rails.logger.warn(Logging::Messages::REPOSITORY_ACCESS_FAILED, repo_path: tmp_repo.to_s,
+                                                                     details: 'Repository is missing')
       @non_bare_repo = reclone_repo(tmp_repo)
     end
     @non_bare_repo
@@ -474,13 +464,10 @@ class GitRepository < Repository::AbstractRepository
       FileUtils.mv(tmp_repo, bad_repo_path)
     end
     repo = Rugged::Repository.clone_at(bare_path, tmp_repo)
-    m_logger = MarkusLogger.instance
-    m_logger.log "Recloned corrupted or missing git repo: #{tmp_repo}"
+    Rails.logger.info(Logging::Messages::RECLONED_REPOSITORY, repo_path: tmp_repo.to_s)
     repo
   rescue StandardError
-    msg = "Failed to clone corrupted or missing git repo: #{tmp_repo}"
-    m_logger = MarkusLogger.instance
-    m_logger.log msg
+    Rails.logger.error(Logging::Messages::REPOSITORY_RECLONE_FAILED, repo_path: tmp_repo.to_s)
     raise
   end
 

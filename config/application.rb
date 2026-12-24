@@ -17,7 +17,12 @@ ENV['SKIP_LOCAL_GIT_HOOKS'] = 'true'
 module Markus
   class Application < Rails::Application
     # Initialize configuration defaults for originally generated Rails version
-    config.load_defaults 8.0
+    config.load_defaults 8.1
+
+    # Please, add to the `ignore` list any other `lib` subdirectories that do
+    # not contain `.rb` files, or that should not be reloaded or eager loaded.
+    # Common ones are `templates`, `generators`, or `middleware`, for example.
+    config.autoload_lib(ignore: %w[jupyter-notebook repo tasks])
 
     # Change the format of the cache entry.
     #
@@ -35,34 +40,22 @@ module Markus
     # Do not add autoload paths to load path.
     config.add_autoload_paths_to_load_path = false
 
+    # Add contracts directory to autoload paths
+    config.autoload_paths << Rails.root.join('app/contracts')
+
     # Use RSpec as test framework
     config.generators do |g|
       g.test_framework :rspec
     end
 
-    # Assets
-    # Enable the asset pipeline.
-    config.assets.enabled = true
-    # Suppress logger output for asset requests.
-    config.assets.quiet = true
-    # Add node_modules folder to the asset load path.
-    config.assets.paths << Rails.root.join('node_modules')
-
     # Ensure form_with calls generate remote forms by
     config.action_view.form_with_generates_remote_forms = true
 
+    # Flash keys used by the responders gem's FlashResponder
+    config.responders.flash_keys = [:success, :error]
+
     # Set conservative Regexp.timeout (Rails default is 1s)
     Regexp.timeout = 10
-
-    ###
-    # Specifies whether `to_time` methods preserve the UTC offset of their receivers or preserves the timezone.
-    # If set to `:zone`, `to_time` methods will use the timezone of their receivers.
-    # If set to `:offset`, `to_time` methods will use the UTC offset.
-    # If `false`, `to_time` methods will convert to the local system UTC offset instead.
-    #
-    # Pre-Rails 8 the default was :offset; Rails 8 makes the default :zone.
-    #++
-    config.active_support.to_time_preserves_timezone = :offset
 
     # Settings below are configurable
 
@@ -103,11 +96,40 @@ module Markus
 
     config.force_ssl = Settings.rails.force_ssl
 
+    # Keys for encrypting secrets in the database, such as autotester API keys. Without them, those secrets stay in
+    # plain text (see config/initializers/active_record_encryption.rb).
+    encryption_keys = Settings.rails.active_record_encryption
+    keys_set = [encryption_keys.primary_key, encryption_keys.key_derivation_salt].map(&:present?)
+    if keys_set.uniq.size > 1
+      raise 'Set both rails.active_record_encryption.primary_key and ' \
+            'rails.active_record_encryption.key_derivation_salt, or leave both blank'
+    end
+    config.x.database_encryption = keys_set.all?
+    if config.x.database_encryption
+      config.active_record.encryption.primary_key = encryption_keys.primary_key.to_s
+      config.active_record.encryption.deterministic_key = encryption_keys.deterministic_key&.to_s
+      config.active_record.encryption.key_derivation_salt = encryption_keys.key_derivation_salt.to_s
+    end
+    # When true, secrets saved before encryption was set up still read
+    config.active_record.encryption.support_unencrypted_data = encryption_keys.support_unencrypted_data
+
+    # The rails_performance engine reads these in its own initializers (to decide whether to
+    # add its middleware, metrics subscriber, etc.), so they must be set before those run.
+    config.before_initialize do
+      RailsPerformance.enabled = Settings.rails_performance.enabled
+      RailsPerformance.duration = Settings.rails_performance.duration.minutes if Settings.rails_performance.duration
+    end
+
     # The settings above are required
     # The settings below may optionally be set depending on the current environment
 
     if Settings.rails.cache_store == 'redis_cache_store'
-      config.cache_store = Settings.rails.cache_store.to_sym, { url: Settings.redis.url }
+      # The namespace keeps entries written in the old Marshal format out of reach until they expire
+      require_relative 'message_pack_cache_coder'
+      config.cache_store = Settings.rails.cache_store.to_sym,
+                           { url: Settings.redis.url,
+                             namespace: Settings.rails.cache_namespace,
+                             coder: MessagePackCacheCoder }
     else
       config.cache_store = Settings.rails.cache_store&.to_sym
     end
@@ -116,8 +138,6 @@ module Markus
     config.action_controller.default_url_options = Settings.rails.action_controller&.default_url_options.to_h
 
     config.hosts.push(*Settings.rails.hosts)
-
-    config.active_record.verbose_query_logs = Settings.rails.active_record.verbose_query_logs
 
     config.active_record.schema_format = :sql
 
@@ -132,24 +152,13 @@ module Markus
                             error_grouping: true
     end
 
-    if Settings.logging.tag_with_usernames && Settings.rails.session_store.type == 'cookie_store'
-      config.log_tags = [proc do |request|
-        session_info = request.cookie_jar.encrypted[Rails.application.config.session_options[:key]] || {}
-        real_user_name = session_info['real_user_name']
-        user_name = session_info['user_name']
-        if user_name && user_name != real_user_name
-          "#{real_user_name} as #{user_name}"
-        else
-          real_user_name
-        end
-      end]
-    end
-
     config.action_cable.url = "#{config.relative_url_root}/cable"
 
     config.action_cable.allowed_request_origins = Settings.rails.action_cable.web_socket_allowed_request_origins
 
     config.rmd_convert_enabled = Settings.rmd_convert_enabled
+    config.nbconvert_enabled = Settings.nbconvert_enabled
+    config.python = Settings.python || 'python3'
 
     # TODO: review initializers 01 and 02
     # TODO review markus custom config format
@@ -159,3 +168,5 @@ module Markus
     # TODO database pool connections and unicorn workers
   end
 end
+
+require_relative 'logging'

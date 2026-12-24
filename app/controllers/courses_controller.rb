@@ -17,15 +17,14 @@ class CoursesController < ApplicationController
         courses = current_user.visible_courses
                               .order('courses.name')
                               .pluck_to_hash('courses.id', 'courses.name',
-                                             'courses.display_name', 'roles.type')
+                                             'courses.display_name', 'roles.type',
+                                             'courses.start_at', 'courses.end_at')
         render json: { data: courses }
       end
     end
   end
 
-  def edit
-    @lti_deployments = @current_course.lti_deployments
-  end
+  def edit; end
 
   def update
     @current_course.update(course_params)
@@ -46,7 +45,7 @@ class CoursesController < ApplicationController
 
   # Sets current_user to nil, which clears a role switch session (see role_switch)
   def clear_role_switch_session
-    MarkusLogger.instance.log("Instructor '#{session[:real_user_name]}' logged out from '#{session[:user_name]}'.")
+    logger.info(Logging::Messages::ROLE_SWITCH_ENDED, real_user_id: real_user.id, user_id: current_user.id)
     session[:user_name] = nil
     session[:role_switch_course_id] = nil
     redirect_to action: 'show'
@@ -79,7 +78,7 @@ class CoursesController < ApplicationController
       render partial: 'role_switch_handler',
              formats: [:js], handlers: [:erb],
              locals: { error: I18n.t('main.cannot_role_switch_to_self') },
-             status: :unprocessable_entity
+             status: :unprocessable_content
       return
     end
 
@@ -88,7 +87,7 @@ class CoursesController < ApplicationController
       render partial: 'role_switch_handler',
              formats: [:js], handlers: [:erb],
              locals: { error: I18n.t('main.cannot_role_switch') },
-             status: :unprocessable_entity
+             status: :unprocessable_content
       return
     end
 
@@ -127,8 +126,8 @@ class CoursesController < ApplicationController
                 type: 'text/yml',
                 disposition: 'attachment')
     else
-      flash[:error] = t('download_errors.unrecognized_format', format: format)
-      redirect_back(fallback_location: course_assignments_path(current_course))
+      flash_message(:error, t('download_errors.unrecognized_format', file_format: format))
+      redirect_back_or_to(course_assignments_path(current_course))
     end
   end
 
@@ -150,17 +149,17 @@ class CoursesController < ApplicationController
         end
       end
     end
-    redirect_back(fallback_location: course_assignments_path(current_course))
+    redirect_back_or_to(course_assignments_path(current_course))
   end
 
   def destroy_lti_deployment
-    deployment = LtiDeployment.find(params[:lti_deployment_id])
+    deployment = @current_course.lti_deployments.find(params[:lti_deployment_id])
     deployment.destroy!
     redirect_to edit_course_path(@current_course), status: :see_other
   end
 
   def sync_roster
-    deployment = LtiDeployment.find(params[:lti_deployment_id])
+    deployment = @current_course.lti_deployments.find(params[:lti_deployment_id])
     roles = []
     if params[:include_tas] == 'true'
       roles.append(LtiDeployment::LTI_ROLES[:ta])
@@ -201,21 +200,24 @@ class CoursesController < ApplicationController
 
   def log_role_switch(found_user)
     # Log the date that the role switch occurred
-    m_logger = MarkusLogger.instance
     if current_user != real_user
       # Log that the instructor dropped role of another user
-      m_logger.log("Instructor '#{real_user.user_name}' logged out from '#{current_user.user_name}'.")
+      logger.info(Logging::Messages::ROLE_SWITCH_ENDED, real_user_id: real_user.id, user_id: current_user.id)
     end
 
     if found_user != real_user
       # Log that the instructor assumed role of another user
-      m_logger.log("Instructor '#{real_user.user_name}' logged in as '#{found_user.user_name}'.")
+      logger.info(Logging::Messages::ROLE_SWITCH_STARTED, real_user_id: real_user.id, user_id: found_user.id)
     end
   end
 
   def course_params
     fields = [:is_hidden, :display_name]
-    fields << :max_file_size if allowed_to?(:edit?, with: Admin::CoursePolicy)
+    if allowed_to?(:edit?, with: Admin::CoursePolicy)
+      fields << :max_file_size
+      fields << :start_at
+      fields << :end_at
+    end
     params.require(:course).permit(*fields)
   end
 

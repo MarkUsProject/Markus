@@ -1,0 +1,330 @@
+import {render, screen, fireEvent} from "@testing-library/react";
+import {GroupsManager} from "../groups_manager";
+import {beforeEach, describe, expect, it} from "@jest/globals";
+import {getTimeExtension} from "../Helpers/table_helpers";
+
+const mockCreateSubscription = jest.fn();
+const mockRenderFlashMessages = jest.fn();
+
+jest.mock("../../channels/consumer", () => ({
+  __esModule: true,
+  default: {
+    subscriptions: {
+      create: (...args) => mockCreateSubscription(...args),
+    },
+  },
+}));
+
+jest.mock("../../common/flash", () => ({
+  renderFlashMessages: (...args) => mockRenderFlashMessages(...args),
+}));
+
+jest.mock("@fortawesome/react-fontawesome", () => ({
+  FontAwesomeIcon: () => {
+    return null;
+  },
+}));
+
+const groupMock = [
+  {
+    _id: 22,
+    group_name: "c6scriab",
+    inactive: false,
+    instructor_approved: true,
+    members: [
+      {
+        0: "c6scriab",
+        1: "inviter",
+        2: false,
+        display_label: "(inviter)",
+      },
+    ],
+    extension: {
+      apply_penalty: false,
+      grouping_id: 22,
+      id: null,
+      note: "",
+    },
+    section: "",
+  },
+  {
+    _id: 16,
+    group_name: "group2",
+    inactive: false,
+    instructor_approved: true,
+    members: [
+      {
+        0: "student1",
+        1: "inviter",
+        2: false,
+        display_label: "(inviter)",
+      },
+    ],
+    section: "",
+    extension: {
+      apply_penalty: true,
+      days: 2,
+      grouping_id: 16,
+      hours: 0,
+      id: 51,
+      minutes: 0,
+      note: "",
+      weeks: 0,
+    },
+  },
+  {
+    _id: 17,
+    group_name: "group3",
+    inactive: false,
+    instructor_approved: true,
+    members: [
+      {
+        0: "student2",
+        1: "inviter",
+        2: false,
+        display_label: "(inviter)",
+      },
+    ],
+    section: "",
+    extension: {
+      apply_penalty: false,
+      days: 1,
+      grouping_id: 17,
+      hours: 0,
+      id: 52,
+      minutes: 0,
+      note: "",
+      weeks: 0,
+    },
+  },
+];
+const studentMock = [
+  {
+    assigned: true,
+    first_name: "coolStudent",
+    hidden: false,
+    _id: 8,
+    last_name: "Alberic",
+    user_name: "student1",
+  },
+];
+
+beforeEach(() => {
+  mockCreateSubscription.mockClear();
+  mockRenderFlashMessages.mockClear();
+});
+
+describe("GroupsManager", () => {
+  let wrapper = React.createRef();
+
+  beforeEach(async () => {
+    fetch.mockReset();
+    fetch.mockResolvedValueOnce({
+      ok: true,
+      json: jest.fn().mockResolvedValueOnce({
+        templates: [],
+        groups: groupMock,
+        exam_templates: [],
+        students: studentMock,
+        clone_assignments: [],
+      }),
+    });
+    const props = {
+      course_id: 1,
+      timed: false,
+      assignment_id: 2,
+      scanned_exam: false,
+      examTemplates: [],
+      times: ["weeks", "days", "hours", "minutes"],
+    };
+    render(<GroupsManager {...props} ref={wrapper} />);
+    await screen.findByText("c6scriab");
+  });
+
+  describe("websocket updates", () => {
+    it("subscribes to group creation job status updates", () => {
+      expect(mockCreateSubscription).toHaveBeenCalledWith(
+        {channel: "GroupsChannel", course_id: 1, assignment_id: 2},
+        expect.objectContaining({
+          connected: expect.any(Function),
+          disconnected: expect.any(Function),
+          received: expect.any(Function),
+        })
+      );
+
+      const callbacks = mockCreateSubscription.mock.calls[0][1];
+      callbacks.connected();
+      callbacks.disconnected();
+    });
+
+    it("renders flash messages from websocket status updates", () => {
+      const callbacks = mockCreateSubscription.mock.calls[0][1];
+      const cases = [
+        [{status: "queued"}, {notice: I18n.t("job.status.queued")}],
+        [{status: "completed"}, {success: I18n.t("job.status.completed")}],
+        [{status: "failed"}, {error: I18n.t("job.status.failed.no_message")}],
+        [
+          {status: "failed", exception: {message: "boom"}},
+          {error: I18n.t("job.status.failed.message", {error: "boom"})},
+        ],
+        [
+          {status: "working", progress: 1, total: 2, warning_message: "warn"},
+          {notice: I18n.t("poll_job.create_groups_job", {progress: 1, total: 2}), warning: "warn"},
+        ],
+      ];
+
+      cases.forEach(([data, expectedMessage]) => {
+        mockRenderFlashMessages.mockClear();
+        callbacks.received(data);
+        expect(mockRenderFlashMessages).toHaveBeenCalledWith(expectedMessage);
+      });
+    });
+
+    it("refreshes data when the websocket update requests a table update", () => {
+      const callbacks = mockCreateSubscription.mock.calls[0][1];
+      wrapper.current.fetchData = jest.fn();
+
+      callbacks.received({update_table: true});
+
+      expect(wrapper.current.fetchData).toHaveBeenCalled();
+      expect(mockRenderFlashMessages).not.toHaveBeenCalled();
+    });
+
+    it("requests individual group creation without eagerly refreshing data", () => {
+      const getSpy = jest.spyOn($, "get").mockReturnValue({});
+      wrapper.current.createAllGroups();
+
+      expect(getSpy).toHaveBeenCalledWith({
+        url: Routes.create_groups_when_students_work_alone_course_assignment_groups_path(1, 2),
+      });
+      getSpy.mockRestore();
+    });
+  });
+
+  describe("DueDateExtensions", () => {
+    const findExtensionFilter = () =>
+      screen
+        .getAllByRole("combobox")
+        .find(select =>
+          Array.from(select.options).some(
+            option => option.value === I18n.t("groups.groups_without_extension")
+          )
+        );
+
+    it("append (late submissions accepted) to assignments with extensions", async () => {
+      const groupWithExtension = groupMock[1];
+      const timePeriods = ["weeks", "days", "hours", "minutes"];
+      const timeExtension = getTimeExtension(groupWithExtension.extension, timePeriods);
+      const searchTerm = `${timeExtension} (${I18n.t("groups.late_submissions_accepted")})`;
+      expect(await screen.getByRole("link", {name: searchTerm})).toBeInTheDocument();
+    });
+
+    it("shows all groups when extension filter is All", () => {
+      expect(screen.getByText("c6scriab")).toBeInTheDocument();
+      expect(screen.getByText("group2")).toBeInTheDocument();
+      expect(screen.getByText("group3")).toBeInTheDocument();
+    });
+
+    it("filters to groups without an extension", () => {
+      fireEvent.change(findExtensionFilter(), {
+        target: {value: I18n.t("groups.groups_without_extension")},
+      });
+
+      expect(screen.getByText("c6scriab")).toBeInTheDocument();
+      expect(screen.queryByText("group2")).not.toBeInTheDocument();
+      expect(screen.queryByText("group3")).not.toBeInTheDocument();
+    });
+
+    it("filters to groups with late submission extensions", () => {
+      fireEvent.change(findExtensionFilter(), {
+        target: {value: I18n.t("groups.groups_with_extension.with_late_submission")},
+      });
+
+      expect(screen.queryByText("c6scriab")).not.toBeInTheDocument();
+      expect(screen.getByText("group2")).toBeInTheDocument();
+      expect(screen.queryByText("group3")).not.toBeInTheDocument();
+    });
+
+    it("filters to groups with extensions without late submission", () => {
+      fireEvent.change(findExtensionFilter(), {
+        target: {value: I18n.t("groups.groups_with_extension.without_late_submission")},
+      });
+
+      expect(screen.queryByText("c6scriab")).not.toBeInTheDocument();
+      expect(screen.queryByText("group2")).not.toBeInTheDocument();
+      expect(screen.getByText("group3")).toBeInTheDocument();
+    });
+  });
+});
+
+describe("For the GroupsManager's group name search", () => {
+  beforeEach(async () => {
+    fetch.mockReset();
+    fetch.mockResolvedValueOnce({
+      ok: true,
+      json: jest.fn().mockResolvedValueOnce({
+        templates: [],
+        groups: groupMock,
+        exam_templates: [],
+        students: studentMock,
+        clone_assignments: [],
+      }),
+    });
+    const props = {
+      course_id: 1,
+      timed: false,
+      assignment_id: 2,
+      scanned_exam: false,
+      examTemplates: [],
+      times: ["weeks", "days", "hours", "minutes"],
+    };
+    render(<GroupsManager {...props} />);
+    await screen.findByText("c6scriab");
+  });
+
+  it("is case-insensitive by default", () => {
+    const groupSearch = screen.getByRole("textbox", {
+      name: `${I18n.t("search")} ${I18n.t("activerecord.models.group.one")}`,
+    });
+    fireEvent.change(groupSearch, {target: {value: "C6"}});
+
+    expect(screen.getByText("c6scriab")).toBeInTheDocument();
+    expect(screen.queryByText("group2")).not.toBeInTheDocument();
+  });
+
+  it("matches case-insensitively when given exact case", () => {
+    const groupSearch = screen.getByRole("textbox", {
+      name: `${I18n.t("search")} ${I18n.t("activerecord.models.group.one")}`,
+    });
+    fireEvent.change(groupSearch, {target: {value: "c6"}});
+
+    expect(screen.getByText("c6scriab")).toBeInTheDocument();
+    expect(screen.queryByText("group2")).not.toBeInTheDocument();
+  });
+
+  it("becomes case-sensitive when the toggle is checked", () => {
+    fireEvent.click(screen.getByTestId("group_name_case_sensitive"));
+
+    const groupSearch = screen.getByRole("textbox", {
+      name: `${I18n.t("search")} ${I18n.t("activerecord.models.group.one")}`,
+    });
+    fireEvent.change(groupSearch, {target: {value: "C6"}});
+
+    expect(screen.queryByText("c6scriab")).not.toBeInTheDocument();
+    expect(screen.queryByText("group2")).not.toBeInTheDocument();
+  });
+
+  it("returns to case-insensitive when toggled back off", () => {
+    const toggle = screen.getByTestId("group_name_case_sensitive");
+    fireEvent.click(toggle); // on
+    fireEvent.click(toggle); // off again
+
+    const groupSearch = screen.getByRole("textbox", {
+      name: `${I18n.t("search")} ${I18n.t("activerecord.models.group.one")}`,
+    });
+    fireEvent.change(groupSearch, {target: {value: "C6"}});
+
+    expect(screen.getByText("c6scriab")).toBeInTheDocument();
+    expect(screen.queryByText("group2")).not.toBeInTheDocument();
+  });
+});

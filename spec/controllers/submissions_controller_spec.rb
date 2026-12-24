@@ -61,11 +61,102 @@ describe SubmissionsController do
     end
   end
 
+  shared_examples 'html content types' do
+    shared_examples 'html content' do
+      it 'is successful' do
+        subject
+        expect(response).to have_http_status(:success)
+      end
+
+      it 'renders the correct template' do
+        expect(subject).to render_template('html_content')
+      end
+    end
+
+    context 'a jupyter-notebook file',
+            skip: Rails.application.config.nbconvert_enabled ? false : 'nbconvert disabled' do
+      let(:filename) { 'example.ipynb' }
+
+      it_behaves_like 'html content'
+    end
+
+    context 'a jupyter-notebook file with widgets',
+            skip: Rails.application.config.nbconvert_enabled ? false : 'nbconvert disabled' do
+      render_views
+      let(:filename) { 'example_widgets.ipynb' }
+
+      it 'renders without widgets' do
+        subject
+        expect(response.body).not_to include("KeyError: 'state'")
+      end
+
+      it_behaves_like 'html content'
+    end
+
+    context 'an rmarkdown file',
+            skip: Rails.application.config.rmd_convert_enabled ? false : 'rmd_convert_enabled not set to true' do
+      let(:filename) { 'example.Rmd' }
+
+      it_behaves_like 'html content'
+    end
+  end
+
   before do
     stub_const('SAMPLE_FILE_CONTENT', 'sample file content'.freeze)
     stub_const('SAMPLE_ERROR_MESSAGE', 'sample error message'.freeze)
     stub_const('SAMPLE_COMMENT', 'sample comment'.freeze)
     stub_const('SAMPLE_FILE_NAME', 'file.java'.freeze)
+  end
+
+  describe '#browse title for a peer review assignment' do
+    render_views
+
+    it 'escapes the short identifier of the parent assignment' do
+      parent = create(:assignment_with_peer_review)
+      parent.update_column(:short_identifier, '<b>A1</b>')
+      get_as create(:instructor, course: parent.course), :browse,
+             params: { course_id: parent.course.id, assignment_id: parent.pr_assignment.id }, format: 'html'
+
+      expect(response).to have_http_status(:ok)
+      expect(response.parsed_body.css('b').map(&:text)).not_to include('A1')
+    end
+  end
+
+  describe '#browse assigned-submissions filter' do
+    render_views
+
+    subject(:send_request) do
+      get_as role, :browse, params: { course_id: course.id, assignment_id: assignment.id }, format: 'html'
+    end
+
+    let(:course) { create(:course) }
+    let(:role) { create(:instructor, course: course) }
+    let(:assignment) { create(:assignment, course: course) }
+
+    context 'when the instructor is assigned to this assignment' do
+      before do
+        grouping = create(:grouping, assignment: assignment)
+        create(:ta_membership, grouping: grouping, role: role)
+        send_request
+      end
+
+      it 'enables the assigned-submissions filter' do
+        expect(response.body).to match(/can_view_assigned_submissions_only:\s+true/)
+      end
+    end
+
+    context 'when the instructor is assigned only to another assignment' do
+      before do
+        other_assignment = create(:assignment, course: course)
+        grouping = create(:grouping, assignment: other_assignment)
+        create(:ta_membership, grouping: grouping, role: role)
+        send_request
+      end
+
+      it 'does not enable the assigned-submissions filter' do
+        expect(response.body).to match(/can_view_assigned_submissions_only:\s+false/)
+      end
+    end
   end
 
   describe 'A student working alone' do
@@ -166,8 +257,8 @@ describe SubmissionsController do
               params: { course_id: course.id, assignment_id: @assignment.id, new_files: [invalid_file] }
 
       expect(response).to have_http_status :ok
-      sample_warning_message = I18n.t('student.submission.file_extension_mismatch', extension: file_extension)
-      flash[:warning] = I18n.t('student.submission.file_extension_mismatch', extension: file_extension)
+      sample_warning_message = I18n.t('submissions.student.file_extension_mismatch', extension: file_extension)
+      flash[:warning] = I18n.t('submissions.student.file_extension_mismatch', extension: file_extension)
       expect(flash[:warning]).to eq sample_warning_message
 
       # Check to see if the file was added
@@ -194,7 +285,7 @@ describe SubmissionsController do
       post_as @student, :update_files,
               params: { course_id: course.id, assignment_id: @assignment.id, new_folders: [dir], path: '/' }
 
-      expect(response).to have_http_status :unprocessable_entity
+      expect(response).to have_http_status :unprocessable_content
       expect(Dir).not_to exist(File.join(@grouping.group.repo_path, @grouping.assignment.repository_folder,
                                          dir))
     end
@@ -204,7 +295,7 @@ describe SubmissionsController do
               params: { course_id: course.id, assignment_id: @assignment.id,
                         delete_files: ['../../../../../LICENSE'], path: '/' }
 
-      expect(response).to have_http_status :unprocessable_entity
+      expect(response).to have_http_status :unprocessable_content
       expect(File).to exist(
         File.expand_path(File.join(@grouping.group.repo_path, '../../../../../LICENSE'))
       )
@@ -215,7 +306,7 @@ describe SubmissionsController do
               params: { course_id: course.id, assignment_id: @assignment.id,
                         delete_folders: ['../../../../../doc'], path: '/' }
 
-      expect(response).to have_http_status :unprocessable_entity
+      expect(response).to have_http_status :unprocessable_content
       expect(Dir).to exist(
         File.expand_path(File.join(@grouping.group.repo_path, '../../../../../doc'))
       )
@@ -380,7 +471,7 @@ describe SubmissionsController do
         post_as @student, :update_files,
                 params: { course_id: course.id, assignment_id: @assignment.id, new_files: [file1, file2] }
 
-        expect(response).to have_http_status :unprocessable_entity
+        expect(response).to have_http_status :unprocessable_content
 
         # Check to see if the file was added
         @grouping.group.access_repo do |repo|
@@ -456,7 +547,7 @@ describe SubmissionsController do
           post_as @student, :update_files,
                   params: { course_id: course.id, assignment_id: @assignment.id,
                             new_folders: ['bad_folder'] }
-          expect(response).to have_http_status :unprocessable_entity
+          expect(response).to have_http_status :unprocessable_content
         end
 
         it 'does not commit the non required directory' do
@@ -470,7 +561,7 @@ describe SubmissionsController do
           post_as @student, :update_files,
                   params: { course_id: course.id, assignment_id: @assignment.id,
                             new_folders: ['bad_folder/bad_subdirectory'] }
-          expect(response).to have_http_status :unprocessable_entity
+          expect(response).to have_http_status :unprocessable_content
         end
 
         it 'does not commit a non required subdirectory' do
@@ -532,14 +623,14 @@ describe SubmissionsController do
         post_as @student, :update_files,
                 params: { course_id: course.id, assignment_id: @assignment.id,
                           new_files: ['.git'] }
-        expect(response).to have_http_status :unprocessable_entity
+        expect(response).to have_http_status :unprocessable_content
       end
 
       it 'should not be allowed in a zip file' do
         zip_file = fixture_file_upload('test_zip_git_file.zip', 'application/zip')
         post_as @student, :update_files,
                 params: { course_id: course.id, assignment_id: @assignment.id, new_files: [zip_file], unzip: unzip }
-        expect(response).to have_http_status :unprocessable_entity
+        expect(response).to have_http_status :unprocessable_content
       end
 
       it 'should not create a .git file in the repo' do
@@ -561,14 +652,14 @@ describe SubmissionsController do
         post_as @student, :update_files,
                 params: { course_id: course.id, assignment_id: @assignment.id,
                           new_folders: ['.git'] }
-        expect(response).to have_http_status :unprocessable_entity
+        expect(response).to have_http_status :unprocessable_content
       end
 
       it 'should not be allowed in a zip file' do
         zip_file = fixture_file_upload('test_zip_git_folder.zip', 'application/zip')
         post_as @student, :update_files,
                 params: { course_id: course.id, assignment_id: @assignment.id, new_files: [zip_file], unzip: unzip }
-        expect(response).to have_http_status :unprocessable_entity
+        expect(response).to have_http_status :unprocessable_content
       end
 
       it 'should not create a .git directory in the repo' do
@@ -800,30 +891,31 @@ describe SubmissionsController do
         result.save
         submission.save
       end
+      create(:ta_membership, role: grader, grouping: @grouping1)
     end
 
     describe '#set_resulting_marking_state' do
-      let(:role) { create(:ta) }
+      let(:role) { grader }
       let(:grouping) { @grouping1 }
 
       it_behaves_like 'An authorized instructor and grader accessing #set_result_marking_state'
     end
 
     it 'should be able to access the repository browser.' do
-      revision_identifier = Grouping.last.group.access_repo { |repo| repo.get_latest_revision.revision_identifier }
+      revision_identifier = @grouping1.group.access_repo { |repo| repo.get_latest_revision.revision_identifier }
       get_as grader,
              :repo_browser,
-             params: { course_id: course.id, assignment_id: @assignment.id, grouping_id: Grouping.last.id,
+             params: { course_id: course.id, assignment_id: @assignment.id, grouping_id: @grouping1.id,
                        revision_identifier: revision_identifier,
                        path: '/' }
       expect(subject).to respond_with(:success)
     end
 
     it 'should render with the assignment_content layout' do
-      revision_identifier = Grouping.last.group.access_repo { |repo| repo.get_latest_revision.revision_identifier }
+      revision_identifier = @grouping1.group.access_repo { |repo| repo.get_latest_revision.revision_identifier }
       get_as grader,
              :repo_browser,
-             params: { course_id: course.id, assignment_id: @assignment.id, grouping_id: Grouping.last.id,
+             params: { course_id: course.id, assignment_id: @assignment.id, grouping_id: @grouping1.id,
                        revision_identifier: revision_identifier,
                        path: '/' }
       expect(response).to render_template('layouts/assignment_content')
@@ -1025,6 +1117,8 @@ describe SubmissionsController do
         let(:role) { create(:ta) }
         let(:grouping) { @grouping }
 
+        before { create(:ta_membership, role: role, grouping: grouping) }
+
         it_behaves_like 'An authorized instructor and grader accessing #set_result_marking_state'
       end
 
@@ -1085,58 +1179,82 @@ describe SubmissionsController do
             repo.commit(txn)
           end
           @assignment.update!(due_date: 1.week.ago)
-          allow(SubmissionsJob).to receive(:perform_later) { Struct.new(:job_id).new('1') }
         end
 
         it 'should collect all groupings when override is true' do
           enqueuing_user = @instructor.user
-          expect(SubmissionsJob).to receive(:perform_later).with(
+          expect do
+            post_as @instructor, :collect_submissions, params: { course_id: course.id,
+                                                                 assignment_id: @assignment.id,
+                                                                 groupings: [@grouping.id, uncollected_grouping.id],
+                                                                 override: true }
+          end.to have_performed_job(SubmissionsJob).with(
             array_including(@grouping, uncollected_grouping),
             enqueuing_user: enqueuing_user,
             notify_socket: true,
             collection_dates: hash_including,
             collect_current: false,
             apply_late_penalty: false,
-            retain_existing_grading: false
+            retain_existing_grading: false,
+            assign_zero_to_empty: false
           )
-          post_as @instructor, :collect_submissions, params: { course_id: course.id,
-                                                               assignment_id: @assignment.id,
-                                                               groupings: [@grouping.id, uncollected_grouping.id],
-                                                               override: true }
         end
 
         it 'should retain existing grading data on all groupings when override and retain_existing_grading are true' do
           enqueuing_user = @instructor.user
-          expect(SubmissionsJob).to receive(:perform_later).with(
+          expect do
+            post_as @instructor, :collect_submissions, params: { course_id: course.id,
+                                                                 assignment_id: @assignment.id,
+                                                                 groupings: [@grouping.id, uncollected_grouping.id],
+                                                                 override: true, retain_existing_grading: true }
+          end.to have_performed_job(SubmissionsJob).with(
             array_including(@grouping, uncollected_grouping),
             enqueuing_user: enqueuing_user,
             notify_socket: true,
             collection_dates: hash_including,
             collect_current: false,
             apply_late_penalty: false,
-            retain_existing_grading: true
+            retain_existing_grading: true,
+            assign_zero_to_empty: false
           )
-          post_as @instructor, :collect_submissions, params: { course_id: course.id,
-                                                               assignment_id: @assignment.id,
-                                                               groupings: [@grouping.id, uncollected_grouping.id],
-                                                               override: true, retain_existing_grading: true }
+        end
+
+        it 'should assign a grade of zero to empty submissions when assign_zero_to_empty is true' do
+          enqueuing_user = @instructor.user
+          expect do
+            post_as @instructor, :collect_submissions, params: { course_id: course.id,
+                                                                 assignment_id: @assignment.id,
+                                                                 groupings: [@grouping.id, uncollected_grouping.id],
+                                                                 override: true, assign_zero_to_empty: true }
+          end.to have_performed_job(SubmissionsJob).with(
+            array_including(@grouping, uncollected_grouping),
+            enqueuing_user: enqueuing_user,
+            notify_socket: true,
+            collection_dates: hash_including,
+            collect_current: false,
+            apply_late_penalty: false,
+            retain_existing_grading: false,
+            assign_zero_to_empty: true
+          )
         end
 
         it 'should collect the uncollected grouping only when override is false' do
           enqueuing_user = @instructor.user
-          expect(SubmissionsJob).to receive(:perform_later).with(
+          expect do
+            post_as @instructor, :collect_submissions, params: { course_id: course.id,
+                                                                 assignment_id: @assignment.id,
+                                                                 groupings: [@grouping.id, uncollected_grouping.id],
+                                                                 override: false }
+          end.to have_performed_job(SubmissionsJob).with(
             [uncollected_grouping],
             enqueuing_user: enqueuing_user,
             notify_socket: true,
             collection_dates: hash_including,
             collect_current: false,
             apply_late_penalty: false,
-            retain_existing_grading: false
+            retain_existing_grading: false,
+            assign_zero_to_empty: false
           )
-          post_as @instructor, :collect_submissions, params: { course_id: course.id,
-                                                               assignment_id: @assignment.id,
-                                                               groupings: [@grouping.id, uncollected_grouping.id],
-                                                               override: false }
         end
       end
 
@@ -1463,65 +1581,65 @@ describe SubmissionsController do
 
       describe '#zip_groupings_files' do
         it 'should be able to download all groups\' submissions' do
-          expect(DownloadSubmissionsJob).to receive(:perform_later) do |grouping_ids, _zip_file, _assignment_id|
-            expect(grouping_ids).to match_array(grouping_ids)
-            DownloadSubmissionsJob.new
-          end
-          post_as @instructor, :zip_groupings_files,
-                  params: { course_id: course.id, assignment_id: assignment.id, groupings: grouping_ids }
+          expect do
+            post_as @instructor, :zip_groupings_files,
+                    params: { course_id: course.id, assignment_id: assignment.id, groupings: grouping_ids }
+          end.to(have_enqueued_job(DownloadSubmissionsJob).with do |gids, _zip_file, _assignment_id|
+            expect(gids).to match_array(grouping_ids)
+          end)
           expect(subject).to respond_with(:success)
         end
 
         it 'should be able to download a subset of the submissions' do
           subset = grouping_ids[0...2]
-          expect(DownloadSubmissionsJob).to receive(:perform_later) do |grouping_ids, _zip_file, _assignment_id|
-            expect(grouping_ids).to match_array(subset)
-            DownloadSubmissionsJob.new
-          end
-          post_as @instructor, :zip_groupings_files,
-                  params: { course_id: course.id, assignment_id: assignment.id, groupings: subset }
+          expect do
+            post_as @instructor, :zip_groupings_files,
+                    params: { course_id: course.id, assignment_id: assignment.id, groupings: subset }
+          end.to(have_enqueued_job(DownloadSubmissionsJob).with do |gids, _zip_file, _assignment_id|
+            expect(gids).to match_array(subset)
+          end)
           expect(subject).to respond_with(:success)
         end
 
         it 'should - as Ta - be not able to download all groups\' submissions when unassigned' do
-          expect(DownloadSubmissionsJob).to receive(:perform_later) do |grouping_ids, _zip_file, _assignment_id|
-            expect(grouping_ids).to be_empty
-            DownloadSubmissionsJob.new
-          end
-          post_as unassigned_ta, :zip_groupings_files,
-                  params: { course_id: course.id, assignment_id: assignment.id, groupings: grouping_ids }
+          expect do
+            post_as unassigned_ta, :zip_groupings_files,
+                    params: { course_id: course.id, assignment_id: assignment.id, groupings: grouping_ids }
+          end.to(have_enqueued_job(DownloadSubmissionsJob).with do |gids, _zip_file, _assignment_id|
+            expect(gids).to be_empty
+          end)
           expect(subject).to respond_with(:success)
         end
 
         it 'should - as Ta - be able to download all groups\' submissions when assigned' do
-          expect(DownloadSubmissionsJob).to receive(:perform_later) do |gids, _zip_file, _assignment_id|
+          expect do
+            post_as assigned_ta, :zip_groupings_files,
+                    params: { course_id: course.id, assignment_id: assignment.id, groupings: grouping_ids }
+          end.to(have_enqueued_job(DownloadSubmissionsJob).with do |gids, _zip_file, _assignment_id|
             expect(gids).to match_array(grouping_ids)
-            DownloadSubmissionsJob.new
-          end
-          post_as assigned_ta, :zip_groupings_files,
-                  params: { course_id: course.id, assignment_id: assignment.id, groupings: grouping_ids }
+          end)
           expect(subject).to respond_with(:success)
         end
 
         it 'should create a zip file named after the current role and the assignment' do
-          expect(DownloadSubmissionsJob).to receive(:perform_later) do |_grouping_ids, zip_file, _assignment_id|
+          expect do
+            post_as @instructor, :zip_groupings_files,
+                    params: { course_id: course.id, assignment_id: assignment.id, groupings: grouping_ids }
+          end.to(have_enqueued_job(DownloadSubmissionsJob).with do |_grouping_ids, zip_file, _assignment_id|
             expect(zip_file).to include(assignment.short_identifier)
             expect(zip_file).to include(@instructor.user_name)
-            DownloadSubmissionsJob.new
-          end
-          post_as @instructor, :zip_groupings_files,
-                  params: { course_id: course.id, assignment_id: assignment.id, groupings: grouping_ids }
+          end)
           expect(subject).to respond_with(:success)
         end
 
         it 'should pass the print parameter to DownloadSubmissionsJob when given' do
-          expect(DownloadSubmissionsJob).to receive(:perform_later) do |_gids, _zip_file, _assignment_id, _course_id,
-                                                                        kwargs|
+          expect do
+            post_as assigned_ta, :zip_groupings_files,
+                    params: { course_id: course.id, assignment_id: assignment.id,
+                              groupings: grouping_ids, print: 'true' }
+          end.to(have_enqueued_job(DownloadSubmissionsJob).with do |*, kwargs|
             expect(kwargs[:print]).to be true
-            DownloadSubmissionsJob.new
-          end
-          post_as assigned_ta, :zip_groupings_files,
-                  params: { course_id: course.id, assignment_id: assignment.id, groupings: grouping_ids, print: 'true' }
+          end)
           expect(subject).to respond_with(:success)
         end
       end
@@ -1589,26 +1707,18 @@ describe SubmissionsController do
                                                   grouping_id: grouping.id }
         end
 
-        let(:redirect_location) do
-          html_content_course_assignment_submissions_url(course_id: course.id,
-                                                         assignment_id: assignment.id,
-                                                         file_name: 'example.ipynb',
-                                                         grouping_id: grouping.id)
-        end
-
         context 'and the python dependencies are installed' do
           before { allow(Rails.application.config).to receive(:nbconvert_enabled).and_return(true) }
 
-          it 'should redirect to "html_content"' do
-            expect(subject).to redirect_to(redirect_location)
-          end
+          it_behaves_like 'html content types'
         end
 
         context 'and the python dependencies are not installed' do
           before { allow(Rails.application.config).to receive(:nbconvert_enabled).and_return(false) }
 
-          it 'should redirect to "html_content"' do
-            expect(subject).not_to redirect_to(redirect_location)
+          it 'should respond with the raw file contents' do
+            subject
+            expect(response.body).to eq(File.read(file3))
           end
         end
       end
@@ -1622,26 +1732,18 @@ describe SubmissionsController do
                                                   grouping_id: grouping.id }
         end
 
-        let(:redirect_location) do
-          html_content_course_assignment_submissions_url(course_id: course.id,
-                                                         assignment_id: assignment.id,
-                                                         file_name: 'example.Rmd',
-                                                         grouping_id: grouping.id)
-        end
-
         context 'and the rmd_convert_enabled flag is true' do
           before { allow(Rails.application.config).to receive(:rmd_convert_enabled).and_return(true) }
 
-          it 'should redirect to "html_content"' do
-            expect(subject).to redirect_to(redirect_location)
-          end
+          it_behaves_like 'html content types'
         end
 
         context 'and the rmd_convert_enabled flag is false' do
           before { allow(Rails.application.config).to receive(:rmd_convert_enabled).and_return(false) }
 
-          it 'should not redirect to "html_content"' do
-            expect(subject).not_to redirect_to(redirect_location)
+          it 'should respond with the raw file contents' do
+            subject
+            expect(response.body).to eq(File.read(file5))
           end
         end
       end
@@ -1731,127 +1833,82 @@ describe SubmissionsController do
         end
       end
     end
-  end
 
-  describe '#html_content' do
-    let(:assignment) { create(:assignment) }
-    let(:instructor) { create(:instructor) }
-    let(:grouping) { create(:grouping_with_inviter, assignment: assignment) }
-    let(:file) { fixture_file_upload(filename) }
-    let(:submission) { submit_file(assignment, grouping, file.original_filename, file.read) }
+    context 'when the file is rendered as HTML' do
+      let(:assignment) { create(:assignment) }
+      let(:instructor) { create(:instructor) }
+      let(:grouping) { create(:grouping_with_inviter, assignment: assignment) }
+      let(:file) { fixture_file_upload(filename) }
+      let(:submission) { submit_file(assignment, grouping, file.original_filename, file.read) }
 
-    shared_examples 'html content types' do
-      shared_examples 'html content' do
-        it 'is successful' do
-          subject
-          expect(response).to have_http_status(:success)
+      context 'when called with a revision identifier' do
+        subject do
+          get_as instructor, :download, params: { course_id: course.id,
+                                                  assignment_id: assignment.id,
+                                                  file_name: filename,
+                                                  preview: true,
+                                                  grouping_id: grouping.id,
+                                                  revision_identifier: submission.revision_identifier }
         end
 
-        it 'renders the correct template' do
-          expect(subject).to render_template('html_content')
+        it_behaves_like 'html content types'
+      end
+
+      context 'when called with an invalid path for multiple file types' do
+        before { allow(Rails.application.config).to receive(:rmd_convert_enabled).and_return(true) }
+
+        ['example.ipynb', 'example.Rmd'].each do |test_filename|
+          context "when the file is #{test_filename}" do
+            subject do
+              get_as instructor, :download, params: { course_id: course.id,
+                                                      assignment_id: assignment.id,
+                                                      file_name: filename,
+                                                      preview: true,
+                                                      grouping_id: grouping.id,
+                                                      revision_identifier: submission.revision_identifier,
+                                                      path: '../..' }
+            end
+
+            let(:filename) { test_filename }
+
+            it 'flashes an error message' do
+              subject
+              expect(flash[:error]).to have_message(I18n.t('errors.invalid_path'))
+            end
+          end
         end
       end
 
-      context 'a jupyter-notebook file',
-              skip: Rails.application.config.nbconvert_enabled ? false : 'nbconvert dependencies not installed' do
-        let(:filename) { 'example.ipynb' }
-
-        it_behaves_like 'html content'
-      end
-
-      context 'a jupyter-notebook file with widgets',
-              skip: Rails.application.config.nbconvert_enabled ? false : 'nbconvert dependencies not installed' do
+      context 'where there is an invalid Jupyter notebook content' do
         render_views
-        let(:filename) { 'example_widgets.ipynb' }
+        let(:filename) { 'pdf_with_ipynb_extension.ipynb' }
 
-        it 'renders without widgets' do
-          subject
-          expect(response.body).not_to include("KeyError: 'state'")
-        end
-
-        it_behaves_like 'html content'
-      end
-
-      context 'an rmarkdown file',
-              skip: Rails.application.config.rmd_convert_enabled ? false : 'rmd_convert_enabled not set to true' do
-        let(:filename) { 'example.Rmd' }
-
-        it_behaves_like 'html content'
-      end
-    end
-
-    context 'called with a collected submission' do
-      subject do
-        get_as instructor, :html_content,
-               params: { course_id: course.id, assignment_id: assignment.id, select_file_id: submission_file.id }
-      end
-
-      let(:submission_file) { create(:submission_file, submission: submission, filename: filename) }
-
-      it_behaves_like 'html content types'
-    end
-
-    context 'called with a revision identifier' do
-      subject do
-        get_as instructor, :html_content, params: { course_id: course.id,
-                                                    assignment_id: assignment.id,
-                                                    file_name: filename,
-                                                    grouping_id: grouping.id,
-                                                    revision_identifier: submission.revision_identifier }
-      end
-
-      it_behaves_like 'html content types'
-    end
-
-    context 'called with an invalid path for multiple file types' do
-      ['example.ipynb', 'example.Rmd'].each do |test_filename|
-        context "when the file is #{test_filename}" do
-          subject do
-            get_as instructor, :html_content, params: { course_id: course.id,
-                                                        assignment_id: assignment.id,
-                                                        file_name: filename,
-                                                        grouping_id: grouping.id,
-                                                        revision_identifier: submission.revision_identifier,
-                                                        path: '../..' }
-          end
-
-          let(:filename) { test_filename }
-
-          it 'flashes an error message' do
-            subject
-            expect(flash[:error]).to have_message(I18n.t('errors.invalid_path'))
-          end
+        it 'should display an invalid Jupyter notebook content error message' do
+          get_as instructor, :download, params: { course_id: course.id,
+                                                  assignment_id: assignment.id,
+                                                  file_name: filename,
+                                                  preview: true,
+                                                  grouping_id: grouping.id,
+                                                  revision_identifier: submission.revision_identifier }
+          expect(response.body).to include(I18n.t('submissions.invalid_jupyter_notebook_content'))
         end
       end
-    end
 
-    context 'where there is an invalid Jupyter notebook content' do
-      render_views
-      let(:filename) { 'pdf_with_ipynb_extension.ipynb' }
+      context 'where there is an invalid rmarkdown content' do
+        before { allow(Rails.application.config).to receive(:rmd_convert_enabled).and_return(true) }
 
-      it 'should display an invalid Jupyter notebook content error message' do
-        get_as instructor, :html_content, params: { course_id: course.id,
-                                                    assignment_id: assignment.id,
-                                                    file_name: filename,
-                                                    preview: true,
-                                                    grouping_id: grouping.id,
-                                                    revision_identifier: submission.revision_identifier }
-        expect(response.body).to include(I18n.t('submissions.invalid_jupyter_notebook_content'))
-      end
-    end
+        render_views
+        let(:filename) { 'pdf_with_rmd_extension.Rmd' }
 
-    context 'where there is an invalid rmarkdown content' do
-      render_views
-      let(:filename) { 'pdf_with_rmd_extension.Rmd' }
-
-      it 'should display a cannot display content error message' do
-        get_as instructor, :html_content, params: { course_id: course.id,
-                                                    assignment_id: assignment.id,
-                                                    file_name: filename,
-                                                    preview: true,
-                                                    grouping_id: grouping.id,
-                                                    revision_identifier: submission.revision_identifier }
-        expect(response.body).to include(I18n.t('submissions.invalid_rmd_content'))
+        it 'should display a cannot display content error message' do
+          get_as instructor, :download, params: { course_id: course.id,
+                                                  assignment_id: assignment.id,
+                                                  file_name: filename,
+                                                  preview: true,
+                                                  grouping_id: grouping.id,
+                                                  revision_identifier: submission.revision_identifier }
+          expect(response.body).to include(I18n.t('submissions.invalid_rmd_content'))
+        end
       end
     end
   end
@@ -1948,6 +2005,87 @@ describe SubmissionsController do
     end
   end
 
+  describe '#set_result_marking_state access' do
+    let(:assignment) { create(:assignment) }
+    let(:groupings) { create_list(:grouping_with_inviter_and_submission, 2, assignment: assignment) }
+    let(:results) { groupings.map(&:current_result) }
+    let(:complete) { Result::MARKING_STATES[:complete] }
+    let(:ta) { create(:ta) }
+    let(:params) do
+      { course_id: course.id, assignment_id: assignment.id, groupings: groupings.map(&:id), marking_state: complete }
+    end
+
+    def marking_states
+      results.map { |result| result.reload.marking_state }
+    end
+
+    it 'denies a TA who grades neither group' do
+      post_as ta, :set_result_marking_state, params: params
+      expect(response).to have_http_status(:forbidden)
+      expect(marking_states).not_to include complete
+    end
+
+    it 'denies a TA who grades one of the two groups, and changes neither' do
+      create(:ta_membership, role: ta, grouping: groupings.first)
+      post_as ta, :set_result_marking_state, params: params
+      expect(response).to have_http_status(:forbidden)
+      expect(marking_states).not_to include complete
+    end
+
+    it 'updates the groups a TA grades' do
+      groupings.each { |grouping| create(:ta_membership, role: ta, grouping: grouping) }
+      post_as ta, :set_result_marking_state, params: params
+      expect(response).to have_http_status(:success)
+      expect(marking_states).to all(eq complete)
+    end
+
+    # Counts the membership reads while a TA who grades +count+ new groups sets their marking state.
+    def membership_queries(count)
+      selected = create_list(:grouping_with_inviter_and_submission, count, assignment: assignment)
+      selected.each { |grouping| create(:ta_membership, role: ta, grouping: grouping) }
+      request_params = params.merge(groupings: selected.map(&:id))
+      queries = []
+      record = ->(*, payload) { queries << payload[:sql] if payload[:sql].match?(/\ASELECT.*memberships/m) }
+      ActiveSupport::Notifications.subscribed(record, 'sql.active_record') do
+        post_as ta, :set_result_marking_state, params: request_params
+      end
+      expect(response).to have_http_status(:success)
+      queries.size
+    end
+
+    it 'checks a TA with the same number of membership queries for any number of groups' do
+      expect(membership_queries(4)).to eq membership_queries(1)
+    end
+
+    it 'updates every group for a TA who manages submissions' do
+      post_as create(:ta, manage_submissions: true), :set_result_marking_state, params: params
+      expect(response).to have_http_status(:success)
+      expect(marking_states).to all(eq complete)
+    end
+
+    context 'with peer reviews' do
+      let(:peer_review) { create(:peer_review) }
+      let(:pr_assignment) { peer_review.result.grouping.assignment.pr_assignment }
+      let(:instructor) { create(:instructor) }
+
+      def post_peer_review(assignment_id)
+        post_as instructor, :set_result_marking_state,
+                params: { course_id: course.id, assignment_id: assignment_id, peer_reviews: [peer_review.id],
+                          marking_state: complete }
+      end
+
+      it 'updates a peer review of this assignment' do
+        post_peer_review(pr_assignment.id)
+        expect(peer_review.result.reload.marking_state).to eq complete
+      end
+
+      it 'skips a peer review of another assignment' do
+        post_peer_review(create(:peer_review_assignment).id)
+        expect(peer_review.result.reload.marking_state).not_to eq complete
+      end
+    end
+  end
+
   describe '#run_tests' do
     let(:assignment) { create(:assignment) }
     let(:instructor) { create(:instructor) }
@@ -1977,6 +2115,27 @@ describe SubmissionsController do
       it 'does not enqueue an AutotestRunJob' do
         params = { course_id: assignment.course_id, assignment_id: assignment.id, groupings: [grouping.id] }
         expect { post_as instructor, :run_tests, params: params }.not_to have_enqueued_job(AutotestRunJob)
+      end
+    end
+
+    context 'when a TA with run_tests permission runs the tests' do
+      let(:assignment) { create(:assignment_with_test_groups_instructor_runnable) }
+      let(:ta) { create(:ta, run_tests: true) }
+      let(:params) { { course_id: assignment.course_id, assignment_id: assignment.id, groupings: [grouping.id] } }
+
+      it 'does not enqueue an AutotestRunJob for a group the TA does not grade' do
+        expect { post_as ta, :run_tests, params: params }.not_to have_enqueued_job(AutotestRunJob)
+        expect(response).to have_http_status(:bad_request)
+      end
+
+      it 'flashes the grades_grouping? failure reason for a group the TA does not grade' do
+        post_as ta, :run_tests, params: params
+        expect(flash[:error]).to have_message(I18n.t('action_policy.policy.ta.grades_grouping?'))
+      end
+
+      it 'enqueues an AutotestRunJob for a group the TA grades' do
+        create(:ta_membership, role: ta, grouping: grouping)
+        expect { post_as ta, :run_tests, params: params }.to have_enqueued_job(AutotestRunJob)
       end
     end
   end
@@ -2066,7 +2225,7 @@ describe SubmissionsController do
                                         max_content_size: SAMPLE_FILE_CONTENT.size - 1 }
         end
 
-        it { expect(response).to have_http_status(:payload_too_large) }
+        it { expect(response).to have_http_status(:content_too_large) }
 
         it 'should have an empty response body' do
           expect(response.body).to be_empty
@@ -2122,54 +2281,66 @@ describe SubmissionsController do
                                         show_in_browser: true }
         end
 
+        before do
+          allow_any_instance_of(SubmissionFile).to receive(:retrieve_file).and_return SAMPLE_FILE_CONTENT
+        end
+
         let(:submission_file) { create(:submission_file, filename: filename, submission: submission) }
 
         context 'file is a jupyter-notebook file' do
           let(:filename) { 'example.ipynb' }
-          let(:redirect_location) do
-            html_content_course_assignment_submissions_path(course,
-                                                            assignment,
-                                                            select_file_id: submission_file.id)
-          end
 
           context 'and the python dependencies are installed' do
+            subject do
+              get_as instructor, :download_file,
+                     params: { course_id: course.id, assignment_id: assignment.id, select_file_id: submission_file.id,
+                               id: submission.id,
+                               show_in_browser: true }
+            end
+
             before { allow(Rails.application.config).to receive(:nbconvert_enabled).and_return(true) }
 
-            it 'should redirect to "html_content"' do
-              expect(subject).to(redirect_to(redirect_location))
-            end
+            it_behaves_like 'html content types'
           end
 
           context 'and the python dependencies are not installed' do
-            before { allow(Rails.application.config).to receive(:nbconvert_enabled).and_return(false) }
+            before do
+              allow(Rails.application.config).to receive(:nbconvert_enabled).and_return(false)
+              allow_any_instance_of(SubmissionFile).to receive(:retrieve_file).and_return SAMPLE_FILE_CONTENT
+            end
 
-            it 'should not redirect to "html_content"' do
-              expect(subject).not_to(redirect_to(redirect_location))
+            it 'should respond with the raw file contents' do
+              subject
+              expect(response.body).to eq SAMPLE_FILE_CONTENT
             end
           end
         end
 
         context 'file is a RMarkdown file' do
           let(:filename) { 'example.Rmd' }
-          let(:redirect_location) do
-            html_content_course_assignment_submissions_path(course,
-                                                            assignment,
-                                                            select_file_id: submission_file.id)
-          end
 
           context 'and the rmd_convert_enabled flag is true' do
+            subject do
+              get_as instructor, :download_file,
+                     params: { course_id: course.id, assignment_id: assignment.id, select_file_id: submission_file.id,
+                               id: submission.id,
+                               show_in_browser: true }
+            end
+
             before { allow(Rails.application.config).to receive(:rmd_convert_enabled).and_return(true) }
 
-            it 'should redirect to "html_content"' do
-              expect(subject).to redirect_to(redirect_location)
-            end
+            it_behaves_like 'html content types'
           end
 
           context 'and the rmd_convert_enabled flag is false' do
-            before { allow(Rails.application.config).to receive(:rmd_convert_enabled).and_return(false) }
+            before do
+              allow(Rails.application.config).to receive(:rmd_convert_enabled).and_return(false)
+              allow_any_instance_of(SubmissionFile).to receive(:retrieve_file).and_return SAMPLE_FILE_CONTENT
+            end
 
-            it 'should not redirect to "html_content"' do
-              expect(subject).not_to redirect_to(redirect_location)
+            it 'should respond with the raw file contents' do
+              subject
+              expect(response.body).to eq SAMPLE_FILE_CONTENT
             end
           end
         end
@@ -2527,6 +2698,93 @@ describe SubmissionsController do
       it 'redirects to the original result view' do
         expect(response).to redirect_to view_marks_course_result_path(course_id: assignment.course_id,
                                                                       id: submission.get_original_result.id)
+      end
+    end
+  end
+
+  describe 'accessing the files of a grouping' do
+    file_actions = { repo_browser: [:get_as, {}],
+                     revisions: [:get_as, {}],
+                     populate_file_manager: [:get_as, {}],
+                     download: [:get_as, { file_name: 'file.txt' }],
+                     downloads: [:get_as, {}],
+                     update_files: [:post_as, { delete_files: ['file.txt'] }] }
+
+    let(:assignment) { create(:assignment) }
+    let(:course) { assignment.course }
+    let(:grouping) { create(:grouping_with_inviter, assignment: assignment) }
+    let(:base_params) { { course_id: course.id, assignment_id: assignment.id, grouping_id: grouping.id } }
+
+    before { submit_file(assignment, grouping, 'file.txt', 'content') }
+
+    def latest_revision
+      grouping.access_repo { |repo| repo.get_latest_revision.revision_identifier }
+    end
+
+    shared_examples 'file access' do |status|
+      file_actions.each do |action, (method, params)|
+        it "responds with #{status} to ##{action}" do
+          public_send(method, role, action, params: base_params.merge(params))
+          expect(response).to have_http_status status
+        end
+      end
+    end
+
+    context 'as a ta that cannot manage submissions and is not assigned to the grouping' do
+      let(:role) { create(:ta) }
+
+      it_behaves_like 'file access', :forbidden
+
+      it 'does not delete files' do
+        expect { post_as role, :update_files, params: base_params.merge(delete_files: ['file.txt']) }
+          .not_to(change { latest_revision })
+      end
+
+      it 'does not add files' do
+        new_files = [fixture_file_upload('Shapes.java', 'text/java')]
+        expect { post_as role, :update_files, params: base_params.merge(new_files: new_files) }
+          .not_to(change { latest_revision })
+      end
+
+      it 'does not add folders' do
+        expect { post_as role, :update_files, params: base_params.merge(new_folders: ['new_folder']) }
+          .not_to(change { latest_revision })
+      end
+
+      it 'does not render a notebook preview' do
+        allow(Rails.application.config).to receive(:nbconvert_enabled).and_return(true)
+        expect(controller).not_to receive(:html_content)
+        get_as role, :download, params: base_params.merge(file_name: 'example.ipynb', preview: true)
+        expect(response).to have_http_status :forbidden
+      end
+    end
+
+    context 'as a ta assigned to another grouping' do
+      let(:role) { create(:ta_membership, grouping: create(:grouping, assignment: assignment)).role }
+
+      it_behaves_like 'file access', :forbidden
+    end
+
+    context 'as a ta assigned to the grouping' do
+      let(:role) { create(:ta_membership, grouping: grouping).role }
+
+      it_behaves_like 'file access', :ok
+    end
+
+    context 'as a ta that can manage submissions' do
+      let(:role) { create(:ta, manage_submissions: true) }
+
+      it_behaves_like 'file access', :ok
+    end
+
+    context 'as a student passing the id of another grouping' do
+      let(:other_grouping) { create(:grouping_with_inviter, assignment: assignment) }
+
+      before { submit_file(assignment, other_grouping, 'other.txt', 'other content') }
+
+      it 'downloads a file from their own grouping' do
+        get_as other_grouping.inviter, :download, params: base_params.merge(file_name: 'other.txt')
+        expect(response.body).to eq 'other content'
       end
     end
   end

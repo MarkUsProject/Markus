@@ -5,14 +5,9 @@ class ResultsController < ApplicationController
   authorize :criterion_id, through: :criterion_id_param
 
   content_security_policy only: [:edit, :view_marks] do |p|
-    # required because heic2any uses libheif which calls
-    # eval (javascript) and creates an image as a blob.
-    # TODO: remove this when possible
-    p.script_src :self, "'strict-dynamic'", "'unsafe-eval'"
-    p.img_src :self, :blob
-    # required because MathJax dynamically changes
-    # style. # TODO: remove this when possible
-    p.style_src :self, "'unsafe-inline'"
+    # blob: is required because heic-convert creates an image as a blob;
+    # data: is for the images that webpack inlines into the compiled CSS
+    p.img_src :self, :blob, :data
     p.frame_src(*SubmissionsController::PERMITTED_IFRAME_SRC)
   end
 
@@ -27,6 +22,7 @@ class ResultsController < ApplicationController
         original_result = remark_submitted ? submission.get_original_result : nil
         is_review = result.is_a_review?
         is_reviewer = current_role.student? && current_role.is_reviewer_for?(assignment.pr_assignment, result)
+        can_view_grader_info = current_role.instructor? || current_role.ta? || is_reviewer
         pr_assignment = is_review ? assignment.pr_assignment : nil
 
         grouping = submission.grouping
@@ -35,7 +31,7 @@ class ResultsController < ApplicationController
           grouping_id: is_reviewer ? nil : submission.grouping_id,
           marking_state: result.marking_state,
           released_to_students: result.released_to_students,
-          detailed_annotations: current_role.instructor? || current_role.ta? || is_reviewer,
+          detailed_annotations: can_view_grader_info,
           revision_identifier: submission.revision_identifier,
           instructor_run: true,
           allow_remarks: is_review ? pr_assignment.allow_remarks : assignment.allow_remarks,
@@ -78,6 +74,7 @@ class ResultsController < ApplicationController
         end
 
         data[:can_release] = allowed_to?(:manage_assessments?, current_role)
+        data[:can_manage_submissions] = allowed_to?(:manage_submissions?, current_role)
 
         # Submission files
         file_data = submission.submission_files.order(:path, :filename).pluck_to_hash(:id, :filename, :path) do |hash|
@@ -98,11 +95,11 @@ class ResultsController < ApplicationController
         end
 
         data[:annotations] = all_annotations.map do |annotation|
-          annotation.get_data(include_creator: current_role.instructor? || current_role.ta? || is_reviewer)
+          annotation.get_data(include_creator: can_view_grader_info)
         end
 
         # Annotation categories
-        if current_role.instructor? || current_role.ta? || is_reviewer
+        if can_view_grader_info
           annotation_categories = AnnotationCategory.visible_categories(is_review ? pr_assignment : assignment,
                                                                         current_role)
                                                     .includes(:annotation_texts)
@@ -155,25 +152,35 @@ class ResultsController < ApplicationController
         else
           criteria_query[:ta_visible] = true
         end
+        # Pre-fetch all rubric levels in one query to avoid N+1
+        rubric_criteria_ids = RubricCriterion.where(**criteria_query).ids
+        all_levels = Level.where(criterion_id: rubric_criteria_ids)
+                          .order(:mark)
+                          .pluck_to_hash(:criterion_id, :name, :description, :mark)
+                          .group_by { |h| h[:criterion_id] }
+
         marks_map = [CheckboxCriterion, FlexibleCriterion, RubricCriterion].flat_map do |klass|
           criteria = klass.where(**criteria_query)
           criteria_info = criteria.pluck_to_hash(*fields)
-          marks_info = criteria.joins(:marks)
-                               .where('marks.result_id': result.id)
-                               .pluck_to_hash(*fields,
-                                              'marks.mark AS mark',
-                                              'marks.override AS override',
-                                              'criteria.bonus AS bonus')
-                               .group_by { |h| h[:id] }
+          marks_relation = criteria.joins(:marks).where('marks.result_id': result.id)
+          marks_fields = [*fields,
+                          'marks.mark as mark',
+                          'marks.override AS override',
+                          'criteria.bonus AS bonus']
+          if can_view_grader_info
+            marks_relation = marks_relation.left_outer_joins(marks: { last_updated_by: :user })
+            marks_fields << 'users.display_name AS last_updated_by'
+          end
+          marks_info = marks_relation.pluck_to_hash(*marks_fields).group_by { |h| h[:id] }
           # adds a criterion type to each of the marks info hashes
           criteria_info.map do |cr|
             info = marks_info[cr[:id]]&.first || cr.merge(mark: nil)
 
-            # adds a levels field to the marks info hash with the same rubric criterion id
+            # Use pre-fetched levels instead of querying per criterion
             if klass == RubricCriterion
-              info[:levels] = Level.where(criterion_id: cr[:id])
-                                   .order(:mark)
-                                   .pluck_to_hash(:name, :description, :mark)
+              info[:levels] = (all_levels[cr[:id]] || []).map do |l|
+                l.except(:criterion_id)
+              end
             end
             info.merge(criterion_type: klass.name)
           end
@@ -217,14 +224,14 @@ class ResultsController < ApplicationController
           data[:grace_token_deductions] =
             submission.grouping
                       .grace_period_deductions
-                      .joins(membership: [role: :user])
+                      .joins(membership: [{ role: :user }])
                       .where('users.user_name': current_user.user_name)
                       .pluck_to_hash(:id, :deduction, 'users.user_name', 'users.display_name')
         else
           data[:grace_token_deductions] =
             submission.grouping
                       .grace_period_deductions
-                      .joins(membership: [role: :user])
+                      .joins(membership: [{ role: :user }])
                       .pluck_to_hash(:id, :deduction, 'users.user_name', 'users.display_name')
         end
 
@@ -235,7 +242,7 @@ class ResultsController < ApplicationController
           data[:assignment_max_mark] = assignment.max_mark
         end
         data[:total] = marks_map.pluck('mark')
-        data[:old_total] = old_marks.values_at(:mark).compact.sum
+        data[:old_total] = original_result&.get_total_mark || 0
 
         # Tags
         all_tags = assignment.tags.pluck_to_hash(:id, :name)
@@ -261,10 +268,8 @@ class ResultsController < ApplicationController
     flash_allowance(:notice, allowed) if @assignment.enable_test
     @authorized = allowed.value
 
-    m_logger = MarkusLogger.instance
-    m_logger.log("User '#{current_role.user_name}' viewed submission (id: #{@submission.id})" \
-                 "of assignment '#{@assignment.short_identifier}' for group '" \
-                 "#{@grouping.group.group_name}'")
+    logger.info(Logging::Messages::VIEWED_SUBMISSION, role_id: current_role.id, submission_id: @submission.id,
+                                                      assignment_id: @assignment.id, group_id: @grouping.group_id)
 
     # Check whether this group made a submission after the final deadline.
     if @grouping.submitted_after_collection_date? && !@assignment.scanned_exam
@@ -306,7 +311,8 @@ class ResultsController < ApplicationController
   def add_tag
     # TODO: this should be in the grouping or tag controller
     result = record
-    tag = Tag.find(params[:tag_id])
+    grouping = result.submission.grouping
+    tag = current_course.tags.where(assessment_id: [grouping.assessment_id, nil]).find(params[:tag_id])
     result.submission.grouping.tags << tag
     head :ok
   end
@@ -314,7 +320,8 @@ class ResultsController < ApplicationController
   def remove_tag
     # TODO: this should be in the grouping or tag controller
     result = record
-    tag = Tag.find(params[:tag_id])
+    grouping = result.submission.grouping
+    tag = current_course.tags.where(assessment_id: [grouping.assessment_id, nil]).find(params[:tag_id])
     result.submission.grouping.tags.destroy(tag)
     head :ok
   end
@@ -343,6 +350,26 @@ class ResultsController < ApplicationController
     render json: { next_result: next_result, next_grouping: next_grouping }
   end
 
+  def get_filtered_grouping_ids
+    filter_data = params[:filterData] || {}
+    limit = params[:limit]&.to_i
+    result = record
+    grouping = result.submission.grouping
+    assignment = grouping.assignment
+
+    if result.is_a_review? && current_role.student? && current_role.is_reviewer_for?(assignment.pr_assignment, result)
+      # For peer reviewers, return the ordered list of peer review result IDs
+      assigned_prs = current_role.grouping_for(assignment.pr_assignment.id).peer_reviews_to_others
+      data = assigned_prs.includes(:result).order(id: :asc).map do |pr|
+        { result_id: pr.result_id, grouping_id: pr.reviewer_id, submission_id: pr.result&.submission_id }
+      end
+      return render json: data
+    end
+
+    data = grouping.get_filtered_ordered_ids(current_role, filter_data, limit: limit)
+    render json: data
+  end
+
   def random_incomplete_submission
     result = record
     grouping = result.submission.grouping
@@ -359,15 +386,9 @@ class ResultsController < ApplicationController
     released_to_students = !@result.released_to_students
     @result.released_to_students = released_to_students
     if @result.save
-      m_logger = MarkusLogger.instance
       assignment = @result.submission.assignment
-      if released_to_students
-        m_logger.log("Marks released for assignment '#{assignment.short_identifier}', ID: '" \
-                     "#{assignment.id}' (for 1 group).")
-      else
-        m_logger.log("Marks unreleased for assignment '#{assignment.short_identifier}', ID: '" \
-                     "#{assignment.id}' (for 1 group).")
-      end
+      logger.info(released_to_students ? Logging::Messages::MARKS_RELEASED : Logging::Messages::MARKS_UNRELEASED,
+                  assignment_id: assignment.id, num_groupings: 1)
     end
     head :ok
   end
@@ -415,7 +436,7 @@ class ResultsController < ApplicationController
     submission = result.submission
     group = submission.grouping.group
     assignment = submission.grouping.assignment
-    mark_value = params[:mark].blank? ? nil : params[:mark].to_f
+    mark_value = params[:mark].presence&.to_f
 
     is_reviewer = current_role.student? && current_role.is_reviewer_for?(assignment.pr_assignment, result)
 
@@ -428,15 +449,11 @@ class ResultsController < ApplicationController
       result_mark.save
     end
 
-    m_logger = MarkusLogger.instance
+    if result_mark.update(mark: mark_value, override: !(mark_value.nil? && result_mark.deductive_annotations_absent?),
+                          last_updated_by: current_role)
 
-    if result_mark.update(mark: mark_value, override: !(mark_value.nil? && result_mark.deductive_annotations_absent?))
-
-      m_logger.log("User '#{current_role.user_name}' updated mark for " \
-                   "submission (id: #{submission.id}) of " \
-                   "assignment #{assignment.short_identifier} for " \
-                   "group #{group.group_name}.",
-                   MarkusLogger::INFO)
+      logger.info(Logging::Messages::MARK_UPDATED, role_id: current_role.id, submission_id: submission.id,
+                                                   assignment_id: assignment.id, group_id: group.id)
 
       if is_reviewer
         reviewer_group = current_role.grouping_for(assignment.pr_assignment.id)
@@ -450,16 +467,13 @@ class ResultsController < ApplicationController
         num_marked: num_marked,
         mark: result_mark.reload.mark,
         mark_override: result_mark.override,
+        last_updated_by: current_role.display_name,
         subtotal: result.get_subtotal,
         total: result.get_total_mark
       }
     else
-      m_logger.log('Error while trying to update mark of submission. ' \
-                   "User: #{current_role.user_name}, " \
-                   "Submission id: #{submission.id}, " \
-                   "Assignment: #{assignment.short_identifier}, " \
-                   "Group: #{group.group_name}.",
-                   MarkusLogger::ERROR)
+      logger.warn(Logging::Messages::MARK_UPDATE_FAILED, role_id: current_role.id, submission_id: submission.id,
+                                                         assignment_id: assignment.id, group_id: group.id)
       render json: result_mark.errors.full_messages.join, status: :bad_request
     end
   end
@@ -541,7 +555,7 @@ class ResultsController < ApplicationController
       if current_role.student?
         @prs = @grouping.peer_reviews.where(results: { released_to_students: true })
       else
-        @reviewer = Grouping.find(params[:reviewer_grouping_id])
+        @reviewer = @assignment.pr_assignment.groupings.find(params[:reviewer_grouping_id])
         @prs = @reviewer.peer_reviews_to_others
       end
 
@@ -572,8 +586,7 @@ class ResultsController < ApplicationController
 
     @host = Rails.application.config.relative_url_root
 
-    m_logger = MarkusLogger.instance
-    m_logger.log("Student '#{current_role.user_name}' viewed results for assignment '#{@assignment.short_identifier}'.")
+    logger.info(Logging::Messages::VIEWED_RESULTS, role_id: current_role.id, assignment_id: @assignment.id)
   end
 
   def add_extra_mark
@@ -631,7 +644,7 @@ class ResultsController < ApplicationController
 
   # Download a csv containing view token and grouping information for the results whose ids are given
   def download_view_tokens
-    data = requested_results.left_outer_joins(grouping: [:group, { accepted_student_memberships: [role: :user] }])
+    data = requested_results.left_outer_joins(grouping: [:group, { accepted_student_memberships: [{ role: :user }] }])
                             .order('groups.group_name')
                             .pluck('groups.group_name',
                                    'users.user_name',

@@ -1,3 +1,27 @@
+# rubocop:disable Layout/LineLength, Lint/RedundantCopDisableDirective
+# == Schema Information
+#
+# Table name: annotation_categories
+#
+#  id                       :integer          not null, primary key
+#  annotation_category_name :text             not null
+#  position                 :integer
+#  created_at               :datetime         not null
+#  updated_at               :datetime         not null
+#  assessment_id            :bigint           not null
+#  flexible_criterion_id    :bigint
+#
+# Indexes
+#
+#  index_annotation_categories_on_assessment_id_and_name  (assessment_id,annotation_category_name) UNIQUE
+#  index_annotation_categories_on_flexible_criterion_id   (flexible_criterion_id)
+#
+# Foreign Keys
+#
+#  fk_annotation_categories_assignments  (assessment_id => assessments.id) ON DELETE => cascade
+#  fk_rails_...                          (flexible_criterion_id => criteria.id)
+#
+# rubocop:enable Layout/LineLength, Lint/RedundantCopDisableDirective
 class AnnotationCategory < ApplicationRecord
   before_update :check_if_marks_released, if: ->(c) {
     changes_to_save.key?('flexible_criterion_id') && c.annotation_texts.exists?
@@ -10,7 +34,7 @@ class AnnotationCategory < ApplicationRecord
   # as it is currently the only way to ensure the annotation_texts do not get destroyed before the callback.
   before_destroy :delete_allowed?
 
-  has_many :annotation_texts, dependent: :destroy
+  has_many :annotation_texts, -> { order(:position, :id) }, dependent: :destroy, inverse_of: :annotation_category
 
   validates :annotation_category_name, presence: true
   validates :annotation_category_name, uniqueness: { scope: :assessment_id }
@@ -95,6 +119,16 @@ class AnnotationCategory < ApplicationRecord
     !self.assignment.released_marks.empty?
   end
 
+  # Sets the positions of this category's annotation texts, whose ids are given by +text_ids+, to match the order of
+  # +text_ids+ (starting from 1). This skips AnnotationText callbacks, so that annotation texts which have been applied
+  # to released results can still be reordered.
+  def update_annotation_text_positions(text_ids)
+    return if text_ids.empty?
+
+    AnnotationText.upsert_all(text_ids.map.with_index(1) { |id, position| { id: id, position: position } },
+                              update_only: :position)
+  end
+
   def assignment_criteria
     return [nil] if self.assignment.nil?
     self.assignment.criteria.where(type: 'FlexibleCriterion').ids + [nil]
@@ -106,14 +140,14 @@ class AnnotationCategory < ApplicationRecord
 
   def delete_allowed?
     if marks_released? && deductive_annotations_exist?
-      errors.add(:base, 'Cannot delete annotation category once deductions have been applied')
+      errors.add(:base, :cannot_delete_annotation)
       throw(:abort)
     end
   end
 
   def check_if_marks_released
     if marks_released?
-      errors.add(:base, I18n.t('activerecord.errors.models.annotation_category.cannot_update_flex'))
+      errors.add(:base, :cannot_update_flex)
       throw(:abort)
     end
   end

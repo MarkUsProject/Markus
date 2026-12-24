@@ -1,4 +1,6 @@
 class SubmissionsJob < ApplicationJob
+  accesses_repositories_in_bulk
+
   def add_warning_messages(messages)
     msg = [status[:warning_message], *messages].compact.join("\n")
     status.update(warning_message: msg)
@@ -8,7 +10,6 @@ class SubmissionsJob < ApplicationJob
   def perform(groupings, apply_late_penalty: true, **options)
     return if groupings.empty?
 
-    m_logger = MarkusLogger.instance
     assignment = groupings.first.assignment
 
     progress.total = groupings.size
@@ -18,8 +19,7 @@ class SubmissionsJob < ApplicationJob
 
       ActiveRecord::Base.transaction do
         original_submission = grouping.current_submission_used
-        m_logger.log("Now collecting: #{assignment.short_identifier} for grouping: " +
-                     grouping.id.to_s)
+        logger.info(Logging::Messages::COLLECTING_SUBMISSION, assignment_id: assignment.id, grouping_id: grouping.id)
         if options[:revision_identifier].nil?
           time = if assignment.scanned_exam? || options[:collect_current]
                    Time.current
@@ -54,6 +54,17 @@ class SubmissionsJob < ApplicationJob
           assignment.submission_rule.apply_submission_rule(new_submission)
         end
 
+        if options[:assign_zero_to_empty] && !options[:retain_existing_grading] && new_submission.is_empty
+          begin
+            result = new_submission.get_latest_result
+            result.create_marks # creates marks for any criteria that don't have one yet
+            result.marks.update_all(mark: 0)
+            result.update!(marking_state: Result::MARKING_STATES[:complete])
+          rescue ActiveRecord::ActiveRecordError => e
+            add_warning_messages("#{grouping.group.group_name}: #{e}")
+          end
+        end
+
         grouping.is_collected = true
         grouping.save
         add_warning_messages(grouping.errors.full_messages) if grouping.errors.present?
@@ -81,6 +92,6 @@ class SubmissionsJob < ApplicationJob
       end
       CollectSubmissionsChannel.broadcast_to(options[:enqueuing_user], message.merge({ update_table: true }))
     end
-    m_logger.log('Submission collection process done')
+    logger.info(Logging::Messages::SUBMISSION_COLLECTION_PROCESS_DONE, assignment_id: assignment&.id)
   end
 end

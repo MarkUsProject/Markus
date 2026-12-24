@@ -1,6 +1,42 @@
 # Assessment is an abstract model used for single-table-inheritance with Assignment and GradeEntryForm
 # It can represent any form of graded work (assignment, test, lab, exam...etc.)
+# rubocop:disable Layout/LineLength, Lint/RedundantCopDisableDirective
+# == Schema Information
+#
+# Table name: assessments
+#
+#  id                   :integer          not null, primary key
+#  description          :string           not null
+#  due_date             :datetime
+#  is_hidden            :boolean          default(TRUE), not null
+#  message              :text             default(""), not null
+#  short_identifier     :string           not null
+#  show_total           :boolean          default(FALSE), not null
+#  type                 :string           not null
+#  visible_on           :datetime
+#  visible_until        :datetime
+#  created_at           :datetime         not null
+#  updated_at           :datetime         not null
+#  course_id            :bigint           not null
+#  parent_assessment_id :integer
+#
+# Indexes
+#
+#  index_assessments_on_course_id                       (course_id)
+#  index_assessments_on_parent_assessment_id            (parent_assessment_id) UNIQUE
+#  index_assessments_on_short_identifier_and_course_id  (short_identifier,course_id) UNIQUE
+#  index_assessments_on_type_and_short_identifier       (type,short_identifier)
+#
+# Foreign Keys
+#
+#  fk_rails_...  (course_id => courses.id)
+#  fk_rails_...  (parent_assessment_id => assessments.id)
+#
+# rubocop:enable Layout/LineLength, Lint/RedundantCopDisableDirective
 class Assessment < ApplicationRecord
+  # Constant for scheduled visibility option used in forms and controller
+  SCHEDULED_VISIBILITY = 'scheduled'.freeze
+
   scope :assignments, -> { where(type: 'Assignment') }
   scope :grade_entry_forms, -> { where(type: 'GradeEntryForm') }
 
@@ -16,16 +52,24 @@ class Assessment < ApplicationRecord
 
   has_many :lti_line_items, dependent: :destroy
 
+  after_update_commit :sync_lti_line_items, if: :lti_sync_needed?
+
   # Call custom validator in order to validate the :due_date attribute
   # date: true maps to DateValidator (custom_name: true maps to CustomNameValidator)
   # Look in lib/validators/* for more info
   validates :due_date, date: true
+  validates :visible_on, date: true, allow_nil: true
+  validates :visible_until, date: true, allow_nil: true
 
   validates :short_identifier, uniqueness: { scope: :course_id }
   validates :short_identifier, presence: true
   validate :short_identifier_unchanged, on: :update
+  validate :visible_dates_are_valid
   validates :description, presence: true
   validates :is_hidden, inclusion: { in: [true, false] }
+  validates :show_total, inclusion: { in: [true, false] }
+  validates :type, presence: true
+  validates :message, exclusion: { in: [nil] }
   validates :short_identifier, format: { with: /\A[a-zA-Z0-9\-_]+\z/ }
 
   def self.type
@@ -34,13 +78,28 @@ class Assessment < ApplicationRecord
 
   def short_identifier_unchanged
     return unless short_identifier_changed?
-    errors.add(:short_id_change, 'short identifier should not be changed once an assessment has been created')
+    errors.add(:short_identifier, :short_identifier_changed)
     false
+  end
+
+  def visible_dates_are_valid
+    return if visible_on.nil? || visible_until.nil?
+    if visible_on >= visible_until
+      errors.add(:visible_until, :before_visible_on)
+    end
   end
 
   def upcoming(*)
     return true if self.due_date.nil?
     self.due_date > Time.current
+  end
+
+  def currently_hidden?
+    return true if is_hidden
+    return true if visible_on.present? && Time.current < visible_on
+    return true if visible_until.present? && Time.current > visible_until
+
+    false
   end
 
   # Returns grade distribution histogram bins of the grades for this assessment, using the grades in
@@ -116,5 +175,19 @@ class Assessment < ApplicationRecord
     else
       DescriptiveStatistics.standard_deviation(marks)
     end
+  end
+
+  private
+
+  # Re-pushes line item metadata to any LMS that already has this assessment linked,
+  # so changes in MarkUs (notably due_date) propagate without manual re-trigger.
+  def sync_lti_line_items
+    deployment_ids = lti_line_items.distinct.pluck(:lti_deployment_id)
+    LtiLineItemJob.perform_later(deployment_ids, self)
+  end
+
+  def lti_sync_needed?
+    return false unless lti_line_items.exists?
+    saved_change_to_due_date? || saved_change_to_description?
   end
 end

@@ -10,11 +10,12 @@ describe TasController do
     ['.csv', '', '.pdf'].each do |extension|
       ext_string = extension.empty? ? 'none' : extension
       it "calls perform_later on a background job on a valid CSV file with extension '#{ext_string}'" do
-        expect(UploadRolesJob).to receive(:perform_later).and_return OpenStruct.new(job_id: 1)
-        post_as instructor,
-                :upload,
-                params: { course_id: course.id,
-                          upload_file: fixture_file_upload("tas/form_good#{extension}", 'text/csv') }
+        expect do
+          post_as instructor,
+                  :upload,
+                  params: { course_id: course.id,
+                            upload_file: fixture_file_upload("tas/form_good#{extension}", 'text/csv') }
+        end.to have_enqueued_job(UploadRolesJob)
       end
     end
 
@@ -56,9 +57,9 @@ describe TasController do
         end.join("\n") + "\n"
         expect(@controller).to receive(:send_data)
           .with(csv_data, csv_options) {
-                                 # to prevent a 'missing template' error
-                                 @controller.head :ok
-                               }
+            # to prevent a 'missing template' error
+            @controller.head :ok
+          }
         subject
       end
 

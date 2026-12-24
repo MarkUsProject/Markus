@@ -1,3 +1,29 @@
+# rubocop:disable Layout/LineLength, Lint/RedundantCopDisableDirective
+# == Schema Information
+#
+# Table name: results
+#
+#  id                          :integer          not null, primary key
+#  marking_state               :string           not null
+#  overall_comment             :text
+#  released_to_students        :boolean          default(FALSE), not null
+#  remark_request_submitted_at :datetime
+#  view_token                  :string           not null
+#  view_token_expiry           :datetime
+#  created_at                  :datetime         not null
+#  updated_at                  :datetime         not null
+#  submission_id               :integer          not null
+#
+# Indexes
+#
+#  index_results_on_submission_id  (submission_id)
+#  index_results_on_view_token     (view_token) UNIQUE
+#
+# Foreign Keys
+#
+#  fk_results_submissions  (submission_id => submissions.id) ON DELETE => cascade
+#
+# rubocop:enable Layout/LineLength, Lint/RedundantCopDisableDirective
 class Result < ApplicationRecord
   MARKING_STATES = {
     complete: 'complete',
@@ -21,6 +47,7 @@ class Result < ApplicationRecord
   validates :marking_state, inclusion: { in: MARKING_STATES.values }
 
   validates :released_to_students, inclusion: { in: [true, false] }
+  validates :view_token, presence: true
 
   before_update :check_for_released
 
@@ -73,9 +100,9 @@ class Result < ApplicationRecord
   end
 
   # Return a hash mapping each id in +result_ids+ to the total mark for the result with that id.
-  def self.get_total_marks(result_ids, user_visibility: :ta_visible)
-    subtotals = Result.get_subtotals(result_ids, user_visibility: user_visibility)
-    extra_marks = Result.get_total_extra_marks(result_ids, user_visibility: user_visibility)
+  def self.get_total_marks(result_ids, user_visibility: :ta_visible, subtotals: nil, extra_marks: nil)
+    subtotals ||= Result.get_subtotals(result_ids, user_visibility: user_visibility)
+    extra_marks ||= Result.get_total_extra_marks(result_ids, user_visibility: user_visibility, subtotals: subtotals)
     subtotals.map { |r_id, subtotal| [r_id, [0, (subtotal || 0) + (extra_marks[r_id] || 0)].max] }.to_h
   end
 
@@ -110,19 +137,20 @@ class Result < ApplicationRecord
   #
   # +user_visibility+ is passed to the Assignment.max_mark method to determine the
   # max_mark value only if the +max_mark+ argument is nil.
-  def self.get_total_extra_marks(result_ids, max_mark: nil, user_visibility: :ta_visible)
-    result_data = Result.joins(:extra_marks, submission: [grouping: :assignment])
+  def self.get_total_extra_marks(result_ids, max_mark: nil, user_visibility: :ta_visible, subtotals: nil)
+    result_data = Result.joins(:extra_marks, submission: [{ grouping: :assignment }])
                         .where(id: result_ids)
                         .pluck(:id, :extra_mark, :unit, 'assessments.id')
+    subtotals ||= Result.get_subtotals(result_ids, user_visibility: user_visibility)
     extra_marks_hash = Hash.new { |h, k| h[k] = nil }
     max_mark_hash = {}
     result_data.each do |id, extra_mark, unit, assessment_id|
       if extra_marks_hash[id].nil?
         extra_marks_hash[id] = 0
       end
-      if unit == 'points'
+      if unit == ExtraMark::POINTS
         extra_marks_hash[id] += extra_mark.round(2)
-      elsif unit == 'percentage'
+      elsif unit == ExtraMark::PERCENTAGE
         if max_mark
           assignment_max_mark = max_mark
         else
@@ -130,6 +158,9 @@ class Result < ApplicationRecord
           assignment_max_mark = max_mark_hash[assessment_id]
         end
         extra_marks_hash[id] += (extra_mark * assignment_max_mark / 100).round(2)
+      elsif unit == ExtraMark::PERCENTAGE_OF_MARK
+        marks_earned = subtotals[id] || 0
+        extra_marks_hash[id] += (extra_mark * marks_earned / 100).round(2)
       end
     end
     extra_marks_hash
@@ -194,10 +225,24 @@ class Result < ApplicationRecord
     !pr.nil? && submission.grouping == grouping
   end
 
+  # Creates a blank mark for each TA criterion that this result does not have a mark for yet.
   def create_marks
-    assignment = self.submission.assignment
-    assignment.ta_criteria.each do |criterion|
-      criterion.marks.find_or_create_by(result_id: id)
+    # Mark#ensure_not_released_to_students (skipped by insert_all) stops marks being saved for a released result
+    return if self.released_to_students
+
+    # Skip criteria that already have a mark: ON CONFLICT DO NOTHING would still use up a mark id for each of them
+    criterion_ids = self.submission.assignment.ta_criteria.where.not(id: self.marks.pluck(:criterion_id)).ids
+    return if criterion_ids.empty?
+
+    now = Time.current
+    new_marks = criterion_ids.map do |criterion_id|
+      { result_id: self.id, criterion_id: criterion_id, created_at: now, updated_at: now }
+    end
+    inserted = Mark.insert_all(new_marks, unique_by: %i[result_id criterion_id])
+
+    # Like Mark#update_result (skipped by insert_all), set the result to incomplete
+    if inserted.present? && self.marking_state == Result::MARKING_STATES[:complete]
+      self.update(marking_state: Result::MARKING_STATES[:incomplete])
     end
   end
 
@@ -222,178 +267,180 @@ class Result < ApplicationRecord
     grouping = submission.grouping
     assignment = grouping.assignment
 
-    # Make folder for temporary files
-    workdir = "tmp/print/#{self.id}"
-    FileUtils.mkdir_p(workdir)
-
     # Constants used for PDF generation
     logo_width = 80
     line_space = 12
     annotation_size = 20
 
-    # Generate front page
-    Prawn::Document.generate("#{workdir}/front.pdf") do
-      # Add MarkUs logo
-      image Rails.root.join('app/assets/images/markus_logo_big.png'),
-            at: [bounds.width - logo_width, bounds.height],
-            width: logo_width
+    Dir.mktmpdir("print-#{self.id}") do |workdir|
+      # Generate front page
+      Prawn::Document.generate("#{workdir}/front.pdf") do
+        # Add MarkUs logo
+        image Rails.root.join('app/assets/images/markus_logo_big.png'),
+              at: [bounds.width - logo_width, bounds.height],
+              width: logo_width
 
-      font_families.update(
-        'Open Sans' => {
-          normal: Rails.root.join('vendor/assets/stylesheets/fonts/OpenSansEmoji.ttf'),
-          bold: Rails.root.join('vendor/assets/stylesheets/fonts/OpenSans-Bold.ttf')
-        }
-      )
-      font 'Open Sans'
+        font_families.update(
+          'Open Sans' => {
+            normal: Rails.root.join('vendor/assets/stylesheets/fonts/OpenSansEmoji.ttf'),
+            bold: Rails.root.join('vendor/assets/stylesheets/fonts/OpenSans-Bold.ttf')
+          }
+        )
+        font 'Open Sans'
 
-      # Title
-      formatted_text [{
-        text: "#{assignment.short_identifier}: #{assignment.description}", size: 20, styles: [:bold]
-      }]
-      move_down line_space
+        # Title
+        formatted_text [{
+          text: "#{assignment.short_identifier}: #{assignment.description}", size: 20, styles: [:bold]
+        }]
+        move_down line_space
 
-      # Group members
-      grouping.accepted_students.includes(:user).find_each do |student|
-        text "#{student.user_name} - #{student.first_name} #{student.last_name}"
-      end
-      move_down line_space
+        # Group members
+        grouping.accepted_students.includes(:user).find_each do |student|
+          text "#{student.user_name} - #{student.first_name} #{student.last_name}"
+        end
+        move_down line_space
 
-      # Marks
-      assignment.ta_criteria.order(:position).find_each do |criterion|
-        mark = marks.dig(criterion.id, :mark)
-        if criterion.is_a? RubricCriterion
-          formatted_text [{ text: "#{criterion.name}:", styles: [:bold] }]
-          indent(10) do
-            criterion.levels.order(:mark).find_each do |level|
-              styles = level.mark == mark ? [:bold] : [:normal]
-              formatted_text [{
-                text: "• #{level.mark} / #{criterion.max_mark} #{level.name}: #{level.description}",
-                styles: styles
-              }]
+        # Marks
+        assignment.ta_criteria.order(:position).find_each do |criterion|
+          mark = marks.dig(criterion.id, :mark)
+          if criterion.is_a? RubricCriterion
+            formatted_text [{ text: "#{criterion.name}:", styles: [:bold] }]
+            indent(10) do
+              criterion.levels.order(:mark).find_each do |level|
+                styles = level.mark == mark ? [:bold] : [:normal]
+                formatted_text [{
+                  text: "• #{level.mark} / #{criterion.max_mark} #{level.name}: #{level.description}",
+                  styles: styles
+                }]
+              end
             end
+          else
+            formatted_text [{
+              text: "#{criterion.name}: #{mark || '-'} / #{criterion.max_mark}",
+              styles: [:bold]
+            }]
+            text criterion.description if criterion.description.present?
           end
+        end
+
+        extra_marks.each do |extra_mark|
+          text "#{extra_mark.description}: #{extra_mark.extra_mark}#{extra_mark.unit == 'percentage' ? '%' : ''}"
+        end
+        move_down line_space
+
+        formatted_text [{ text: "#{I18n.t('results.total_mark')}: #{total_mark} / #{assignment.max_mark}",
+                          styles: [:bold] }]
+        move_down line_space
+
+        # Annotations and overall comments
+        formatted_text [{ text: Annotation.model_name.human.pluralize, styles: [:bold] }]
+        submission.annotations.order(:annotation_number).includes(:annotation_text).each do |annotation|
+          text "#{annotation.annotation_number}. #{annotation.annotation_text.content}"
+        end
+        move_down line_space
+
+        formatted_text [{ text: Result.human_attribute_name(:overall_comment), styles: [:bold] }]
+        if overall_comment.present?
+          text overall_comment
         else
-          formatted_text [{
-            text: "#{criterion.name}: #{mark || '-'} / #{criterion.max_mark}",
-            styles: [:bold]
-          }]
-          text criterion.description if criterion.description.present?
+          text I18n.t(:not_applicable)
         end
       end
 
-      extra_marks.each do |extra_mark|
-        text "#{extra_mark.description}: #{extra_mark.extra_mark}#{extra_mark.unit == 'percentage' ? '%' : ''}"
-      end
-      move_down line_space
-
-      formatted_text [{ text: "#{I18n.t('results.total_mark')}: #{total_mark} / #{assignment.max_mark}",
-                        styles: [:bold] }]
-      move_down line_space
-
-      # Annotations and overall comments
-      formatted_text [{ text: Annotation.model_name.human.pluralize, styles: [:bold] }]
-      submission.annotations.order(:annotation_number).includes(:annotation_text).each do |annotation|
-        text "#{annotation.annotation_number}. #{annotation.annotation_text.content}"
-      end
-      move_down line_space
-
-      formatted_text [{ text: Result.human_attribute_name(:overall_comment), styles: [:bold] }]
-      if overall_comment.present?
-        text overall_comment
-      else
-        text I18n.t(:not_applicable)
-      end
-    end
-
-    # Copy all PDF submission files to workspace
-    input_files = submission.submission_files.where("filename LIKE '%.pdf'").order(:path, :filename)
-    grouping.access_repo do |repo|
-      input_files.each do |sf|
-        contents = sf.retrieve_file(repo: repo)
-        FileUtils.mkdir_p(File.join(workdir, sf.path))
-        f = File.open(File.join(workdir, sf.path, sf.filename), 'wb')
-        f.write(contents)
-        f.close
-      end
-    end
-
-    combined_pdf = CombinePDF.new
-    # Simultaneouly do two things:
-    # 1. Generate combined_pdf, a concatenation of all PDF submission files
-    # 2. Generate annotations.pdf, a PDF containing only markers for annotations.
-    #    These will be overlaid onto combined_pdf.
-    Prawn::Document.generate("#{workdir}/annotations.pdf", skip_page_creation: true) do
-      total_num_pages = 0
-      input_files.each do |input_file|
-        # Process the submission file
-        input_pdf = CombinePDF.load(File.join(workdir, input_file.path, input_file.filename))
-        combined_pdf << input_pdf
-
-        num_pages = input_pdf.pages.size
-        num_pages.times do
-          start_new_page
+      # Copy all PDF submission files to workspace
+      input_files = submission.submission_files.where("filename LIKE '%.pdf'").order(:path, :filename)
+      grouping.access_repo do |repo|
+        input_files.each do |sf|
+          contents = sf.retrieve_file(repo: repo)
+          FileUtils.mkdir_p(File.join(workdir, sf.path))
+          File.binwrite(File.join(workdir, sf.path, sf.filename), contents)
         end
-
-        # Create markers for the annotations.
-        # TODO: remove where clause after investigating how PDF annotations might have a nil page attribute
-        input_file.annotations.where.not(page: nil).order(:annotation_number).each do |annotation|
-          go_to_page(total_num_pages + annotation.page)
-          width, height = bounds.width, bounds.height
-          x1, y1 = annotation.x1 / 1.0e5 * width, annotation.y1 / 1.0e5 * height
-
-          float do
-            transparent(0.5) do
-              fill_color 'AAAAAA'
-              fill_rectangle([x1, height - y1], annotation_size, annotation_size)
-            end
-
-            bounding_box([x1, height - y1], width: annotation_size, height: annotation_size) do
-              move_down 5
-              text annotation.annotation_number.to_s, color: '000000', align: :center
-            end
-          end
-        end
-
-        total_num_pages += num_pages
       end
-    end
 
-    # Combine annotations and submission files
-    annotations_pdf = CombinePDF.load("#{workdir}/annotations.pdf")
-    combined_pdf.pages.zip(annotations_pdf.pages) do |combined_page, annotation_page|
-      combined_page.fix_rotation  # Fix rotation metadata, useful for scanned pages
-      combined_page << annotation_page
-    end
-
-    input_files = submission.submission_files.where("filename LIKE '%.ipynb'").order(:path, :filename)
-    grouping.access_repo do |repo|
-      input_files.each do |sf|
-        contents = sf.retrieve_file(repo: repo)
-        tmp_path = File.join(workdir, 'tmp_file.pdf')
-        FileUtils.rm_rf(tmp_path)
-        args = [
-          Rails.application.config.python,
-          '-m', 'nbconvert',
-          '--to', 'webpdf',
-          '--stdin',
-          '--output', File.join(workdir, File.basename(tmp_path.to_s, '.pdf'))  # Can't include the .pdf extension
-        ]
-        _stdout, stderr, status = Open3.capture3(*args, stdin_data: contents)
-        if status.success?
-          input_pdf = CombinePDF.load(tmp_path)
+      combined_pdf = CombinePDF.new
+      # Simultaneouly do two things:
+      # 1. Generate combined_pdf, a concatenation of all PDF submission files
+      # 2. Generate annotations.pdf, a PDF containing only markers for annotations.
+      #    These will be overlaid onto combined_pdf.
+      Prawn::Document.generate("#{workdir}/annotations.pdf", skip_page_creation: true) do
+        total_num_pages = 0
+        input_files.each do |input_file|
+          # Process the submission file
+          input_pdf = CombinePDF.load(File.join(workdir, input_file.path, input_file.filename))
           combined_pdf << input_pdf
-        else
-          raise stderr
+
+          # go_to_page (below) leaves the cursor on the last annotated page, and Prawn's start_new_page
+          # inserts after the current page rather than at the end. Move to the last page first so this
+          # file's pages are appended, not inserted into the middle of the previous file's pages.
+          go_to_page(page_count) if page_count.positive?
+          num_pages = input_pdf.pages.size
+          num_pages.times do
+            start_new_page
+          end
+
+          # Create markers for the annotations.
+          # TODO: remove where clause after investigating how PDF annotations might have a nil page attribute
+          input_file.annotations.where.not(page: nil).order(:annotation_number).each do |annotation|
+            go_to_page(total_num_pages + annotation.page)
+            width, height = bounds.width, bounds.height
+            x1, y1 = annotation.x1 / 1.0e5 * width, annotation.y1 / 1.0e5 * height
+
+            float do
+              transparent(0.5) do
+                fill_color 'AAAAAA'
+                fill_rectangle([x1, height - y1], annotation_size, annotation_size)
+              end
+
+              bounding_box([x1, height - y1], width: annotation_size, height: annotation_size) do
+                move_down 5
+                text annotation.annotation_number.to_s, color: '000000', align: :center
+              end
+            end
+          end
+
+          total_num_pages += num_pages
         end
       end
+
+      # Combine annotations and submission files
+      annotations_pdf = CombinePDF.load("#{workdir}/annotations.pdf")
+      combined_pdf.pages.zip(annotations_pdf.pages) do |combined_page, annotation_page|
+        combined_page.fix_rotation  # Fix rotation metadata, useful for scanned pages
+        combined_page << annotation_page
+      end
+
+      # Jupyter notebooks can only be converted to PDF when nbconvert is enabled
+      input_files = if Rails.application.config.nbconvert_enabled
+                      submission.submission_files.where("filename LIKE '%.ipynb'").order(:path, :filename)
+                    else
+                      SubmissionFile.none
+                    end
+      grouping.access_repo do |repo|
+        input_files.each do |sf|
+          contents = sf.retrieve_file(repo: repo)
+          tmp_path = File.join(workdir, 'tmp_file.pdf')
+          FileUtils.rm_rf(tmp_path)
+          args = [
+            Rails.application.config.python,
+            '-m', 'nbconvert',
+            '--to', 'webpdf',
+            '--stdin',
+            '--output', File.join(workdir, File.basename(tmp_path, '.pdf')) # Can't include the .pdf extension
+          ]
+          _stdout, stderr, status = Open3.capture3(*args, stdin_data: contents)
+          if status.success?
+            input_pdf = CombinePDF.load(tmp_path)
+            combined_pdf << input_pdf
+          else
+            raise stderr
+          end
+        end
+      end
+
+      # Finally, insert cover page at the front
+      combined_pdf >> CombinePDF.load("#{workdir}/front.pdf")
+      combined_pdf
     end
-
-    # Finally, insert cover page at the front
-    combined_pdf >> CombinePDF.load("#{workdir}/front.pdf")
-
-    # Delete old files
-    FileUtils.rm_rf(workdir)
-    combined_pdf
   end
 
   # Generate a filename to be used for the printed PDF.
@@ -416,11 +463,17 @@ class Result < ApplicationRecord
 
   private
 
-  # Do not allow the marking state to be changed to incomplete if the result is released
+  # Do not allow certain fields to be changed when the result is released
   def check_for_released
-    if released_to_students && marking_state_changed?(to: Result::MARKING_STATES[:incomplete])
-      errors.add(:base, I18n.t('results.marks_released'))
-      throw(:abort)
+    if released_to_students
+      if marking_state_changed?(to: Result::MARKING_STATES[:incomplete])
+        errors.add(:base, :marks_released)
+        throw(:abort)
+      end
+      if overall_comment_changed?
+        errors.add(:overall_comment, :marks_released)
+        throw(:abort)
+      end
     end
     true
   end
@@ -455,7 +508,7 @@ class Result < ApplicationRecord
     end
 
     if nil_marks || num_marks < criteria.count
-      errors.add(:base, I18n.t('results.criterion_incomplete_error'))
+      errors.add(:base, :criterion_incomplete_error)
       throw(:abort)
     end
     true

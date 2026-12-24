@@ -13,6 +13,7 @@ class RawMarksSpreadsheet extends React.Component {
       loading: true,
       show_hidden: false,
       filtered: [{id: "hidden", value: false}],
+      columns: this.getColumns([], {}),
     };
   }
 
@@ -52,7 +53,12 @@ class RawMarksSpreadsheet extends React.Component {
             defaultSortDesc: true,
           })
         );
-        this.setState({grade_columns});
+        this.setState(state => {
+          return {
+            grade_columns,
+            columns: this.getColumns(grade_columns, state.sections),
+          };
+        });
       });
 
     // Getting row data
@@ -75,14 +81,14 @@ class RawMarksSpreadsheet extends React.Component {
       .then(response => {
         this.props.resetSelection();
 
-        this.setState(
-          {
+        this.setState(state => {
+          return {
             data: response.data,
             loading: false,
             sections: response.sections,
-          },
-          () => this.forceUpdate()
-        );
+            columns: this.getColumns(state.grade_columns, response.sections),
+          };
+        });
       });
   };
 
@@ -104,7 +110,7 @@ class RawMarksSpreadsheet extends React.Component {
     }).then(this.fetchData);
   };
 
-  nameColumns = () => [
+  nameColumns = (sections, show_sections) => [
     {
       id: "hidden",
       accessor: "hidden",
@@ -126,7 +132,7 @@ class RawMarksSpreadsheet extends React.Component {
     {
       Header: I18n.t("activerecord.models.section", {count: 1}),
       accessor: "section_id",
-      show: this.props.show_sections || false,
+      show: show_sections || false,
       minWidth: 70,
       Cell: ({value}) => {
         return this.state.sections[value] || "";
@@ -139,7 +145,7 @@ class RawMarksSpreadsheet extends React.Component {
         }
       },
       Filter: selectFilter,
-      filterOptions: Object.entries(this.state.sections).map(kv => ({
+      filterOptions: Object.entries(sections).map(kv => ({
         value: kv[1],
         text: kv[1],
       })),
@@ -245,8 +251,8 @@ class RawMarksSpreadsheet extends React.Component {
     );
   }
 
-  getColumns = () => {
-    let columns = this.nameColumns().concat(this.state.grade_columns);
+  getColumns = (grade_columns, sections) => {
+    let columns = this.nameColumns(sections, this.props.show_sections).concat(grade_columns);
     if (this.props.show_total) {
       columns = columns.concat([this.totalColumn()]);
     }
@@ -309,7 +315,7 @@ class RawMarksSpreadsheet extends React.Component {
         <CheckboxTable
           ref={r => (this.checkboxTable = r)}
           data={data}
-          columns={this.getColumns()}
+          columns={this.state.columns}
           defaultSorted={[
             {
               id: "user_name",
@@ -331,6 +337,7 @@ class GradeEntryCell extends React.Component {
   constructor(props) {
     super(props);
     this.typing_timer = undefined;
+    this.latest_request_id = 0;
     this.state = {
       value:
         props.default_value === null || props.default_value === undefined
@@ -339,14 +346,21 @@ class GradeEntryCell extends React.Component {
     };
   }
 
-  componentWillReceiveProps = nextProps => {
-    this.setState({
-      value:
-        nextProps.default_value === null || nextProps.default_value === undefined
-          ? ""
-          : nextProps.default_value,
-    });
-  };
+  componentDidUpdate(prevProps) {
+    // Only reset the input value when the underlying value or the row (react-table reuses cells across rows
+    // when sorting) changes.
+    if (
+      prevProps.default_value !== this.props.default_value ||
+      prevProps.student_id !== this.props.student_id
+    ) {
+      this.setState({
+        value:
+          this.props.default_value === null || this.props.default_value === undefined
+            ? ""
+            : this.props.default_value,
+      });
+    }
+  }
 
   handleChange = event => {
     if (this.typing_timer) {
@@ -370,6 +384,7 @@ class GradeEntryCell extends React.Component {
     };
 
     this.typing_timer = setTimeout(() => {
+      const request_id = ++this.latest_request_id;
       $.ajax({
         url: Routes.update_grade_course_grade_entry_form_path(
           this.props.course_id,
@@ -379,6 +394,11 @@ class GradeEntryCell extends React.Component {
         type: "POST",
         dataType: "text",
       }).then(total => {
+        // Ignore responses for requests that have been superseded by a later edit of this cell
+        if (request_id !== this.latest_request_id) {
+          return;
+        }
+
         // Flash green
         $(`#${this.props.grade_id}`)
           .css("background-color", "")
@@ -409,6 +429,12 @@ class GradeEntryCell extends React.Component {
         value={this.state.value}
         min={this.props.bonus ? "" : 0}
         onChange={this.handleChange}
+        onWheel={e => e.currentTarget.blur()} // prevent scroll changing value
+        onKeyDown={e => {
+          if (e.key === "ArrowUp" || e.key === "ArrowDown") {
+            e.preventDefault(); // block arrow keys changing value
+          }
+        }}
       />
     );
   }
@@ -476,4 +502,4 @@ class SpreadsheetActionBox extends React.Component {
 
 let MarksSpreadsheet = withSelection(RawMarksSpreadsheet);
 
-export {MarksSpreadsheet};
+export {MarksSpreadsheet, GradeEntryCell};

@@ -47,6 +47,22 @@ describe CreateGroupsJob do
     it_behaves_like 'background job'
   end
 
+  context 'when a repository collision occurs' do
+    let(:job) { CreateGroupsJob.new(assignment, [[group_name, student1.user_name]]) }
+
+    before do
+      allow(Repository.get_class).to receive(:create).and_raise(Repository::RepositoryCollision, 'repo already exists')
+    end
+
+    it 'stores the error in the job status' do
+      expect { job.perform_now }.to raise_error(Repository::RepositoryCollision)
+      expect(job.status.to_h).to include(
+        status: :failed,
+        exception: { class: 'Repository::RepositoryCollision', message: 'repo already exists' }
+      )
+    end
+  end
+
   context 'when creating one group from scratch' do
     context 'and group limit is set to 1' do
       context 'and there are two students specified for the group' do
@@ -91,6 +107,61 @@ describe CreateGroupsJob do
     end
 
     it_behaves_like 'create objects', 2, 2, 2
+  end
+
+  context 'when notify_socket flag is set to true and enqueuing_user contains a valid user' do
+    let(:student1) { create(:student, course: assignment.course) }
+    let(:student2) { create(:student, course: assignment.course) }
+    let(:instructor) { create(:instructor, course: assignment.course) }
+
+    before do
+      @data = [[student1.user_name, student1.user_name],
+               [student2.user_name, student2.user_name]]
+    end
+
+    it 'broadcasts status updates and one table update on completion' do
+      (1..2).each do |i|
+        expect(GroupsChannel).to receive(:broadcast_to) do |enqueuing_user, options|
+          expect(enqueuing_user).to eq(instructor.user)
+          expect(options[:status]).to be(:working)
+          expect(options[:progress]).to eq(i)
+          expect(options[:total]).to eq(2)
+        end
+      end
+      expect(GroupsChannel).to receive(:broadcast_to) do |enqueuing_user, options|
+        expect(enqueuing_user).to eq(instructor.user)
+        expect(options[:status]).to be(:completed)
+        expect(options[:update_table]).to be true
+      end
+
+      CreateGroupsJob.perform_now(assignment, @data, enqueuing_user: instructor.user, notify_socket: true)
+    end
+
+    it 'broadcasts warning messages if present' do
+      @data = [['group1', "#{student1.user_name}_bad_padding"],
+               [student2.user_name, student2.user_name]]
+
+      expect(GroupsChannel).to receive(:broadcast_to) do |_, options|
+        expect(options[:warning_message]).to include(
+          I18n.t('groups.upload.errors.unknown_students', student_names: "#{student1.user_name}_bad_padding")
+        )
+      end.exactly(3).times
+
+      CreateGroupsJob.perform_now(assignment, @data, enqueuing_user: instructor.user, notify_socket: true)
+    end
+  end
+
+  context 'when notify_socket flag is not set' do
+    let(:instructor) { create(:instructor, course: assignment.course) }
+
+    before do
+      @data = [[student1.user_name, student1.user_name]]
+    end
+
+    it "doesn't broadcast a message" do
+      expect { CreateGroupsJob.perform_now(assignment, @data, enqueuing_user: instructor.user) }
+        .to have_broadcasted_to(instructor.user).from_channel(GroupsChannel).exactly 0
+    end
   end
 
   context 'when creating one good and one bad group' do
@@ -138,12 +209,11 @@ describe CreateGroupsJob do
         end
 
         context 'and the assignment is in a different course' do
-          skip 'enable this when there is a validation checking if students are in the same course' do
-            let(:assignment2) { create(:assignment) }
-            it 'should raise a validation error' do
-              data = [[group.group_name, student1.user_name]]
-              expect { CreateGroupsJob.perform_now(assignment2, data) }.to raise_exception(ActiveRecord::RecordInvalid)
-            end
+          let(:assignment2) { create(:assignment, course: create(:course)) }
+
+          it 'should not create a new grouping' do
+            data = [[group.group_name, student1.user_name]]
+            expect { CreateGroupsJob.perform_now(assignment2, data) }.not_to(change { Grouping.count })
           end
         end
       end
@@ -161,12 +231,11 @@ describe CreateGroupsJob do
         end
 
         context 'and the assignment is in a different course' do
-          skip 'enable this when there is a validation checking if students are in the same course' do
-            let(:assignment2) { create(:assignment) }
-            it 'should raise a validation error' do
-              data = [[group.group_name, student1.user_name, student2.user_name]]
-              expect { CreateGroupsJob.perform_now(assignment2, data) }.to raise_exception(ActiveRecord::RecordInvalid)
-            end
+          let(:assignment2) { create(:assignment, course: create(:course)) }
+
+          it 'should not create a new grouping' do
+            data = [[group.group_name, student1.user_name, student2.user_name]]
+            expect { CreateGroupsJob.perform_now(assignment2, data) }.not_to(change { Grouping.count })
           end
         end
       end

@@ -1,9 +1,30 @@
-import React from "react";
+import {Grid} from "react-loader-spinner";
 
 /**
  * @file
  * Provides generic helper functions and components for react-table tables.
  */
+
+export function customLoadingProp({loading}) {
+  if (loading) {
+    return (
+      <div className="loading-spinner" data-testid="loading-spinner">
+        <Grid
+          visible={true}
+          height="25"
+          width="25"
+          color="#31649B"
+          aria-label="grid-loading"
+          radius="12.5"
+          wrapperStyle={{}}
+          wrapperClass="grid-wrapper"
+        />
+      </div>
+    );
+  }
+
+  return null;
+}
 
 export function defaultSort(a, b) {
   // Sort values, putting undefined/nulls below all other values.
@@ -85,6 +106,71 @@ export function textFilter({filter, onChange, column}) {
       aria-label={`${I18n.t("search")} ${column.Header || ""}`}
       onChange={event => onChange(event.target.value)}
     />
+  );
+}
+
+/**
+ * Locale-aware substring match with optional case sensitivity. null/undefined
+ * arguments are treated as the empty string, so callers do not have to guard
+ * against them.
+ */
+export function caseSensitiveIncludes(haystack, needle, caseSensitive) {
+  const a = haystack === null || haystack === undefined ? "" : String(haystack);
+  const b = needle === null || needle === undefined ? "" : String(needle);
+  if (caseSensitive) return a.includes(b);
+  return a.toLocaleLowerCase().includes(b.toLocaleLowerCase());
+}
+
+/**
+ * TanStack v8 filterFn that matches a column's value against the filter's
+ * search text with the filter's own case sensitivity. Pair with
+ * `CaseSensitiveSearchFilter`, which stores `{value, caseSensitive}` as the
+ * filter value. Empty filters match every row.
+ */
+export function caseSensitiveStringFilterMethod(row, columnId, filterValue) {
+  if (!filterValue) return true;
+  const {value, caseSensitive} = filterValue;
+  if (!value) return true;
+  return caseSensitiveIncludes(row.getValue(columnId), value, caseSensitive);
+}
+
+/**
+ * react-table v6 Filter component pairing a text input with an "Aa" checkbox
+ * toggle for case-sensitive matching. It owns both the search text and the
+ * toggle, passing them to the table together via `onChange` as
+ * `{filterValue, caseSensitive}`. Matching defaults to case-insensitive. Pair
+ * with a custom filterMethod that reads `filter.value.filterValue` and
+ * `filter.value.caseSensitive`.
+ */
+export function caseSensitiveTextFilter({filter, onChange, column}) {
+  const filterValue = filter ? filter.value.filterValue : "";
+  const caseSensitive = filter ? filter.value.caseSensitive : false;
+
+  return (
+    <div style={{display: "flex", alignItems: "center", gap: "4px"}}>
+      <input
+        type="text"
+        style={{flex: 1, minWidth: 0}}
+        value={filterValue}
+        aria-label={`${I18n.t("search")} ${column.Header || ""}`}
+        onChange={event => onChange({filterValue: event.target.value, caseSensitive})}
+      />
+      <label
+        title={I18n.t("table.case_sensitive_search")}
+        style={{display: "flex", alignItems: "center", cursor: "pointer"}}
+      >
+        <input
+          type="checkbox"
+          checked={caseSensitive}
+          onChange={event => onChange({filterValue, caseSensitive: event.target.checked})}
+          aria-label={I18n.t("table.case_sensitive_search")}
+          data-testid={`${column.id}_case_sensitive`}
+        />
+        <span style={{fontSize: "1.05em", marginLeft: "2px"}}>
+          {I18n.t("table.case_sensitive_indicator")}
+        </span>
+      </label>
+    </div>
   );
 }
 
@@ -230,6 +316,37 @@ export function getMarkingStates(data) {
   return markingStates;
 }
 
-export function customNoDataComponent({children}) {
+export function customNoDataComponent({children, loading}) {
+  if (loading) {
+    return null;
+  }
   return <p className="rt-no-data">{children}</p>;
+}
+
+export function customGetNoDataProps(state) {
+  return {loading: state.loading, data: state.data};
+}
+
+export function getTimeExtension(extension, timePeriods) {
+  return timePeriods
+    .map(key => {
+      const val = extension[key];
+
+      if (!val) {
+        return null;
+      }
+      // don't build these strings dynamically or they will be missed by the i18n-tasks checkers.
+      if (key === "weeks") {
+        return `${val} ${I18n.t("durations.weeks", {count: val})}`;
+      } else if (key === "days") {
+        return `${val} ${I18n.t("durations.days", {count: val})}`;
+      } else if (key === "hours") {
+        return `${val} ${I18n.t("durations.hours", {count: val})}`;
+      } else if (key === "minutes") {
+        return `${val} ${I18n.t("durations.minutes", {count: val})}`;
+      }
+      return "";
+    })
+    .filter(Boolean)
+    .join(", ");
 }

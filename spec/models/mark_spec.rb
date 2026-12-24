@@ -1,6 +1,7 @@
 describe Mark do
   it { is_expected.to belong_to(:criterion) }
   it { is_expected.to belong_to(:result) }
+  it { is_expected.to belong_to(:last_updated_by).class_name('Role').optional }
 
   it { is_expected.to allow_value(false).for(:override) }
   it { is_expected.to allow_value(true).for(:override) }
@@ -58,9 +59,9 @@ describe Mark do
       create(:rubric_mark, mark: 4)
     end
 
-    it 'equals to mark times weight' do
+    it 'equals to mark times max mark' do
       related_rubric = rubric_mark.criterion
-      expect(rubric_mark.mark).to eq(related_rubric.weight)
+      expect(rubric_mark.mark).to eq(related_rubric.max_mark)
     end
   end
 

@@ -3,7 +3,6 @@ en:
   groups:
     add_all_groups: Create all groups
     add_to_group: Add student(s) to group
-    another_assignment_group: Use another assignment's groups
     assign_over_limit: You have assigned more than the maximum number of students to group %{group}.
     assigned_students: Assigned
     assignment_to_use: Which assignments groups would you like to use?
@@ -14,7 +13,6 @@ en:
       no_active_students: 'Group ''%{group}'' not cloned: zero active students left.'
       no_member: 'Member ''%{member}'' not added to group ''%{group}'': %{error}.'
       other: 'Group ''%{group}'' not cloned: %{error}.'
-    could_not_delete: Could not delete the following groups - note that groups cannot be deleted for this assignment if a submission has already been created for them for grading.
     delete: Delete group(s)
     delete_confirm: This will remove all members in the group and delete all information associated with this group. Continue?
     delete_group_has_submission: 'The following groupings could not be deleted since they have submissions: '
@@ -29,6 +27,10 @@ en:
     grace_day_over_limit: You have assigned one or more students who has less grace credits than the amount already used by group %{group} for this assignment.
     group_name_already_in_use: This name is already in use for this assignment.
     group_name_already_in_use_diff_assignment: The group can't be renamed, because it would result in the loss of submission data. Try a name that is not in use for another assignment.
+    groups_with_extension:
+      with_late_submission: Groups with Extension (Late Submissions Accepted)
+      without_late_submission: Groups with Extension (Late Submissions Not Accepted)
+    groups_without_extension: Groups Without Extension
     help: Manage student groups. You can create new groups and manually add and remove students to groups.
     invalid_group_warning: 'Your group is currently invalid. You probably haven''t met the group size minimum. You may not be able to submit anything, and your work may not be graded, until you have met this minimum. '
     invalidate_confirm: This will prevent this group from submitting, even with the required number of students. Are you sure?
@@ -36,16 +38,20 @@ en:
       errors:
         already_grouped: 'Could not invite %{user_name}: this student is already a member of a group.'
         already_pending: 'Could not invite %{user_name}: this student already has a pending invitation for this group.'
+        email_not_found: No student with email '%{email}' could be found.
+        empty_text_field: You need to enter at least one user name or email.
         extension_exists: You cannot modify a group with an extension to the due date. Please contact your instructor if you wish to make changes.
         group_max_reached: 'Could not invite %{user_name}: group maximum has been reached.'
         inactive_grader: Cannot assign inactive grader(s) %{user_names}.
+        inactive_student: 'Could not invite %{user_name}: this student is inactive.'
         inviting_self: You cannot invite yourself to your own group.
         need_to_create_group: You must create a group before you can invite members.
-        not_found: No student '%{user_name}' could be found.
         not_same_section: 'Could not invite %{user_name}: this student is not in your section.'
+        user_name_not_found: No student with user name '%{user_name}' could be found.
       success: Invitation(s) successful.
     is_not_valid: Group is not valid
     is_valid: Group is valid
+    late_submissions_accepted: late submissions accepted
     manage_groups: Manage Groups
     members:
       cancel_invitation: Cancel invitation
@@ -56,7 +62,8 @@ en:
         not_found: No available membership found for this student and group.
       invitations: Group invitations
       invite: Invite student(s)
-      invite_instructions: Enter one or more student user names, separated by commas.
+      invite_instructions: Enter one or more student user names and/or emails, separated by commas, spaces, or newlines.
+      invite_label: User names / Emails
       invited_by: You have been invited to a group by %{inviter_display_name}.
       join: Join Group
       member_disinvited: Member disinvited.
@@ -72,6 +79,7 @@ en:
     student_interface:
       confirm_create_group: This action will decline your pending invitations. Are you sure?
       confirm_delete_group: 'WARNING: You will lose access to your submitted files after deleting your group. Make sure you have a local copy of your files before clicking OK.'
+      copied_to_clipboard: Successfully copied to clipboard.
       form_group: Create a group
       group_information: Group information
       group_options: Group options

@@ -1,5 +1,7 @@
 Aaron Lee
+Aayush Karki
 Abdelhamid Benmouffok
+Abhirve Munipalle
 Adam Goucher
 Aimen Khan
 Aina Merchant
@@ -15,10 +17,12 @@ Alex Krassikov
 Alex Shih
 Alysha Kwok
 Amanda Manarin
+Amin Amir
 Amr Sharaf
 Andrew Hernandez
 Andrew Louis
 Andrey Kulakevich
+Angelina Jiang
 Angelo Maralit
 Anis Singh
 Ante Zheng
@@ -56,6 +60,7 @@ Clément Delafargue
 Clément Schiano
 Danesh Dadachanji
 Daniel Dervishi
+Daniel Rafailov
 Daniel St. Jules
 Daniyal Liaqat
 Daryn Lam
@@ -70,6 +75,7 @@ Donny Wong
 Dylan Runkel
 Ealona Shmoel
 Egor Philippov
+Elizabeth Liu
 Emerik Morency
 Erik Traikov
 Eugene Cheung
@@ -84,6 +90,7 @@ Gaëtan Girin
 Geoffrey Flores
 Ghislain Guiot
 Gillian Chesnais
+Guflly
 Hannah Li
 Hanson Wu
 Haohan David Jiang
@@ -92,6 +99,7 @@ Horatiu Halmaghi
 Huiyu Sun
 Ian Smith
 Ibrahim Shahin
+Ibrahim Siddique
 Ido Ben Haim
 Ignas Panero Armoska
 Irene Fung
@@ -99,7 +107,9 @@ Isabelle Chan
 Ishan Thukral
 Ivan Chepelev
 Jackson Lee
+Jacky Yang
 Jakub Subczynski
+James Han
 Jason Mai
 Jay Parekh
 Jeffrey Ling
@@ -122,6 +132,7 @@ Julien Starozinski
 Junghwan Tom Choi
 Justin Foong
 Karel Kahula
+Karl-Alexandre Michaud
 Kevin MacPhee
 Kira McCoan
 Kitiya Srisukvatananan
@@ -136,6 +147,7 @@ Marc Palermo
 Mark Kazakevich
 Mark Rada
 Maryna Moskalenko
+Mateo Naranjo
 Matthew Austin
 Mélanie Gaudet
 Melissa Neubert
@@ -151,6 +163,7 @@ Mimis Chlympatsos
 Mina Almasry
 Misa Sakamoto
 Misha Schwartz
+Muhammad Rafie
 Nathan ChowNeha Kumar
 Neha Kumar
 Nelle Varoquaux
@@ -169,6 +182,7 @@ Parker Hutcheson
 Partoo Vafaeikia
 Paymahn Moghadasian
 Peter Guanjie Zhao
+Philip Kukulak
 Pranav Rao
 Rafael Padilha
 Raine Yang
@@ -191,6 +205,7 @@ Shenglong Gao
 Shion Kashimura
 Simon Lavigne-Giroux
 Sohee Goo
+Sophia Huynh
 Stephen Tsimicalis
 Steven Lin
 Su Zhang
@@ -215,6 +230,7 @@ William Roy
 Wilson Chiang
 Xiang Yu
 Yansong Zang
+Yanzhen Chen
 Yiqi Zhu
 Yujin Cho
 Yusi Fan

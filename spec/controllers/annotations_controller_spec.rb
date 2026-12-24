@@ -1,6 +1,6 @@
 describe AnnotationsController do
   # TODO: add 'role is from a different course' shared tests to each route test below
-  let(:annotation_text_oto) { create(:annotation_text, annotation_category: nil) }
+  let(:annotation_text_oto) { create(:annotation_text, annotation_category: nil, creator: user) }
   let(:annotation_text) { create(:annotation_text, annotation_category: annotation_category) }
   let(:annotation_category) { create(:annotation_category, assignment: assignment) }
   let(:notebook_submission_file) { create(:notebook_submission_file, submission: submission) }
@@ -44,7 +44,7 @@ describe AnnotationsController do
                 :add_existing_annotation,
                 params: { annotation_text_id: annotation_text.id, submission_file_id: submission_file.id, line_start: 1,
                           line_end: 1, column_start: 1, column_end: 1, result_id: result.id, course_id: course.id },
-                format: :js
+                format: :json
 
         expect(response).to have_http_status(:success)
         expect(result.annotations.reload.size).to eq 1
@@ -55,7 +55,7 @@ describe AnnotationsController do
                 :add_existing_annotation,
                 params: { annotation_text_id: annotation_text.id, submission_file_id: image_submission_file.id,
                           x1: 0, x2: 1, y1: 0, y2: 1, result_id: result.id, course_id: course.id },
-                format: :js
+                format: :json
 
         expect(response).to have_http_status(:success)
         expect(result.annotations.reload.size).to eq 1
@@ -67,7 +67,7 @@ describe AnnotationsController do
                 params: { annotation_text_id: annotation_text.id, submission_file_id: notebook_submission_file.id,
                           start_node: 'a', start_offset: 1, end_node: 'b', end_offset: 0, result_id: result.id,
                           course_id: course.id },
-                format: :js
+                format: :json
 
         expect(response).to have_http_status(:success)
         expect(result.annotations.reload.size).to eq 1
@@ -82,7 +82,7 @@ describe AnnotationsController do
                   params: { annotation_text_id: annotation_text.id, submission_file_id: rmd_submission_file.id,
                             start_node: 'a', start_offset: 1, end_node: 'b', end_offset: 0, result_id: result.id,
                             course_id: course.id },
-                  format: :js
+                  format: :json
 
           expect(response).to have_http_status(:success)
           expect(result.annotations.reload.size).to eq 1
@@ -98,7 +98,7 @@ describe AnnotationsController do
                   params: { annotation_text_id: annotation_text.id, submission_file_id: rmd_submission_file.id,
                             line_start: 1, line_end: 1, column_start: 1, column_end: 1, result_id: result.id,
                             course_id: course.id },
-                  format: :js
+                  format: :json
 
           expect(response).to have_http_status(:success)
           expect(result.annotations.reload.size).to eq 1
@@ -110,10 +110,21 @@ describe AnnotationsController do
                 :add_existing_annotation,
                 params: { annotation_text_id: annotation_text.id, submission_file_id: pdf_submission_file.id,
                           x1: 0, x2: 1, y1: 0, y2: 1, page: 1, result_id: result.id, course_id: course.id },
-                format: :js
+                format: :json
 
         expect(response).to have_http_status(:success)
         expect(result.annotations.reload.size).to eq 1
+      end
+
+      it 'raises when required annotation attributes are missing' do
+        expect do
+          post_as user,
+                  :add_existing_annotation,
+                  params: { annotation_text_id: annotation_text.id, submission_file_id: submission_file.id,
+                            result_id: result.id, course_id: course.id },
+                  format: :json
+        end.to raise_error(ActiveRecord::RecordInvalid)
+        expect(result.annotations.reload).to be_empty
       end
     end
 
@@ -124,10 +135,16 @@ describe AnnotationsController do
                 params: { content: annotation_text.content, category_id: annotation_category.id,
                           submission_file_id: submission_file.id, line_start: 1, line_end: 1, column_start: 1,
                           column_end: 1, result_id: result.id, assignment_id: assignment.id, course_id: course.id },
-                format: :js
+                format: :json
 
         expect(response).to have_http_status(:success)
         expect(result.annotations.reload.size).to eq 1
+        json = response.parsed_body
+        created_annotation = result.annotations.first
+        expect(json['annotation']['id']).to eq created_annotation.id
+        expect(json['annotation']['content']).to eq annotation_text.content
+        expect(json['annotation']['line_start']).to eq 1
+        expect(json['annotation']['line_end']).to eq 1
       end
 
       it 'successfully uses an existing one-time-only text annotation' do
@@ -137,7 +154,7 @@ describe AnnotationsController do
                           annotation_text_id: annotation_text_oto.id, category_id: nil,
                           submission_file_id: submission_file.id, line_start: 1, line_end: 1, column_start: 1,
                           column_end: 1, result_id: result.id, assignment_id: assignment.id, course_id: course.id },
-                format: :js
+                format: :json
 
         expect(response).to have_http_status(:success)
         expect(result.annotations.reload.size).to eq 1
@@ -149,7 +166,7 @@ describe AnnotationsController do
                           annotation_text_id: annotation_text_oto.id, category_id: nil,
                           submission_file_id: submission_file.id, line_start: 2, line_end: 2, column_start: 2,
                           column_end: 2, result_id: result.id, assignment_id: assignment.id, course_id: course.id },
-                format: :js
+                format: :json
         expect(response).to have_http_status(:success)
         expect(result.annotations.reload.size).to eq 2
         expect(AnnotationText.all.size).to eq 3
@@ -162,7 +179,7 @@ describe AnnotationsController do
                           annotation_text_id: annotation_text.id, category_id: annotation_category.id,
                           submission_file_id: submission_file.id, line_start: 1, line_end: 1, column_start: 1,
                           column_end: 1, result_id: result.id, assignment_id: assignment.id, course_id: course.id },
-                format: :js
+                format: :json
 
         expect(response).to have_http_status(:success)
         expect(result.annotations.reload.size).to eq 1
@@ -174,7 +191,7 @@ describe AnnotationsController do
                           annotation_text_id: annotation_text.id, category_id: annotation_category.id,
                           submission_file_id: submission_file.id, line_start: 2, line_end: 2, column_start: 2,
                           column_end: 2, result_id: result.id, assignment_id: assignment.id, course_id: course.id },
-                format: :js
+                format: :json
         expect(response).to have_http_status(:success)
         expect(result.annotations.reload.size).to eq 2
         expect(AnnotationText.all.size).to eq 1
@@ -187,7 +204,7 @@ describe AnnotationsController do
                           annotation_text_id: annotation_text_oto.id, category_id: annotation_category.id,
                           submission_file_id: submission_file.id, line_start: 1, line_end: 1, column_start: 1,
                           column_end: 1, result_id: result.id, assignment_id: assignment.id, course_id: course.id },
-                format: :js
+                format: :json
 
         expect(response).to have_http_status(:success)
         expect(result.annotations.reload.size).to eq 1
@@ -202,7 +219,7 @@ describe AnnotationsController do
                           annotation_text_id: annotation_text.id, category_id: new_category.id,
                           submission_file_id: submission_file.id, line_start: 1, line_end: 1, column_start: 1,
                           column_end: 1, result_id: result.id, assignment_id: assignment.id, course_id: course.id },
-                format: :js
+                format: :json
 
         expect(response).to have_http_status(:success)
         expect(result.annotations.reload.size).to eq 1
@@ -216,7 +233,7 @@ describe AnnotationsController do
                           annotation_text_id: annotation_text.id, category_id: nil,
                           submission_file_id: submission_file.id, line_start: 1, line_end: 1, column_start: 1,
                           column_end: 1, result_id: result.id, assignment_id: assignment.id, course_id: course.id },
-                format: :js
+                format: :json
 
         expect(response).to have_http_status(:success)
         expect(result.annotations.reload.size).to eq 1
@@ -232,10 +249,13 @@ describe AnnotationsController do
                 params: { content: annotation_text.content, category_id: annotation_category.id,
                           submission_file_id: image_submission_file.id, x1: 0, x2: 1, y1: 0, y2: 1,
                           result_id: result.id, assignment_id: assignment.id, course_id: course.id },
-                format: :js
+                format: :json
 
         expect(response).to have_http_status(:ok)
         expect(result.annotations.reload.size).to eq 1
+        json = response.parsed_body
+        expect(json['annotation']['x_range']).to eq({ 'start' => 0, 'end' => 1 })
+        expect(json['annotation']['y_range']).to eq({ 'start' => 0, 'end' => 1 })
       end
 
       it 'successfully creates a PDF annotation' do
@@ -244,7 +264,7 @@ describe AnnotationsController do
                 params: { content: annotation_text.content, category_id: annotation_category.id,
                           submission_file_id: pdf_submission_file.id, x1: 0, x2: 1, y1: 0, y2: 1, page: 1,
                           result_id: result.id, assignment_id: assignment.id, course_id: course.id },
-                format: :js
+                format: :json
 
         expect(response).to have_http_status(:ok)
         expect(result.annotations.reload.size).to eq 1
@@ -257,7 +277,7 @@ describe AnnotationsController do
                           submission_file_id: notebook_submission_file.id, start_node: 'a', start_offset: 1,
                           end_node: 'b', end_offset: 0, result_id: result.id, assignment_id: assignment.id,
                           course_id: course.id },
-                format: :js
+                format: :json
 
         expect(response).to have_http_status(:success)
         expect(result.annotations.reload.size).to eq 1
@@ -272,7 +292,7 @@ describe AnnotationsController do
                   params: { annotation_text_id: annotation_text.id, submission_file_id: rmd_submission_file.id,
                             start_node: 'a', start_offset: 1, end_node: 'b', end_offset: 0, result_id: result.id,
                             course_id: course.id },
-                  format: :js
+                  format: :json
 
           expect(response).to have_http_status(:success)
           expect(result.annotations.reload.size).to eq 1
@@ -288,7 +308,7 @@ describe AnnotationsController do
                   params: { annotation_text_id: annotation_text.id, submission_file_id: rmd_submission_file.id,
                             line_start: 1, line_end: 1, column_start: 1, column_end: 1, result_id: result.id,
                             course_id: course.id },
-                  format: :js
+                  format: :json
 
           expect(response).to have_http_status(:success)
           expect(result.annotations.reload.size).to eq 1
@@ -299,17 +319,46 @@ describe AnnotationsController do
         assignment = create(:assignment_with_deductive_annotations)
         category = assignment.annotation_categories.where.not(flexible_criterion_id: nil).first
         result = assignment.groupings.first.current_result
+        create(:ta_membership, role: user, grouping: result.grouping) if user.ta?
         submission_file = create(:submission_file, submission: result.submission)
         post_as user,
                 :create,
                 params: { content: 'I like icecream!', category_id: category.id,
                           submission_file_id: submission_file.id, line_start: 1, line_end: 1, column_start: 1,
                           column_end: 1, result_id: result.id, assignment_id: assignment.id, course_id: course.id },
-                format: :js
+                format: :json
 
         expect(response).to have_http_status(:success)
         expect(result.annotations.reload.size).to eq 2
         expect(result.annotations.joins(:annotation_text).where('annotation_texts.deduction': 0).size).to eq 1
+      end
+
+      it 'includes a mark_update when reusing a deductive annotation text that is not overridden' do
+        assignment = create(:assignment_with_deductive_annotations)
+        result = assignment.groupings.first.current_result
+        create(:ta_membership, role: user, grouping: result.grouping) if user.ta?
+        existing_annotation = result.annotations.first
+        deductive_text = existing_annotation.annotation_text
+        submission_file = create(:submission_file, submission: result.submission)
+
+        post_as user,
+                :add_existing_annotation,
+                params: { annotation_text_id: deductive_text.id, submission_file_id: submission_file.id,
+                          line_start: 2, line_end: 2, column_start: 1, column_end: 1, result_id: result.id,
+                          course_id: course.id },
+                format: :json
+
+        expect(response).to have_http_status(:success)
+        json = response.parsed_body
+        criterion = deductive_text.annotation_category.flexible_criterion
+        mark = result.marks.find_by(criterion: criterion)
+        expect(json['mark_update']).to eq(
+          'criterion_id' => criterion.id,
+          'mark' => mark.mark,
+          'subtotal' => result.get_subtotal,
+          'total' => result.get_total_mark,
+          'num_marked' => assignment.get_num_marked(user.instructor? ? nil : user.id)
+        )
       end
     end
 
@@ -326,10 +375,13 @@ describe AnnotationsController do
                   :destroy,
                   params: { id: anno.id, submission_file_id: submission_file.id, assignment_id: assignment.id,
                             result_id: result.id, course_id: course.id },
-                  format: :js
+                  format: :json
 
         expect(response).to have_http_status(:success)
         expect(result.annotations.reload.size).to eq 0
+        json = response.parsed_body
+        expect(json['id']).to eq anno.id
+        expect(json['annotation_text_id']).to eq anno.annotation_text_id
       end
 
       it 'destroys an annotation when there are multiple annotations for the result' do
@@ -348,7 +400,7 @@ describe AnnotationsController do
                   :destroy,
                   params: { id: annotations[1].id, submission_file_id: submission_file.id, assignment_id: assignment.id,
                             result_id: result.id, course_id: course.id },
-                  format: :js
+                  format: :json
 
         expect(response).to have_http_status(:success)
 
@@ -371,7 +423,7 @@ describe AnnotationsController do
                   :destroy,
                   params: { id: anno.id, submission_file_id: submission_file.id, assignment_id: assignment.id,
                             result_id: result.id, course_id: course.id },
-                  format: :js
+                  format: :json
 
         expect(AnnotationText.exists?(annotation_text.id)).to be true
       end
@@ -389,7 +441,7 @@ describe AnnotationsController do
                   :destroy,
                   params: { id: anno.id, submission_file_id: submission_file.id, assignment_id: assignment.id,
                             result_id: result.id, course_id: course.id },
-                  format: :js
+                  format: :json
 
         expect(AnnotationText.exists?(new_text.id)).to be false
       end
@@ -407,9 +459,12 @@ describe AnnotationsController do
                :update,
                params: { id: anno.id, assignment_id: assignment.id, submission_file_id: submission_file.id,
                          result_id: result.id, content: 'new content', course_id: course.id },
-               format: :js
+               format: :json
         expect(response).to have_http_status(:success)
         expect(anno.annotation_text.reload.content).to eq 'new content'
+        json = response.parsed_body
+        expect(json['annotation']['id']).to eq anno.id
+        expect(json['annotation']['content']).to eq 'new content'
       end
 
       it 'successfully updates a singular annotation text' do
@@ -433,7 +488,7 @@ describe AnnotationsController do
                params: { id: anno1.id, assignment_id: assignment.id, submission_file_id: submission_file.id,
                          result_id: result.id, content: 'new content', annotation_text: { change_all: '0' },
                          course_id: course.id },
-               format: :js
+               format: :json
         expect(response).to have_http_status(:success)
         expect(anno1.reload.annotation_text.reload.content).to eq 'new content'
         expect(anno2.reload.annotation_text.reload.content).not_to eq 'new content'
@@ -459,7 +514,7 @@ describe AnnotationsController do
                           result_id: result.id,
                           course_id: course.id,
                           assignment_id: assignment.id },
-                format: :js
+                format: :json
         expect(annotation.reload.annotation_text.content).to eq 'New content!'
       end
 
@@ -474,7 +529,7 @@ describe AnnotationsController do
                           course_id: course.id,
                           result_id: other_grouping.current_result.id,
                           assignment_id: assignment.id },
-                format: :js
+                format: :json
         expect(response).to have_http_status(:bad_request)
         expect(annotation.reload.annotation_text.content).not_to eq 'New content!'
       end
@@ -486,7 +541,7 @@ describe AnnotationsController do
                           result_id: result.id,
                           course_id: course.id,
                           assignment_id: assignment.id },
-                format: :js
+                format: :json
         expect(result.reload.annotations.size).to eq 0
       end
 
@@ -498,7 +553,7 @@ describe AnnotationsController do
                           result_id: result.id,
                           course_id: course.id,
                           assignment_id: assignment.id },
-                format: :js
+                format: :json
         expect(result.reload.annotations.size).to eq 0
       end
     end
@@ -506,6 +561,8 @@ describe AnnotationsController do
 
   describe 'an authenticated TA' do
     let!(:user) { create(:ta) }
+
+    before { create(:ta_membership, role: user, grouping: result.grouping) }
 
     it_behaves_like 'an authenticated instructor or TA'
 
@@ -522,7 +579,7 @@ describe AnnotationsController do
                           result_id: result.id,
                           course_id: course.id,
                           assignment_id: assignment.id },
-                format: :js
+                format: :json
         expect(response).to have_http_status(:bad_request)
         expect(annotation.reload.annotation_text.content).not_to eq 'New content!'
       end
@@ -539,7 +596,7 @@ describe AnnotationsController do
                           result_id: result.id,
                           course_id: course.id,
                           assignment_id: assignment.id },
-                format: :js
+                format: :json
         expect(response).to have_http_status(:bad_request)
         expect(annotation.reload.annotation_text.content).not_to eq 'New content!'
       end
@@ -554,7 +611,7 @@ describe AnnotationsController do
                           result_id: result.id,
                           course_id: course.id,
                           assignment_id: assignment.id },
-                format: :js
+                format: :json
         expect(response).to have_http_status(:bad_request)
         expect(result.reload.annotations.size).to eq 1
       end
@@ -562,14 +619,14 @@ describe AnnotationsController do
       it 'can destroy a deductive annotation if assigned to the annotation\'s criterion' do
         assignment.assignment_properties.update(assign_graders_to_criteria: true)
         create(:criterion_ta_association, criterion: assignment.criteria
-                                                       .where(type: 'FlexibleCriterion').first, ta: user)
+                                                               .where(type: 'FlexibleCriterion').first, ta: user)
         post_as user,
                 :destroy,
                 params: { id: annotation.id,
                           result_id: result.id,
                           course_id: course.id,
                           assignment_id: assignment.id },
-                format: :js
+                format: :json
         expect(result.reload.annotations.size).to eq 0
       end
 
@@ -581,7 +638,7 @@ describe AnnotationsController do
                           result_id: result.id,
                           course_id: course.id,
                           assignment_id: assignment.id },
-                format: :js
+                format: :json
         expect(response).to have_http_status(:bad_request)
         expect(result.reload.annotations.size).to eq 1
       end
@@ -593,9 +650,178 @@ describe AnnotationsController do
                           result_id: result.id,
                           course_id: course.id,
                           assignment_id: assignment.id },
-                format: :js
+                format: :json
         expect(result.reload.annotations.size).to eq 0
       end
+    end
+  end
+
+  describe 'a TA who does not grade the group' do
+    let(:user) { create(:ta) }
+    let(:annotation) { create(:text_annotation, submission_file: submission_file, result: result) }
+
+    it 'cannot add an existing annotation' do
+      post_as user,
+              :add_existing_annotation,
+              params: { annotation_text_id: annotation_text.id, submission_file_id: submission_file.id, line_start: 1,
+                        line_end: 1, column_start: 1, column_end: 1, result_id: result.id, course_id: course.id },
+              format: :json
+      expect(response).to have_http_status(:forbidden)
+      expect(result.annotations.reload.size).to eq 0
+    end
+
+    it 'cannot create an annotation' do
+      post_as user,
+              :create,
+              params: { content: 'new', category_id: annotation_category.id, submission_file_id: submission_file.id,
+                        line_start: 1, line_end: 1, column_start: 1, column_end: 1, result_id: result.id,
+                        course_id: course.id },
+              format: :json
+      expect(response).to have_http_status(:forbidden)
+      expect(result.annotations.reload.size).to eq 0
+    end
+
+    it 'cannot update an annotation' do
+      put_as user, :update, params: { id: annotation.id, content: 'new content', course_id: course.id }, format: :json
+      expect(response).to have_http_status(:forbidden)
+      expect(annotation.annotation_text.reload.content).not_to eq 'new content'
+    end
+
+    it 'cannot destroy an annotation' do
+      delete_as user, :destroy, params: { id: annotation.id, course_id: course.id }, format: :json
+      expect(response).to have_http_status(:forbidden)
+      expect(result.annotations.reload.size).to eq 1
+    end
+
+    it 'can manage annotations when they can manage submissions' do
+      user.grader_permission.update!(manage_submissions: true)
+      delete_as user, :destroy, params: { id: annotation.id, course_id: course.id }, format: :json
+      expect(response).to have_http_status(:success)
+      expect(result.annotations.reload.size).to eq 0
+    end
+  end
+
+  describe 'a TA who sends the result id of a group they grade' do
+    let(:user) { create(:ta) }
+    let(:other_grouping) { create(:grouping_with_inviter_and_submission, assignment: assignment) }
+    let(:other_result) { other_grouping.current_result }
+    let(:other_annotation) { create(:text_annotation, result: other_result) }
+
+    before { create(:ta_membership, role: user, grouping: result.grouping) }
+
+    it 'cannot destroy an annotation on another group' do
+      delete_as user, :destroy, params: { id: other_annotation.id, result_id: result.id, course_id: course.id },
+                                format: :json
+      expect(response).to have_http_status(:forbidden)
+      expect(other_result.annotations.reload.size).to eq 1
+    end
+
+    it 'cannot update an annotation on another group' do
+      put_as user, :update,
+             params: { id: other_annotation.id, result_id: result.id, content: 'new content', course_id: course.id },
+             format: :json
+      expect(response).to have_http_status(:forbidden)
+      expect(other_annotation.annotation_text.reload.content).not_to eq 'new content'
+    end
+  end
+
+  describe 'reusing an annotation text the grader was never offered' do
+    let(:user) { create(:instructor) }
+    let(:other_assignment) { create(:assignment, course: course) }
+    let(:other_category) { create(:annotation_category, assignment: other_assignment) }
+    let(:location) do
+      { submission_file_id: submission_file.id, line_start: 1, line_end: 1, column_start: 1, column_end: 1,
+        result_id: result.id, course_id: course.id }
+    end
+
+    def create_with(text_id, category_id)
+      post_as user, :create, params: { content: 'new', annotation_text_id: text_id, category_id: category_id,
+                                       **location }, format: :json
+    end
+
+    it 'cannot create with a text from another course, nor move that text into a category' do
+      other_text = create(:annotation_text, annotation_category: nil,
+                                            creator: create(:instructor, course: create(:course)))
+      create_with(other_text.id, annotation_category.id)
+      expect(response).to have_http_status(:not_found)
+      expect(other_text.reload.annotation_category_id).to be_nil
+      expect(result.annotations.reload.size).to eq 0
+    end
+
+    it 'cannot move a text from another assignment into this assignment' do
+      other_text = create(:annotation_text, annotation_category: other_category)
+      create_with(other_text.id, annotation_category.id)
+      expect(response).to have_http_status(:not_found)
+      expect(other_text.reload.annotation_category_id).to eq other_category.id
+    end
+
+    it 'cannot reuse a one-time text that another grader wrote' do
+      other_text = create(:annotation_text, annotation_category: nil, creator: create(:ta, course: course))
+      create_with(other_text.id, annotation_category.id)
+      expect(response).to have_http_status(:not_found)
+      expect(other_text.reload.annotation_category_id).to be_nil
+    end
+
+    it 'cannot move a text of this assignment into a category of another assignment' do
+      create_with(annotation_text.id, other_category.id)
+      expect(response).to have_http_status(:not_found)
+      expect(annotation_text.reload.annotation_category_id).to eq annotation_category.id
+    end
+
+    it 'cannot create a new text in a category of another assignment' do
+      create_with(nil, other_category.id)
+      expect(response).to have_http_status(:not_found)
+      expect(other_category.annotation_texts.reload.size).to eq 0
+    end
+
+    it 'cannot add an existing text from another assignment' do
+      other_text = create(:annotation_text, annotation_category: other_category)
+      post_as user, :add_existing_annotation, params: { annotation_text_id: other_text.id, **location }, format: :json
+      expect(response).to have_http_status(:not_found)
+      expect(result.annotations.reload.size).to eq 0
+    end
+  end
+
+  describe 'a result from another course' do
+    let(:other_course) { create(:course) }
+    let(:other_assignment) { create(:assignment, course: other_course) }
+    let(:other_result) { create(:grouping_with_inviter_and_submission, assignment: other_assignment).current_result }
+    let(:other_file) { create(:submission_file, submission: other_result.submission) }
+    let(:other_text) { create(:annotation_text, annotation_category: nil) }
+
+    shared_examples 'blocks the other course' do
+      it 'cannot create an annotation on it' do
+        post_as user,
+                :create,
+                params: { content: 'new', submission_file_id: other_file.id, line_start: 1, line_end: 1,
+                          column_start: 1, column_end: 1, result_id: other_result.id, course_id: course.id },
+                format: :json
+        expect(response).to have_http_status(:not_found)
+        expect(other_result.annotations.reload.size).to eq 0
+      end
+
+      it 'cannot add an existing annotation to it' do
+        post_as user,
+                :add_existing_annotation,
+                params: { annotation_text_id: other_text.id, submission_file_id: other_file.id, line_start: 1,
+                          line_end: 1, column_start: 1, column_end: 1, result_id: other_result.id,
+                          course_id: course.id },
+                format: :json
+        expect(response).to have_http_status(:not_found)
+        expect(other_result.annotations.reload.size).to eq 0
+      end
+    end
+
+    context 'as an instructor' do
+      let(:user) { create(:instructor, course: course) }
+
+      it_behaves_like 'blocks the other course'
+    end
+
+    context 'as a TA who can manage submissions' do
+      let(:user) { create(:ta, course: course, manage_submissions: true) }
+
+      it_behaves_like 'blocks the other course'
     end
   end
 
@@ -608,7 +834,7 @@ describe AnnotationsController do
                 :add_existing_annotation,
                 params: { annotation_text_id: annotation_text.id, submission_file_id: submission_file.id, line_start: 1,
                           line_end: 1, column_start: 1, column_end: 1, result_id: result.id, course_id: course.id },
-                format: :js
+                format: :json
 
         expect(subject).to respond_with(:forbidden)
         expect(result.annotations.reload.size).to eq 0
@@ -622,7 +848,7 @@ describe AnnotationsController do
                 params: { content: annotation_text.content, category_id: annotation_category.id,
                           submission_file_id: submission_file.id, line_start: 1, line_end: 1, column_start: 1,
                           column_end: 1, result_id: result.id, assignment_id: assignment.id, course_id: course.id },
-                format: :js
+                format: :json
 
         expect(subject).to respond_with(:forbidden)
         expect(result.annotations.reload.size).to eq 0
@@ -641,7 +867,7 @@ describe AnnotationsController do
                   :destroy,
                   params: { id: anno.id, submission_file_id: submission_file.id, assignment_id: assignment.id,
                             result_id: result.id, course_id: course.id },
-                  format: :js
+                  format: :json
 
         expect(subject).to respond_with(:forbidden)
         expect(result.annotations.reload.size).to eq 1
@@ -660,7 +886,7 @@ describe AnnotationsController do
                :update,
                params: { id: anno.id, assignment_id: assignment.id, submission_file_id: submission_file.id,
                          result_id: result.id, content: 'new content', course_id: course.id },
-               format: :js
+               format: :json
         expect(subject).to respond_with(:forbidden)
         expect(anno.annotation_text.reload.content).not_to eq 'new content'
       end

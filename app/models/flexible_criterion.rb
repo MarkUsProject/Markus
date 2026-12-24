@@ -1,4 +1,32 @@
 # Represents a flexible criterion used to mark an assignment.
+# rubocop:disable Layout/LineLength, Lint/RedundantCopDisableDirective
+# == Schema Information
+#
+# Table name: criteria
+#
+#  id                    :bigint           not null, primary key
+#  assigned_groups_count :integer          default(0), not null
+#  bonus                 :boolean          default(FALSE), not null
+#  description           :text             default(""), not null
+#  max_mark              :decimal(10, 1)   not null
+#  name                  :string           not null
+#  peer_visible          :boolean          default(FALSE), not null
+#  position              :integer          not null
+#  ta_visible            :boolean          default(TRUE), not null
+#  type                  :string           not null
+#  created_at            :datetime         not null
+#  updated_at            :datetime         not null
+#  assessment_id         :bigint           not null
+#
+# Indexes
+#
+#  index_criteria_on_assessment_id_and_name  (assessment_id,name) UNIQUE
+#
+# Foreign Keys
+#
+#  fk_rails_...  (assessment_id => assessments.id)
+#
+# rubocop:enable Layout/LineLength, Lint/RedundantCopDisableDirective
 class FlexibleCriterion < Criterion
   has_many :annotation_categories
 
@@ -10,14 +38,6 @@ class FlexibleCriterion < Criterion
     self.annotation_categories.each do |category|
       category.update!(flexible_criterion_id: nil)
     end
-  end
-
-  def update_assigned_groups_count
-    result = []
-    tas.each do |ta|
-      result.concat(ta.get_groupings_by_assignment(assignment))
-    end
-    self.assigned_groups_count = result.uniq.length
   end
 
   # Instantiate a FlexibleCriterion from a CSV row and attach it to the supplied
@@ -102,10 +122,6 @@ class FlexibleCriterion < Criterion
         'ta_visible' => self.ta_visible,
         'peer_visible' => self.peer_visible,
         'bonus' => self.bonus } }
-  end
-
-  def weight
-    1
   end
 
   def scale_marks

@@ -15,6 +15,7 @@ en:
     log_out: Log out
     logging_in: Logging in...
     login_failed: Login failed.
+    login_limit_reached: Too many login attempts. Please try again later.
     login_with: Log in with %{name}
     password: Password
     password_not_blank: Your password must not be blank.

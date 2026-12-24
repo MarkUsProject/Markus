@@ -10,11 +10,31 @@ global.React = React;
 // Jest dom (testing env)
 import "@testing-library/jest-dom";
 
+// Fail any test that writes to the console (e.g. React act(...) or key warnings).
+// Tests that expect console output should mock it, e.g.
+// jest.spyOn(console, "error").mockImplementation(() => {}), and assert on the calls.
+import failOnConsole from "jest-fail-on-console";
+failOnConsole({
+  shouldFailOnAssert: true,
+  shouldFailOnDebug: true,
+  shouldFailOnError: true,
+  shouldFailOnInfo: true,
+  shouldFailOnLog: true,
+  shouldFailOnWarn: true,
+});
+
 // Routes
 window.Routes = global.Routes = require("./app/javascript/routes");
 
 // Jest fetch mock
 require("jest-fetch-mock").enableMocks();
+
+// Stub Element.prototype.scrollIntoView (not implemented in JSDOM)
+Object.defineProperty(Element.prototype, "scrollIntoView", {
+  value: jest.fn(),
+  writable: true,
+  configurable: true,
+});
 
 // Define HTMLElement.prototype.offsetParent
 // Code from https://github.com/jsdom/jsdom/issues/1261#issuecomment-1765404346
@@ -46,36 +66,22 @@ import "./app/javascript/common/fontawesome_config";
 import Modal from "react-modal";
 beforeAll(() => Modal.setAppElement("body"));
 
-// Set up MathJax
-global.MathJax = {
-  startup: {
-    typeset: false,
-  },
-  tex: {
-    // Allow inline single dollar sign notation
-    inlineMath: [
-      ["$", "$"],
-      ["\\(", "\\)"],
-    ],
-    processEnvironments: true,
-    processRefs: false,
-  },
-  options: {
-    ignoreHtmlClass: "tex2jax_ignore",
-    processHtmlClass: "tex2jax_process",
-  },
-  svg: {
-    fontCache: "global",
-  },
-};
-
-// Mock MathJax.typeset. TODO: Get MathJax to load properly in tests
-global.MathJax.typeset = jest.fn();
-import "mathjax/es5/tex-svg";
-
-// Originally defined in app/assets/javascripts/Grader/marking.js
-global.activeCriterion = jest.fn();
+// Apply Mousetrap.prototype.stopCallback override so shift+up/down work from form inputs
+import "./app/javascript/Components/Result/keybinding";
 
 // Ensure @testing-library/react cleanup function is called after every test
 import {cleanup} from "@testing-library/react";
 afterEach(cleanup);
+
+import {
+  customLoadingProp,
+  customNoDataComponent,
+  customNoDataProps,
+} from "/app/javascript/Components/Helpers/table_helpers";
+import {ReactTableDefaults} from "react-table";
+
+Object.assign(ReactTableDefaults, {
+  NoDataComponent: customNoDataComponent,
+  noDataProps: customNoDataProps,
+  LoadingComponent: customLoadingProp,
+});

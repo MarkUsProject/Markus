@@ -1,3 +1,36 @@
+# rubocop:disable Layout/LineLength, Lint/RedundantCopDisableDirective
+# == Schema Information
+#
+# Table name: test_runs
+#
+#  id                  :integer          not null, primary key
+#  problems            :text
+#  revision_identifier :text
+#  status              :integer          not null
+#  created_at          :datetime         not null
+#  updated_at          :datetime         not null
+#  autotest_test_id    :integer
+#  grouping_id         :integer          not null
+#  role_id             :bigint           not null
+#  submission_id       :integer
+#  test_batch_id       :integer
+#
+# Indexes
+#
+#  index_test_runs_on_autotest_test_id  (autotest_test_id)
+#  index_test_runs_on_grouping_id       (grouping_id)
+#  index_test_runs_on_role_id           (role_id)
+#  index_test_runs_on_submission_id     (submission_id)
+#  index_test_runs_on_test_batch_id     (test_batch_id)
+#
+# Foreign Keys
+#
+#  fk_rails_...  (grouping_id => groupings.id)
+#  fk_rails_...  (role_id => roles.id)
+#  fk_rails_...  (submission_id => submissions.id)
+#  fk_rails_...  (test_batch_id => test_batches.id)
+#
+# rubocop:enable Layout/LineLength, Lint/RedundantCopDisableDirective
 class TestRun < ApplicationRecord
   enum :status, { in_progress: 0, complete: 1, cancelled: 2, failed: 3 }
   has_many :test_group_results, dependent: :destroy
@@ -9,6 +42,7 @@ class TestRun < ApplicationRecord
 
   has_one :course, through: :role
 
+  validates :status, presence: true
   validate :courses_should_match
   validate :autotest_test_id_uniqueness
   before_save :unset_autotest_test_id
@@ -61,16 +95,20 @@ class TestRun < ApplicationRecord
             end
           end
         end
-        test_group_result.update(marks_earned: marks_earned,
-                                 marks_total: marks_total)
         create_annotations(result['annotations'])
         result['feedback']&.each { |feedback| create_feedback_file(feedback, test_group_result) }
+
         if result['tags'].present?
           add_tags(result['tags'])
         end
         if result['overall_comment'].present?
           new_overall_comments.append(result['overall_comment'])
         end
+        if result['extra_marks'].present?
+          add_extra_marks(result['extra_marks'])
+        end
+        test_group_result.update(marks_earned: marks_earned,
+                                 marks_total: marks_total)
       end
       self.submission&.set_autotest_marks
       add_overall_comment(new_overall_comments)
@@ -110,6 +148,22 @@ class TestRun < ApplicationRecord
       time: result['time'] || 0,
       error_type: error_type(result)
     )
+  end
+
+  def add_extra_marks(extra_marks)
+    return if self.submission.nil?
+
+    extra_marks.each do |extra_mark|
+      unit = extra_mark['unit']
+      mark = extra_mark['mark']
+
+      ExtraMark.create(
+        unit: unit,
+        extra_mark: mark,
+        description: extra_mark['description'],
+        result_id: self.submission.get_latest_result.id
+      )
+    end
   end
 
   def add_tags(tag_data)
@@ -226,6 +280,6 @@ class TestRun < ApplicationRecord
                                     autotest_test_id: self.autotest_test_id)
                              .where.not(id: self.id)
                              .exists?
-    errors.add(:base, 'autotest_test_id must be unique scoped to autotest settings') if other_test_runs
+    errors.add(:base, :invalid_test_id) if other_test_runs
   end
 end

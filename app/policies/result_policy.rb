@@ -5,7 +5,8 @@ class ResultPolicy < ApplicationPolicy
   alias_rule :create?, :add_extra_mark?, :remove_extra_mark?, :get_test_runs_instructors?, :print?,
              :add_tag?, :remove_tag?, :revert_to_automatic_deductions?, :random_incomplete_submission?, to: :grade?
   alias_rule :show?, :get_annotations?, to: :view?
-  alias_rule :edit?, :toggle_marking_state?, :update_overall_comment?, :next_grouping?, to: :review?
+  alias_rule :edit?, :toggle_marking_state?, :update_overall_comment?, :next_grouping?,
+             :get_filtered_grouping_ids?, to: :review?
   alias_rule :refresh_view_tokens?, :update_view_token_expiry?, to: :set_released_to_students?
 
   authorize :view_token, optional: true
@@ -69,6 +70,8 @@ class ResultPolicy < ApplicationPolicy
 
   # This is a separate policy function because it reports a specific error message on failure
   def view_with_result_token?
-    check?(:member?, record.submission.grouping) && record.view_token == view_token && !record.view_token_expired?
+    check?(:member?, record.submission.grouping) &&
+      ActiveSupport::SecurityUtils.secure_compare(record.view_token, view_token.to_s) &&
+      !record.view_token_expired?
   end
 end

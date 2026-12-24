@@ -1,4 +1,13 @@
 rails:
+  # Development values alone; a server sets its own (see the configuration docs)
+  active_record_encryption:
+    primary_key: LuQvJcoJRbk66GITsMVcfOjvNipysqcI
+    deterministic_key: ie9ocutfWyJ1iLLIWOltJE8rC8MoXIN4
+    key_derivation_salt: 5hJA6gQAWZwXYZE0UpdUoX1w9ddPfPud
+  force_ssl: false # Local servers use plain http
+  session_store:
+    args:
+      secure: false
   cache_classes: false
   eager_load: false
   consider_all_requests_local: true
@@ -32,15 +41,34 @@ validate_file: <%= "#{::Rails.root}/config/dummy_validate.sh" %>
 remote_auth_login_url: https://www.example.com
 
 logging:
-  log_file: log/info_development.log
-  error_file: log/error_development.log
+  format: color
 
 autotest:
+  allow_http: true
   max_batch_size: 10
+  default_url: <%= ENV['AUTOTEST_URL'] %>
+
+jupyter:
+  enabled: true
+
+jupyter_server:
+  allow_http: true
+  hosts:
+    - "http://localhost:8888"
+    - "http://127.0.0.1:8888"
+docs_url: http://localhost:4000
+
+rack_attack:
+  enabled: true
 
 lti:
-  course_filter_file: <%= "#{::Rails.root}/config/dummy_lti_config.rb" %>
+  allow_http: true
+  adapter_file: <%= "#{::Rails.root}/config/dummy_lti_config.rb" %>
   domains: <%= %w[host.docker.internal] %>
   token_endpoint: "http://host.docker.internal:3100/login/oauth2/token"
   unpermitted_new_course_message: 'You are not permitted to create a new MarkUs course for %{course_name}. Please contact your system administrator.'
   sync_schedule: "0 3 * * *"
+  rotation:
+    enabled: false
+    max_age_days: 90
+    overlap_days: 7

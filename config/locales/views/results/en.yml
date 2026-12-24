@@ -5,8 +5,9 @@ en:
       across_all_submission_files: Click on the filename to jump to the annotation.
       common: Common Annotations
       feedback_generated_header: 'Feedback generated from automated test run on %{time}:'
+      filename_with_line: "%{filename} (line %{line})"
       include_in_download: Include Annotations
-      include_in_download_warning: 'Warning: Annotations on PDFs are not currently downloaded.'
+      include_in_download_warning: 'Warning: Annotations on images are not currently downloaded.'
       no_overlap: Annotations cannot overlap.
       placeholder: Markdown and basic LaTeX syntax are supported.
       remark_flag: remark
@@ -23,7 +24,6 @@ en:
     cant_display_image: Image cannot be displayed. Click on the Download button to download the file instead.
     collapse_all: Collapse All
     copy_text: copy text to clipboard
-    criterion_incomplete_error: Unable to change marking status to complete because not every criterion has been given a mark.
     current_mark: Current mark
     current_rotation: Current rotation (Clockwise) = %{rotation}°
     current_zoom_level: 'Current Zoom Level: %{level} %'
@@ -33,12 +33,15 @@ en:
     filter_submissions: Filter Submissions
     filters:
       add_criterion: Add Criterion Filter
+      all_submissions: All submissions
       invalid_range: Invalid Range
+      my_assigned_submissions: My assigned submissions
       no_options: No options available
       order_by: Order By
       ordering:
         ascending: Ascending
         descending: Descending
+      submission_scope: Submission Scope
       text_box_placeholder: Search text
     fit_to_page_width: Fit to page width
     fullscreen_enter: Fullscreen
@@ -54,6 +57,7 @@ en:
       previous_level: Select previous level
       toggle_compact: Toggle fullscreen
       when_rubric: "(When on rubric) "
+    last_updated_by: Last updated by %{name}
     late_submission_warning_html: This group <a href="%{url}">submitted work</a> after the due date.
     marks_chart: Marks Chart
     marks_released: The marks have been released. You cannot change the grades.
@@ -62,7 +66,9 @@ en:
     no_incomplete_submission: There are no other incomplete submissions!
     no_result: No marks are available yet.
     no_results_in_direction: There are no more results in this direction!
+    old_mark: Old Mark
     overridden_deductions: Overridden
+    preview: preview file
     previous_submission: Previous Submission
     print: Print
     random_incomplete_submission: Random Incomplete Submission
@@ -91,6 +97,7 @@ en:
     total_extra_marks: Total Extra Marks
     total_mark: Total Mark
     view_group_repo: View group repository
+    view_source: view source
     view_token_submit: Please enter the unique token provided by your instructor to view the results for this assignment.
     your_mark: Your Mark
     zoom: 'Zoom:'

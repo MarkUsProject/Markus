@@ -67,6 +67,26 @@ describe Result do
         end
       end
     end
+
+    context 'check_for_released' do
+      before { result.update!(released_to_students: true) }
+
+      it 'does not allow marking_state to be changed to incomplete' do
+        result.marking_state = Result::MARKING_STATES[:incomplete]
+        expect(result.save).to be false
+        expect(result.errors[:base]).to be_present
+      end
+
+      it 'does not allow overall_comment to be changed' do
+        result.overall_comment = 'new comment'
+        expect(result.save).to be false
+        expect(result.errors[:overall_comment]).to be_present
+      end
+
+      it 'allows other fields to be updated' do
+        expect { result.regenerate_view_token }.not_to raise_error
+      end
+    end
   end
 
   shared_context 'get subtotal context' do
@@ -172,6 +192,58 @@ describe Result do
         expect(Result.get_total_extra_marks(ids)).to eq(expected)
       end
     end
+
+    context 'with percentage_of_mark extra marks' do
+      it 'should calculate extra marks based on percentage of earned score' do
+        ids = Result.ids
+        result = Result.find(ids.first)
+        subtotal = result.get_subtotal
+        extra_mark = 5.0
+
+        create(:extra_mark_percentage_of_mark, result: result, extra_mark: extra_mark)
+        expected = Hash.new { |h, k| h[k] = nil }
+        expected[ids.first] = (extra_mark * subtotal / 100).round(2)
+        expect(Result.get_total_extra_marks(ids)).to eq(expected)
+      end
+
+      it 'should handle zero subtotal when calculating percentage of score' do
+        ids = Result.ids
+        result = Result.find(ids.first)
+        result.marks.update_all(mark: 0)
+        extra_mark = 10.0
+
+        create(:extra_mark_percentage_of_mark, result: result, extra_mark: extra_mark)
+        expected = Hash.new { |h, k| h[k] = nil }
+        expected[ids.first] = 0.0
+        expect(Result.get_total_extra_marks(ids)).to eq(expected)
+      end
+
+      it 'should calculate extra marks based on percentage of earned score with negative deduction' do
+        ids = Result.ids
+        result = Result.find(ids.first)
+        subtotal = result.get_subtotal
+        extra_mark = -5.0
+
+        create(:extra_mark_percentage_of_mark, result: result, extra_mark: extra_mark)
+        expected = Hash.new { |h, k| h[k] = nil }
+        expected[ids.first] = (extra_mark * subtotal / 100).round(2)
+        expect(Result.get_total_extra_marks(ids)).to eq(expected)
+      end
+
+      it 'should round to 2 decimal places' do
+        ids = Result.ids
+        result = Result.find(ids.first)
+        subtotal = result.get_subtotal
+        extra_mark = 7.0
+
+        create(:extra_mark_percentage_of_mark, result: result, extra_mark: extra_mark)
+        actual = Result.get_total_extra_marks(ids)[ids.first]
+        expect(actual).to eq(actual.round(2))
+
+        expected = (extra_mark * subtotal / 100).round(2)
+        expect(actual).to eq(expected)
+      end
+    end
   end
 
   describe '#get_total_mark' do
@@ -217,6 +289,79 @@ describe Result do
         create(:extra_mark, result: Result.find(ids.first))
         expect(Result.get_subtotals(ids)).to eq(ids.index_with { |id| Result.find(id).marks.pluck(:mark).sum })
       end
+    end
+  end
+
+  describe '#create_marks' do
+    let(:assignment) { create(:assignment) }
+    let!(:criteria) { create_list(:flexible_criterion, 3, assignment: assignment) }
+    let(:result) { create(:grouping_with_inviter_and_submission, assignment: assignment).current_result }
+
+    it 'creates a blank mark for each TA-visible criterion when the result is created' do
+      create(:flexible_criterion, assignment: assignment, ta_visible: false, peer_visible: true)
+      expect(result.marks.pluck(:criterion_id, :mark, :override, :last_updated_by_id))
+        .to match_array(criteria.map { |criterion| [criterion.id, nil, false, nil] })
+    end
+
+    it 'creates a blank mark for a criterion added after the result was created' do
+      result
+      criterion = create(:flexible_criterion, assignment: assignment)
+      result.create_marks
+      expect(result.marks.where(criterion: criterion).pluck(:mark, :override)).to eq [[nil, false]]
+    end
+
+    it 'does not change or duplicate existing marks' do
+      result.marks.first.update!(mark: 1)
+      expect { result.create_marks }.not_to(change { result.marks.order(:id).pluck(:id, :mark, :updated_at) })
+    end
+
+    context 'when the result is released' do
+      before do
+        result.marks.delete_all
+        result.update!(released_to_students: true)
+      end
+
+      it 'does not create marks' do
+        result.create_marks
+        expect(result.marks.reload).to be_empty
+      end
+    end
+
+    context 'when the result is complete' do
+      before do
+        result.marks.each { |mark| mark.update!(mark: 1) }
+        result.update!(marking_state: Result::MARKING_STATES[:complete])
+      end
+
+      it 'sets the result to incomplete when it creates a mark' do
+        create(:flexible_criterion, assignment: assignment)
+        result.create_marks
+        expect(result.reload.marking_state).to eq Result::MARKING_STATES[:incomplete]
+      end
+
+      it 'leaves the result complete when it creates no marks' do
+        result.create_marks
+        expect(result.reload.marking_state).to eq Result::MARKING_STATES[:complete]
+      end
+    end
+
+    # Returns the queries create_marks runs to add marks for +count+ new criteria.
+    def create_marks_queries(count)
+      result_id = result.id
+      create_list(:flexible_criterion, count, assignment: assignment)
+      reloaded_result = Result.find(result_id)
+      queries = []
+      record = ->(*, payload) { queries << payload[:sql] unless payload[:name] == 'SCHEMA' || payload[:cached] }
+      ActiveSupport::Notifications.subscribed(record, 'sql.active_record') { reloaded_result.create_marks }
+      queries
+    end
+
+    it 'runs the same number of queries for any number of new criteria' do
+      expect(create_marks_queries(4).size).to eq create_marks_queries(1).size
+    end
+
+    it 'does not run an INSERT when every TA criterion already has a mark' do
+      expect(create_marks_queries(0).grep(/\AINSERT/)).to be_empty
     end
   end
 
@@ -332,6 +477,45 @@ describe Result do
       end
     end
 
+    context 'when the result has multiple PDF submission files with annotations' do
+      # Both files use the same 5-page fixture. The cover page is inserted at the front of the
+      # output, so an annotation on page p of the nth file should appear on output page
+      # 1 + (pages in files before n) + p.
+      let(:submission_file) { create(:pdf_submission_file, submission: result.submission, filename: 'a.pdf') }
+      let(:submission_file2) do
+        create(:pdf_submission_file, submission: result.submission, path: submission_file.path, filename: 'b.pdf')
+      end
+
+      before do
+        allow_any_instance_of(SubmissionFile).to receive(:retrieve_file).and_return(
+          file_fixture('submission_files/pdf.pdf').read
+        )
+        # The first file's highest-numbered annotation is on an earlier page than a lower-numbered one.
+        create(:pdf_annotation, result: result, submission_file: submission_file, annotation_number: 1, page: 4)
+        create(:pdf_annotation, result: result, submission_file: submission_file, annotation_number: 2, page: 2)
+        create(:pdf_annotation, result: result, submission_file: submission_file2, annotation_number: 3, page: 1)
+      end
+
+      # Returns { page number => [marker numbers on that page] } for pages that contain a marker.
+      # Prawn writes the marker text as a hex string in a TJ operator; the fixture PDF uses no hex strings.
+      def marker_numbers_by_page(pdf_file)
+        # Page 1 is the Prawn-generated cover sheet and never carries markers; skip it so its text can't match.
+        pdf_file.pages.drop(1).each_with_index.with_object({}) do |(page, index), markers_by_page|
+          contents = page[:Contents]
+          contents = [contents] unless contents.is_a?(Array)
+          stream = contents.map { |ref| ref[:referenced_object][:raw_stream_content].to_s }.join
+          markers = stream.scan(/\[<([0-9A-Fa-f]+)>\]\s*TJ/).map { |(hex)| [hex].pack('H*').to_i }
+          markers_by_page[index + 2] = markers unless markers.empty?
+        end
+      end
+
+      it 'places each annotation marker on the page of the file it belongs to' do
+        pdf_file = result.generate_print_pdf
+        expect(pdf_file.pages.size).to eq 11
+        expect(marker_numbers_by_page(pdf_file)).to eq(3 => [2], 5 => [1], 7 => [3])
+      end
+    end
+
     context 'when the result has a Jupyter notebook submission file' do
       before do
         create(:notebook_submission_file, submission: result.submission)
@@ -352,6 +536,20 @@ describe Result do
 
         it 'raises an error' do
           expect { result.generate_print_pdf }.to raise_error(RuntimeError)
+        end
+      end
+
+      context 'when nbconvert is disabled' do
+        before { allow(Rails.application.config).to receive(:nbconvert_enabled).and_return(false) }
+
+        it 'does not run nbconvert' do
+          expect(Open3).not_to receive(:capture3)
+          result.generate_print_pdf
+        end
+
+        it 'successfully creates a PDF' do
+          pdf_file = result.generate_print_pdf
+          expect(pdf_file).to be_a CombinePDF::PDF
         end
       end
     end

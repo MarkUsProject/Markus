@@ -5,14 +5,18 @@ on:
   push:
     branches:
       - master
+      - release
+    tags:
+      - "v*"
 
 jobs:
   test_rspec:
+    name: Run RSpec and active_record_doctor
     if: github.event.pull_request.draft == false
-    runs-on: ubuntu-22.04
+    runs-on: ubuntu-24.04
     services:
       postgres:
-        image: postgres:14
+        image: postgres:17
         env:
           POSTGRES_USER: postgres
           POSTGRES_PASSWORD: postgres
@@ -35,47 +39,99 @@ jobs:
           --health-retries 5
           --entrypoint redis-server
     env:
-      BUNDLE_WITHOUT: development:production:console:unicorn
+      # The development group holds annotaterb, used by the migration check
+      BUNDLE_WITHOUT: production:console:unicorn
+      COVERAGE: true
       RAILS_ENV: test
       RSPEC_RENDER_VIEWS: true
     permissions:
       contents: read
+      actions: write
     steps:
       - name: Checkout repo
-        uses: actions/checkout@v4
-      - name: Install system dependencies
+        uses: actions/checkout@v7
+      - name: Add PostgreSQL apt repository
         run: |
+          sudo apt-get install -y curl ca-certificates
+          sudo install -d /usr/share/postgresql-common/pgdg
+          sudo curl -o /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc --fail https://www.postgresql.org/media/keys/ACCC4CF8.asc
+          sudo sh -c 'echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt $(lsb_release -cs)-pgdg main" > /etc/apt/sources.list.d/pgdg.list'
           sudo apt-get update
-          sudo apt-get -yqq install libpq-dev cmake ghostscript pandoc imagemagick libmagickwand-dev git libgl1 tesseract-ocr pandoc poppler-utils
+      - name: Install and cache system dependencies
+        uses: awalsh128/cache-apt-pkgs-action@553a35bb8ebd9fcabcb1c9451aa4c98e1b4ca8a9 # v1.6.3
+        with:
+          packages: |
+            libpq-dev
+            cmake
+            pkg-config
+            ghostscript
+            pandoc
+            imagemagick
+            libmagickwand-dev
+            git
+            libgl1
+            tesseract-ocr
+            pandoc
+            poppler-utils
+            fonts-liberation
+            libasound2t64
+            libatk-bridge2.0-0
+            libatk1.0-0
+            libatspi2.0-0
+            libcairo2
+            libcups2
+            libdbus-1-3
+            libdrm2
+            libegl1
+            libgbm1
+            libglib2.0-0
+            libgtk-3-0
+            libnspr4
+            libnss3
+            libpango-1.0-0
+            libx11-6
+            libx11-xcb1
+            libxcb1
+            libxcomposite1
+            libxdamage1
+            libxext6
+            libxfixes3
+            libxrandr2
+            libxshmfence1
+            postgresql-client-17
+          version: 1.0.2
+          # Packages 'fonts-liberation' and onward are needed for playwright's chromium installation.
+          # The list was taken from: https://github.com/microsoft/playwright/blob/main/packages/playwright-core/src/server/registry/nativeDeps.ts#L37-L63
+          # libasound2 renamed to libasound2t64 in Ubuntu 24.04
       - name: Set up ruby and cache gems
         uses: ruby/setup-ruby@v1
         with:
-          ruby-version: ruby-3.3
+          ruby-version: ruby-3.4
           bundler-cache: true
       - name: Set up node and cache packages
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
-          node-version: 18
+          node-version: 24
           cache: npm
       - name: Install npm packages
         run: npm ci
       - name: Install python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
-          python-version: "3.10"
+          python-version: "3.13"
       - name: Get pip cache dir
         id: pip-cache
         run: |
-          echo "dir=$(pip cache dir)" >> $GITHUB_OUTPUT
+          echo "dir=$(pip cache dir)" >> "$GITHUB_OUTPUT"
       - name: Cache pip
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ${{ steps.pip-cache.outputs.dir }}
           key: ${{ runner.os }}-pip-${{ hashFiles('requirements-jupyter.txt') }}-${{ hashFiles('requirements-scanner.txt') }}
           restore-keys: |
             ${{ runner.os }}-pip-
       - name: Cache playwright's installation of Chromium
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ~/.cache/ms-playwright
           key: ${{ runner.os }}-playwright-${{ hashFiles('requirements-jupyter.txt') }}
@@ -83,34 +139,72 @@ jobs:
             ${{ runner.os }}-playwright-
       - name: Install python packages and playwright dependencies
         run: |
-          python3.10 -m venv venv
-          ./venv/bin/pip install -r requirements-jupyter.txt -r requirements-scanner.txt
+          python3.13 -m venv venv
+          ./venv/bin/pip install --extra-index-url https://download.pytorch.org/whl/cpu -r requirements-jupyter.txt -r requirements-scanner.txt
           ./venv/bin/playwright install chromium
-          ./venv/bin/playwright install-deps chromium
       - name: Configure server
         run: |
           sudo rm -f /etc/localtime
           sudo ln -s /usr/share/zoneinfo/US/Eastern /etc/localtime
           sudo sed -ri 's/(rights=")none("\s+pattern="PDF")/\1read\2/' /etc/ImageMagick-6/policy.xml
           cp config/database.yml.ci config/database.yml
-      - name: Build assets
+      - name: Check migrations match db/structure.sql and model annotations
+        # A separate database, so parallel:setup below still starts from an empty markus_test
+        env:
+          TEST_ENV_NUMBER: _migrations
         run: |
-          bundle exec rake javascript:build
-          bundle exec rake css:build
-      - name: Set up database
-        run: bundle exec rails db:migrate
+          bundle exec rails db:create db:migrate
+          bundle exec annotaterb models
+          # Drop the trailing blank line of the dump, as the end-of-file-fixer hook does
+          printf '%s\n' "$(cat db/structure.sql)" > db/structure.sql
+          git diff --exit-code db/structure.sql app/models
+      - name: Build assets
+        run: bundle exec rake javascript:build
+      - name: Set up databases
+        run: bundle exec rails parallel:setup
+      - name: Restore runtime log
+        uses: actions/cache/restore@v6
+        with:
+          key: runtime-cache-all-${{ hashFiles('spec/**/*.rb') }}
+          restore-keys: runtime-cache-all-
+          path: tmp/parallel_runtime_rspec.log
       - name: Install  chromedriver
-        uses: nanasess/setup-chromedriver@v2
+        uses: nanasess/setup-chromedriver@v3
       - name: Run chromedriver
         run: chromedriver --port=9515 --whitelisted-ips &
       - name: Run rspec tests
-        run: bundle exec rspec
+        run: bundle exec rails "parallel:spec[spec/, --exclude-pattern spec/system/**/*_spec.rb]"
         env:
           MARKUS__PYTHON: ./venv/bin/python3
+          RECORD_RUNTIME: "true"
       - name: Run rspec system tests
         run: bundle exec rspec spec/system
         env:
           MARKUS__PYTHON: ./venv/bin/python3
+      - name: Run active_record_doctor
+        run: bundle exec rails active_record_doctor
+      - name: Save new runtime chunk
+        uses: actions/cache/save@v6
+        with:
+          key: runtime-cache-all-${{ hashFiles('spec/**/*.rb') }}
+          path: tmp/parallel_runtime_rspec.log
+      - name: Merge SimpleCov results
+        run: |
+          bundle exec ruby -e "
+            require 'simplecov'
+            require 'simplecov-lcov'
+            SimpleCov::Formatter::LcovFormatter.config do |c|
+              c.report_with_single_file = true
+              c.output_directory = 'coverage'
+              c.lcov_file_name = 'lcov.info'
+            end
+            SimpleCov.formatter = SimpleCov::Formatter::MultiFormatter.new([
+              SimpleCov::Formatter::HTMLFormatter,
+              SimpleCov::Formatter::LcovFormatter
+            ])
+            SimpleCov.merge_timeout 7200
+            SimpleCov.collate Dir['coverage/worker*/.resultset.json']
+          "
       - name: Coveralls Parallel (rspec)
         uses: coverallsapp/github-action@v2
         with:
@@ -121,7 +215,7 @@ jobs:
 
   test_jest:
     if: github.event.pull_request.draft == false
-    runs-on: ubuntu-22.04
+    runs-on: ubuntu-24.04
     services:
       redis:
         image: redis
@@ -136,15 +230,64 @@ jobs:
     permissions:
       contents: read
     env:
+      BUNDLE_WITHOUT: development:production:console:unicorn
       RAILS_ENV: test
       NODE_ENV: test
     steps:
       - name: Checkout repo
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
+      - name: Update apt package lists
+        run: sudo apt-get update
+      - name: Install and cache system dependencies
+        uses: awalsh128/cache-apt-pkgs-action@553a35bb8ebd9fcabcb1c9451aa4c98e1b4ca8a9 # v1.6.3
+        with:
+          packages: |
+            libpq-dev
+            cmake
+            pkg-config
+            ghostscript
+            pandoc
+            imagemagick
+            libmagickwand-dev
+            git
+            libgl1
+            tesseract-ocr
+            pandoc
+            poppler-utils
+            fonts-liberation
+            libasound2t64
+            libatk-bridge2.0-0
+            libatk1.0-0
+            libatspi2.0-0
+            libcairo2
+            libcups2
+            libdbus-1-3
+            libdrm2
+            libegl1
+            libgbm1
+            libglib2.0-0
+            libgtk-3-0
+            libnspr4
+            libnss3
+            libpango-1.0-0
+            libx11-6
+            libx11-xcb1
+            libxcb1
+            libxcomposite1
+            libxdamage1
+            libxext6
+            libxfixes3
+            libxrandr2
+            libxshmfence1
+            postgresql-client-17
+          version: 1.0.2
+          # Packages 'fonts-liberation' and onward are needed for playwright's chromium installation.
+          # The list was taken from: https://github.com/microsoft/playwright/blob/main/packages/playwright-core/src/server/registry/nativeDeps.ts#L37-L63
+          # libasound2 renamed to libasound2t64 in Ubuntu 24.04
       - name: Set up ruby and cache gems
         uses: ruby/setup-ruby@v1
         with:
-          ruby-version: ruby-3.3
+          ruby-version: ruby-3.4
           bundler-cache: true
       - name: Configure server
         run: |
@@ -158,9 +301,9 @@ jobs:
         run: |
           bundle exec rake javascript:build
       - name: Set up node and cache packages
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
-          node-version: 18
+          node-version: 24
           cache: npm
       - name: Install npm packages
         run: npm ci
@@ -174,10 +317,112 @@ jobs:
           parallel: true
           file: coverage/lcov.info
 
+  run_brakeman:
+    if: github.event.pull_request.draft == false
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      checks: write
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v7
+      - name: Set up ruby
+        uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: ruby-3.4
+      - name: Run brakeman with reviewdog
+        uses: reviewdog/action-brakeman@v2.21.0
+        with:
+          brakeman_version: gemfile
+          reporter: github-pr-check
+
+  # Runs the Ruby and JavaScript pre-commit hooks that pre-commit.ci skips (see .pre-commit-config.yaml)
+  lint:
+    if: github.event.pull_request.draft == false
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    env:
+      BUNDLE_ONLY: development
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v7
+      - name: Set up ruby and cache gems
+        uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: ruby-3.4
+          bundler-cache: true
+      - name: Set up node and cache packages
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - name: Install npm packages
+        run: npm ci
+      - name: Install python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - name: Install pre-commit
+        run: pip install pre-commit
+      - name: Run Ruby and JavaScript pre-commit hooks
+        run: |
+          for hook in prettier stylelint rubocop erb_lint i18n-tasks-health; do
+            pre-commit run --all-files --show-diff-on-failure "$hook"
+          done
+
+  production_boot:
+    if: github.event.pull_request.draft == false
+    runs-on: ubuntu-24.04
+    env:
+      # Same gem groups and boot flags as the production image (.dockerfiles/Dockerfile).
+      # NODE_ENV stays unset, as on servers installed from the docs.
+      BUNDLE_WITHOUT: development:test:offline:production_test
+      RAILS_ENV: production
+      SECRET_KEY_BASE: dummy
+      NO_INIT_SCHEDULER: 1
+      PGDATABASE: dummy
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v7
+      - name: Update apt package lists
+        run: sudo apt-get update
+      - name: Install and cache system dependencies
+        uses: awalsh128/cache-apt-pkgs-action@553a35bb8ebd9fcabcb1c9451aa4c98e1b4ca8a9 # v1.6.3
+        with:
+          packages: |
+            libpq-dev
+            cmake
+            pkg-config
+            libmagickwand-dev
+          version: 1.0.2
+      - name: Set up ruby and cache gems
+        uses: ruby/setup-ruby@v1
+        with:
+          # Some production servers run Ruby 3.3; the other jobs and the production image use 3.4
+          ruby-version: ruby-3.3
+          bundler-cache: true
+      - name: Set up node and cache packages
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - name: Install npm packages
+        run: npm ci
+      - name: Configure server
+        run: cp .dockerfiles/database.yml.postgresql config/database.yml
+      - name: Precompile assets
+        # Also runs javascript:build (npm run build), as on the production server
+        run: bundle exec rails assets:precompile
+      - name: Check eager loading
+        run: bundle exec rails zeitwerk:check
+
   finish:
     needs: [test_rspec, test_jest]
     if: github.event.pull_request.draft == false
-    runs-on: ubuntu-22.04
+    runs-on: ubuntu-24.04
     permissions:
       pull-requests: write
     steps:

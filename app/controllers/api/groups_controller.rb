@@ -20,7 +20,7 @@ module Api
         end
       rescue StandardError => e
         render 'shared/http_status', locals: { code: '422', message:
-          e.message }, status: :unprocessable_entity
+          e.message }, status: :unprocessable_content
       end
     end
 
@@ -68,7 +68,7 @@ module Api
       if self.grouping.nil?
         # The group doesn't have a grouping associated with that assignment
         render 'shared/http_status', locals: { code: '422', message:
-          'The group is not involved with that assignment' }, status: :unprocessable_entity
+          'The group is not involved with that assignment' }, status: :unprocessable_content
         return
       end
 
@@ -187,9 +187,9 @@ module Api
                     'annotations.y2 as y2']
 
       annotations = grouping_relation.left_joins(current_submission_used:
-                                              [submission_files:
-                                                 [annotations:
-                                                    [annotation_text: :annotation_category]]])
+                                              [{ submission_files:
+                                                 [{ annotations:
+                                                    [{ annotation_text: :annotation_category }] }] }])
                                      .where(assessment_id: params[:assignment_id])
                                      .where.not('annotations.id': nil)
                                      .pluck_to_hash(*pluck_keys)
@@ -203,6 +203,48 @@ module Api
       end
     end
 
+    def test_results
+      return render_no_grouping_error unless grouping
+
+      # Use the existing Assignment#summary_test_results method filtered for this specific group
+      # This ensures format consistency with the UI download (summary_test_result_json)
+      group_name = grouping.group.group_name
+      results = assignment.summary_test_results([group_name])
+
+      return render_no_grouping_error if results.blank?
+
+      # Group by test_group name to match the summary_test_result_json format
+      results_by_test_group = results.group_by(&:name)
+
+      respond_to do |format|
+        format.xml { render xml: results_by_test_group.to_xml(root: 'test_results', skip_types: 'true') }
+        format.json { render json: results_by_test_group }
+      end
+    end
+
+    def render_no_grouping_error
+      render 'shared/http_status',
+             locals: { code: '404', message: 'No test results found for this group' },
+             status: :not_found
+    end
+
+    def test_runs
+      return render_no_grouping_error unless grouping
+
+      group_runs = grouping.test_runs
+      test_group_results = TestGroupResult.where(test_run_id: group_runs)
+                                          .group_by(&:test_run_id)
+
+      grouping_test_runs = group_runs.as_json.map do |test_run|
+        test_run.merge('test_group_results' => test_group_results[test_run['id']])
+      end
+
+      respond_to do |format|
+        format.xml { render xml: grouping_test_runs.to_xml(root: 'test_runs', skip_types: 'true') }
+        format.json { render json: grouping_test_runs }
+      end
+    end
+
     def add_annotations
       result = self.grouping&.current_result
       return page_not_found('No submission exists for that group') if result.nil?
@@ -213,52 +255,92 @@ module Api
         return page_not_found('Marking for that submission is already completed')
       end
 
+      annots = annotations_params
+      submission_files = result.submission.submission_files.index_by(&:filename)
+
       annotation_texts = []
       annotations = []
       count = result.submission.annotations.count + 1
       annotation_category = nil
-      submission_file = nil
-      params[:annotations].each_with_index do |annot_params, i|
-        if annot_params[:annotation_category_name].nil?
-          annotation_category_id = nil
-        else
-          name = annot_params[:annotation_category_name]
-          if annotation_category.nil? || annotation_category.annotation_category_name != name
-            annotation_category = assignment.annotation_categories.find_or_create_by(
-              annotation_category_name: name
-            )
+      error_message = nil
+
+      ActiveRecord::Base.transaction do
+        annots.each_with_index do |annot_params, i|
+          submission_file = submission_files[annot_params[:filename]]
+          if submission_file.nil?
+            error_message = "Submission file not found: #{annot_params[:filename]}"
+            raise ActiveRecord::Rollback
           end
-          annotation_category_id = annotation_category.id
-        end
-        if submission_file.nil? || submission_file.filename != annot_params[:filename]
-          submission_file = result.submission.submission_files.find_by(filename: annot_params[:filename])
+
+          expected_class = submission_file.annotation_class
+          required = expected_class.required_fields
+          requested = annot_params[:type].presence
+          if requested && requested != expected_class.name
+            error_message = "Annotation type '#{requested}' does not match the type " \
+                            "of file '#{annot_params[:filename]}'"
+            raise ActiveRecord::Rollback
+          end
+
+          missing = required.select { |field| annot_params[field].blank? }
+          if missing.any?
+            error_message = "Missing required fields for #{expected_class.name}: #{missing.join(', ')}"
+            raise ActiveRecord::Rollback
+          end
+
+          extra = (Annotation.location_fields - required).select { |field| annot_params[field].present? }
+          if extra.any?
+            error_message = "Unexpected fields for #{expected_class.name}: #{extra.join(', ')}"
+            raise ActiveRecord::Rollback
+          end
+
+          if annot_params[:annotation_category_name].nil?
+            annotation_category_id = nil
+          else
+            name = annot_params[:annotation_category_name]
+            if annotation_category.nil? || annotation_category.annotation_category_name != name
+              annotation_category = assignment.annotation_categories.find_or_create_by(
+                annotation_category_name: name
+              )
+            end
+            annotation_category_id = annotation_category.id
+          end
+
+          annotation_texts << {
+            content: annot_params[:content],
+            annotation_category_id: annotation_category_id,
+            creator_id: current_role.id,
+            last_editor_id: current_role.id
+          }
+          annotations << {
+            type: expected_class.name,
+            **annot_params.slice(*required).to_h.symbolize_keys,
+            annotation_text_id: nil,
+            submission_file_id: submission_file.id,
+            creator_id: current_role.id,
+            creator_type: current_role.type,
+            is_remark: !result.remark_request_submitted_at.nil?,
+            annotation_number: count + i,
+            result_id: result.id
+          }
         end
 
-        annotation_texts << {
-          content: annot_params[:content],
-          annotation_category_id: annotation_category_id,
-          creator_id: current_role.id,
-          last_editor_id: current_role.id
-        }
-        annotations << {
-          line_start: annot_params[:line_start],
-          line_end: annot_params[:line_end],
-          column_start: annot_params[:column_start],
-          column_end: annot_params[:column_end],
-          annotation_text_id: nil,
-          submission_file_id: submission_file.id,
-          creator_id: current_role.id,
-          creator_type: current_role.type,
-          is_remark: !result.remark_request_submitted_at.nil?,
-          annotation_number: count + i,
-          result_id: result.id
-        }
+        imported = AnnotationText.insert_all! annotation_texts
+        imported.rows.zip(annotations) do |t, a|
+          a[:annotation_text_id] = t[0]
+        end
+        # insert_all! skips the callback that positions new annotation texts, so add them after the existing ones
+        AnnotationCategory.lock.where(id: annotation_texts.pluck(:annotation_category_id)).find_each do |category|
+          category.update_annotation_text_positions(category.annotation_texts.ids)
+        end
+        # Each annotation type has a different set of location columns, and insert_all! requires
+        # uniform keys, so insert one type at a time.
+        annotations.group_by { |annotation| annotation[:type] }.each_value do |rows|
+          Annotation.insert_all!(rows)
+        end
       end
-      imported = AnnotationText.insert_all! annotation_texts
-      imported.rows.zip(annotations) do |t, a|
-        a[:annotation_text_id] = t[0]
-      end
-      TextAnnotation.insert_all! annotations
+
+      return add_annotations_error(error_message) if error_message
+
       render 'shared/http_status', locals: { code: '200', message:
         HttpStatusHelper::ERROR_CODE['message']['200'] }, status: :ok
     end
@@ -281,7 +363,7 @@ module Api
       if has_missing_params?([:marking_state])
         # incomplete/invalid HTTP params
         render 'shared/http_status', locals: { code: '422', message:
-            HttpStatusHelper::ERROR_CODE['message']['422'] }, status: :unprocessable_entity
+            HttpStatusHelper::ERROR_CODE['message']['422'] }, status: :unprocessable_content
         return
       end
       result = self.grouping&.current_submission_used&.get_latest_result
@@ -336,7 +418,7 @@ module Api
         else
           # cannot delete a non existent extension; render failure
           render 'shared/http_status', locals: { code: '422', message:
-            HttpStatusHelper::ERROR_CODE['message']['422'] }, status: :unprocessable_entity
+            HttpStatusHelper::ERROR_CODE['message']['422'] }, status: :unprocessable_content
         end
       when 'POST'
         if grouping.extension.nil?
@@ -349,7 +431,7 @@ module Api
         else
           # cannot create extension as it already exists; render failure
           render 'shared/http_status', locals: { code: '422', message:
-            HttpStatusHelper::ERROR_CODE['message']['422'] }, status: :unprocessable_entity
+            HttpStatusHelper::ERROR_CODE['message']['422'] }, status: :unprocessable_content
         end
       when 'PATCH'
         if grouping.extension.present?
@@ -362,11 +444,11 @@ module Api
         else
           # cannot update extension as it does not exists; render failure
           render 'shared/http_status', locals: { code: '422', message:
-            HttpStatusHelper::ERROR_CODE['message']['422'] }, status: :unprocessable_entity
+            HttpStatusHelper::ERROR_CODE['message']['422'] }, status: :unprocessable_content
         end
       end
     rescue ActiveRecord::RecordInvalid => e
-      render 'shared/http_status', locals: { code: '422', message: e.to_s }, status: :unprocessable_entity
+      render 'shared/http_status', locals: { code: '422', message: e.to_s }, status: :unprocessable_content
     end
 
     def collect_submission
@@ -375,7 +457,7 @@ module Api
         released = @grouping.current_submission_used.results.exists?(released_to_students: true)
         if released
           render 'shared/http_status', locals: { code: '422', message:
-            HttpStatusHelper::ERROR_CODE['message']['422'] }, status: :unprocessable_entity
+            HttpStatusHelper::ERROR_CODE['message']['422'] }, status: :unprocessable_content
           return
         end
       end
@@ -401,10 +483,79 @@ module Api
         HttpStatusHelper::ERROR_CODE['message']['201'] }, status: :created
     end
 
+    def add_test_run
+      # Validate test results against contract schema
+      validation = TestResultsContract.new.call(params[:test_results].as_json)
+
+      if validation.failure?
+        return render json: { errors: validation.errors.to_hash }, status: :unprocessable_content
+      end
+
+      # Verify grouping exists and is authorized (grouping helper method handles this)
+      if grouping.nil?
+        return render json: { errors: 'Group not found for this assignment' }, status: :not_found
+      end
+
+      # Verify submission exists before attempting to create test run
+      submission = grouping.current_submission_used
+      if submission.nil?
+        return render json: { errors: 'No submission exists for this grouping' }, status: :unprocessable_content
+      end
+
+      begin
+        ActiveRecord::Base.transaction do
+          test_run = TestRun.create!(
+            status: :in_progress,
+            role: current_role,
+            grouping: grouping,
+            submission: submission
+          )
+
+          test_run.update_results!(JSON.parse(params[:test_results].to_json))
+          render json: { status: 'success', test_run_id: test_run.id }, status: :created
+        end
+      rescue ActiveRecord::RecordInvalid => e
+        render json: { errors: e.record.errors.full_messages }, status: :unprocessable_content
+      rescue StandardError => e
+        logger.error(Logging::Messages::TEST_RESULTS_PROCESSING_FAILED, e)
+        render json: { errors: 'Failed to process test results' }, status: :internal_server_error
+      end
+    end
+
+    def overall_comment
+      result = grouping&.current_result
+      return page_not_found('No submission exists for that group') if result.nil?
+
+      case request.method
+      when 'GET'
+        respond_to do |format|
+          format.xml do
+            render xml: { overall_comment: result.overall_comment }.to_xml(root: 'result', skip_types: 'true')
+          end
+          format.json { render json: { overall_comment: result.overall_comment } }
+        end
+      when 'PATCH'
+        if has_missing_params?([:overall_comment])
+          render 'shared/http_status', locals: { code: '422', message:
+              HttpStatusHelper::ERROR_CODE['message']['422'] }, status: :unprocessable_content
+          return
+        end
+        if result.update(overall_comment: params[:overall_comment])
+          head :ok
+        else
+          render 'shared/http_status',
+                 locals: { code: '422', message: result.errors.full_messages.first },
+                 status: :unprocessable_content
+        end
+      end
+    end
+
     private
 
     def assignment
-      @assignment ||= Assignment.find_by(id: params[:assignment_id])
+      return @assignment if defined?(@assignment)
+
+      @assignment = Assignment.find_by(id: params[:assignment_id])
     end
 
     def grouping
@@ -412,15 +563,31 @@ module Api
     end
 
     def annotations_params
-      params.require(annotations: [
+      params.expect(annotations: [[
         :annotation_category_name,
-        :column_end,
-        :column_start,
         :content,
         :filename,
+        :type,
+        :line_start,
         :line_end,
-        :line_start
-      ])
+        :column_start,
+        :column_end,
+        :x1,
+        :y1,
+        :x2,
+        :y2,
+        :page,
+        :start_node,
+        :start_offset,
+        :end_node,
+        :end_offset
+      ]])
+    end
+
+    def add_annotations_error(message)
+      render 'shared/http_status',
+             locals: { code: '422', message: message },
+             status: :unprocessable_content
     end
 
     def time_delta_params

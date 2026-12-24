@@ -9,10 +9,13 @@ module Api
     # Optional: filter, fields
     def index
       users = get_collection(visible_users) || return
+      fields = get_fields || return
 
       respond_to do |format|
-        format.xml { render xml: users.to_xml(only: DEFAULT_FIELDS, root: :users, skip_types: true) }
-        format.json { render json: users.to_json(only: DEFAULT_FIELDS) }
+        format.xml { render xml: users.to_xml(only: fields, root: :users, skip_types: true) }
+        format.json do
+          render json: users.pluck_to_hash(*fields)
+        end
       end
     end
 
@@ -23,7 +26,7 @@ module Api
       if has_missing_params?([:user_name, :type, :first_name, :last_name])
         # incomplete/invalid HTTP params
         render 'shared/http_status', locals: { code: '422', message:
-          HttpStatusHelper::ERROR_CODE['message']['422'] }, status: :unprocessable_entity
+          HttpStatusHelper::ERROR_CODE['message']['422'] }, status: :unprocessable_content
         return
       end
 
@@ -47,11 +50,11 @@ module Api
           AdminUser.create!(params.permit(*DEFAULT_FIELDS))
         else
           render 'shared/http_status', locals: { code: '422', message: 'Unknown user type' },
-                                       status: :unprocessable_entity
+                                       status: :unprocessable_content
           return
         end
       rescue ActiveRecord::SubclassNotFound, ActiveRecord::RecordInvalid => e
-        render 'shared/http_status', locals: { code: '422', message: e.to_s }, status: :unprocessable_entity
+        render 'shared/http_status', locals: { code: '422', message: e.to_s }, status: :unprocessable_content
       else
         render 'shared/http_status',
                locals: { code: '201', message: HttpStatusHelper::ERROR_CODE['message']['201'] }, status: :created
@@ -68,9 +71,10 @@ module Api
         render 'shared/http_status', locals: { code: '404', message:
           'No user exists with that id' }, status: :not_found
       else
+        fields = get_fields || return
         respond_to do |format|
-          format.xml { render xml: user.to_xml(only: DEFAULT_FIELDS, root: :user, skip_types: true) }
-          format.json { render json: user.to_json(only: DEFAULT_FIELDS) }
+          format.xml { render xml: user.to_xml(only: fields, root: :user, skip_types: true) }
+          format.json { render json: user.to_json(only: fields) }
         end
       end
     end
@@ -85,7 +89,7 @@ module Api
       end
       user.update!(user_params)
     rescue ActiveRecord::SubclassNotFound, ActiveRecord::RecordInvalid => e
-      render 'shared/http_status', locals: { code: '422', message: e.to_s }, status: :unprocessable_entity
+      render 'shared/http_status', locals: { code: '422', message: e.to_s }, status: :unprocessable_content
     rescue StandardError
       render 'shared/http_status', locals: { code: '500', message:
         HttpStatusHelper::ERROR_CODE['message']['500'] }, status: :internal_server_error
@@ -102,7 +106,7 @@ module Api
         # incomplete/invalid HTTP params
         render 'shared/http_status',
                locals: { code: '422', message: HttpStatusHelper::ERROR_CODE['message']['422'] },
-               status: :unprocessable_entity
+               status: :unprocessable_content
         return
       end
 
@@ -113,7 +117,7 @@ module Api
       end
       user.update!(user_params)
     rescue ActiveRecord::SubclassNotFound, ActiveRecord::RecordInvalid => e
-      render 'shared/http_status', locals: { code: '422', message: e.to_s }, status: :unprocessable_entity
+      render 'shared/http_status', locals: { code: '422', message: e.to_s }, status: :unprocessable_content
     rescue StandardError
       render 'shared/http_status', locals: { code: '500', message:
         HttpStatusHelper::ERROR_CODE['message']['500'] }, status: :internal_server_error

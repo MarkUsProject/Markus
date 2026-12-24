@@ -42,6 +42,13 @@ FactoryBot.define do
     end
   end
 
+  factory :assignment_with_criteria_and_released_results, parent: :assignment_with_criteria_and_results do
+    after(:create) do |a|
+      # Release marks by setting released_to_students to true on all current results
+      a.current_results.update_all(released_to_students: true)
+    end
+  end
+
   factory :assignment_with_criteria_and_test_results, parent: :assignment do
     after(:create) do |a|
       create_list(:flexible_criterion, 3, assignment: a)
@@ -145,8 +152,12 @@ FactoryBot.define do
     assignment_properties_attributes { { has_peer_review: true } }
   end
 
-  factory :peer_review_assignment, parent: :assignment do
-    association :parent_assignment, factory: :assignment_with_peer_review
+  # assignment_with_peer_review's after_save callback auto-creates the PR assignment,
+  # so we return that record instead of creating a second one (which would violate the
+  # unique index on assessments.parent_assessment_id).
+  factory :peer_review_assignment, class: 'Assignment' do
+    skip_create
+    initialize_with { create(:assignment_with_peer_review).pr_assignment }
   end
 
   # This creates an assignment and peer review assignment, and also creates the

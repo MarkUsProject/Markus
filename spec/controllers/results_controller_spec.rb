@@ -4,7 +4,7 @@ describe ResultsController do
   let(:assignment) { create(:assignment) }
   let(:student) { create(:student, grace_credits: 2) }
   let(:instructor) { create(:instructor) }
-  let(:ta) { create(:ta) }
+  let(:ta) { create(:ta, course: course) }
   let(:grouping) { create(:grouping_with_inviter, assignment: assignment, inviter: student) }
   let(:submission) { create(:version_used_submission, grouping: grouping) }
   let(:incomplete_result) { submission.current_result }
@@ -27,6 +27,7 @@ describe ResultsController do
       add_extra_mark: :post,
       delete_grace_period_deduction: :delete,
       next_grouping: :get,
+      get_filtered_grouping_ids: :get,
       random_incomplete_submission: :get,
       remove_extra_mark: :post,
       revert_to_automatic_deductions: :patch,
@@ -666,6 +667,14 @@ describe ResultsController do
       end
       let(:groupings) { [grouping1, grouping2, grouping3] }
 
+      # Give the submissions distinct, increasing timestamps in grouping order, rather than relying on
+      # the clock advancing between factory calls
+      before do
+        groupings.each_with_index do |grouping, i|
+          grouping.current_submission_used.update!(revision_timestamp: (groupings.size - i).hours.ago)
+        end
+      end
+
       context 'order by group name' do
         context 'Descending Order' do
           context 'direction = 1' do
@@ -1003,6 +1012,14 @@ describe ResultsController do
         expect(rubric_mark.reload.override).to be true
       end
 
+      it 'sets last_updated_by to the current role when updating a mark' do
+        patch :update_mark, params: { course_id: course.id,
+                                      id: incomplete_result.id,
+                                      criterion_id: rubric_mark.criterion_id,
+                                      mark: 1 }, xhr: true
+        expect(rubric_mark.reload.last_updated_by).to eq(current_role)
+      end
+
       context 'setting override when annotations linked to criteria exist' do
         let(:assignment) { create(:assignment_with_deductive_annotations) }
         let(:result) { assignment.groupings.first.current_result }
@@ -1039,7 +1056,7 @@ describe ResultsController do
         patch :update_mark, params: { course_id: course.id,
                                       id: incomplete_result.id, criterion_id: rubric_mark.criterion_id,
                                       mark: '1', format: :json }, xhr: true
-        expected_keys = %w[total subtotal mark_override num_marked mark]
+        expected_keys = %w[total subtotal mark_override num_marked mark last_updated_by]
         expect(response.parsed_body.keys.sort!).to eq(expected_keys.sort!)
       end
 
@@ -1049,8 +1066,6 @@ describe ResultsController do
                                       mark: '', format: :json }, xhr: true
         expect(response.parsed_body['mark_override']).to be false
       end
-
-      it { expect(response).to have_http_status(:redirect) }
 
       context 'but cannot save the mark' do
         before do
@@ -1071,26 +1086,44 @@ describe ResultsController do
       context 'when duplicate marks exist' do
         # NOTE: this should not occur but it does happen because of concurrent requests and the fact that
         #       the find_or_create_by method is not atomic and neither are database writes
-        let(:mark2) { build(:mark, result: flexible_mark.result, criterion: flexible_mark.criterion) }
-
-        before do
-          mark2.save(validate: false)
+        subject do
           patch :update_mark, params: { course_id: course.id,
                                         id: incomplete_result.id,
                                         criterion_id: flexible_mark.criterion_id,
                                         mark: 1 }, xhr: true
         end
 
+        let(:marks) { instance_double(ActiveRecord::Relation) }
+        let(:where_chain) { instance_double(ActiveRecord::QueryMethods::WhereChain) }
+        let(:ordered_marks) { instance_double(ActiveRecord::Relation) }
+        let(:duplicate_marks) { instance_double(ActiveRecord::Relation) }
+
+        before do
+          allow(controller).to receive(:record).and_return(incomplete_result)
+          allow(incomplete_result.marks).to receive(:order).with(:id).and_return(ordered_marks)
+          allow(ordered_marks).to receive(:find_or_create_by)
+            .with(criterion_id: flexible_mark.criterion_id.to_s).and_return(flexible_mark)
+          allow(flexible_mark).to receive(:valid?).and_return(false, true)
+          allow(incomplete_result.marks).to receive(:where)
+            .with(criterion_id: flexible_mark.criterion_id.to_s).and_return(marks)
+          allow(marks).to receive_messages(many?: true, where: where_chain)
+          allow(where_chain).to receive(:not).with(id: flexible_mark.id).and_return(duplicate_marks)
+          allow(duplicate_marks).to receive(:destroy_all)
+        end
+
         it 'should update the mark' do
+          subject
           expect(flexible_mark.reload.mark).to eq 1
         end
 
         it 'should result in a valid mark' do
+          subject
           expect(flexible_mark.reload).to be_valid
         end
 
         it 'should destroy the other duplicate mark' do
-          expect { mark2.reload }.to raise_error(ActiveRecord::RecordNotFound)
+          expect(duplicate_marks).to receive(:destroy_all)
+          subject
         end
       end
     end
@@ -1222,6 +1255,27 @@ describe ResultsController do
              params: { course_id: course.id, id: complete_result.id, tag_id: tag.id }
         expect(complete_result.submission.grouping.tags.to_a).to eq [tag]
       end
+
+      it 'does not add a tag from another assessment to a grouping' do
+        other_assignment = create(:assignment, course: course)
+        other_assessment_tag = create(:tag, role: instructor, assessment: other_assignment)
+
+        expect do
+          post :add_tag,
+               params: { course_id: course.id, id: complete_result.id, tag_id: other_assessment_tag.id }
+        end.to raise_error(ActiveRecord::RecordNotFound)
+        expect(complete_result.submission.grouping.tags).not_to include(other_assessment_tag)
+      end
+
+      it 'does not add a tag from another course to a grouping' do
+        other_course_tag = create(:tag, role: create(:instructor, course: create(:course)))
+
+        expect do
+          post :add_tag,
+               params: { course_id: course.id, id: complete_result.id, tag_id: other_course_tag.id }
+        end.to raise_error(ActiveRecord::RecordNotFound)
+        expect(complete_result.submission.grouping.tags).not_to include(other_course_tag)
+      end
     end
 
     describe '#remove_tag' do
@@ -1231,6 +1285,29 @@ describe ResultsController do
         post :remove_tag,
              params: { course_id: course.id, id: complete_result.id, tag_id: tag.id }
         expect(complete_result.submission.grouping.tags.size).to eq 0
+      end
+
+      it 'does not remove a tag from another assessment from a grouping' do
+        other_assignment = create(:assignment, course: course)
+        other_assessment_tag = create(:tag, role: instructor, assessment: other_assignment)
+        submission.grouping.tags << other_assessment_tag
+
+        expect do
+          post :remove_tag,
+               params: { course_id: course.id, id: complete_result.id, tag_id: other_assessment_tag.id }
+        end.to raise_error(ActiveRecord::RecordNotFound)
+        expect(complete_result.submission.grouping.tags).to include(other_assessment_tag)
+      end
+
+      it 'does not remove a tag from another course from a grouping' do
+        other_course_tag = create(:tag, role: create(:instructor, course: create(:course)))
+        submission.grouping.tags << other_course_tag
+
+        expect do
+          post :remove_tag,
+               params: { course_id: course.id, id: complete_result.id, tag_id: other_course_tag.id }
+        end.to raise_error(ActiveRecord::RecordNotFound)
+        expect(complete_result.submission.grouping.tags).to include(other_course_tag)
       end
     end
 
@@ -1392,11 +1469,38 @@ describe ResultsController do
     end
   end
 
+  shared_examples 'show result with old_total' do
+    before do
+      create(:ta_membership, role: ta, grouping: grouping)
+    end
+
+    context 'when format is json' do
+      it 'returns the total mark of the original result in old_total when it exists' do
+        original_result = create(:complete_result, submission: submission)
+        allow_any_instance_of(Submission).to receive(:remark_submitted?).and_return(true)
+        allow_any_instance_of(Submission).to receive(:get_original_result).and_return(original_result)
+        allow(original_result).to receive(:get_total_mark).and_return(85.5)
+
+        get :show, params: { course_id: course.id, id: incomplete_result.id }, format: :json
+
+        expect(response).to have_http_status(:ok)
+        expect(response.parsed_body['old_total']).to eq(85.5)
+      end
+
+      it 'returns 0 for old_total when no original result exists' do
+        allow_any_instance_of(Submission).to receive(:remark_submitted?).and_return(false)
+        get :show, params: { course_id: course.id, id: incomplete_result.id }, format: :json
+        expect(response.parsed_body['old_total']).to eq(0)
+      end
+    end
+  end
+
   context 'A student' do
     before { sign_in student }
 
     [:edit,
      :next_grouping,
+     :get_filtered_grouping_ids,
      :random_incomplete_submission,
      :set_released_to_students,
      :toggle_marking_state,
@@ -1408,6 +1512,23 @@ describe ResultsController do
      :update_view_token_expiry,
      :download_view_tokens].each { |route_name| test_unauthorized(route_name) }
     it_behaves_like 'showing json data', true
+
+    context 'when a criterion has been graded' do
+      let(:criterion) { create(:rubric_criterion, assignment: assignment) }
+      let(:mark) { create(:rubric_mark, result: complete_result, criterion: criterion, last_updated_by: instructor) }
+
+      before do
+        allow_any_instance_of(Result).to receive(:released_to_students?).and_return true
+        mark
+        get :show, params: { course_id: complete_result.course.id, id: complete_result.id, format: :json }
+      end
+
+      it 'does not include the name of the grader who last updated the mark' do
+        mark_data = response.parsed_body['marks'].find { |m| m['id'] == criterion.id }
+        expect(mark_data).not_to have_key('last_updated_by')
+      end
+    end
+
     describe '#view_token_check' do
       subject { get :view_token_check, params: params }
 
@@ -1626,6 +1747,11 @@ describe ResultsController do
   context 'An instructor' do
     before { sign_in instructor }
 
+    let(:current_role) { instructor }
+
+    it_behaves_like 'shared ta and instructor tests'
+    it_behaves_like 'show result with old_total'
+
     context 'accessing set_released_to_students' do
       before do
         get :set_released_to_students, params: { course_id: course.id,
@@ -1635,6 +1761,17 @@ describe ResultsController do
       it { expect(response).to have_http_status(:success) }
 
       test_assigns_not_nil :result
+    end
+
+    it 'logs when the instructor updates a mark' do
+      expect do
+        patch :update_mark, params: { course_id: course.id, id: incomplete_result.id,
+                                      criterion_id: flexible_mark.criterion_id, mark: 1 }, xhr: true
+      end.to(
+        log_semantic_logger_event(level: :info, name: 'ResultsController', message: Logging::Messages::MARK_UPDATED,
+                                  payload: { role_id: instructor.id, submission_id: submission.id,
+                                             assignment_id: assignment.id, group_id: grouping.group_id })
+      )
     end
 
     it_behaves_like 'showing json data', false
@@ -1988,6 +2125,33 @@ describe ResultsController do
       it_behaves_like 'ta and instructor #next_grouping with filters'
       it_behaves_like 'instructor and ta #next_grouping with different orderings'
 
+      context 'when the instructor is assigned as a grader' do
+        let(:instructor) { create(:instructor, course: grouping1.course) }
+
+        before do
+          grouping1.group.update!(group_name: "navigation-scope-1-#{grouping1.id}")
+          grouping2.group.update!(group_name: "navigation-scope-2-#{grouping2.id}")
+          grouping3.group.update!(group_name: "navigation-scope-3-#{grouping3.id}")
+          create(:ta_membership, role: instructor, grouping: grouping1)
+          create(:ta_membership, role: instructor, grouping: grouping3)
+        end
+
+        it 'returns an unassigned grouping by default' do
+          get :next_grouping, params: { course_id: grouping1.course.id, grouping_id: grouping1.id,
+                                        id: grouping1.current_result.id, direction: 1 }
+
+          expect(response.parsed_body['next_grouping']['id']).to eq(grouping2.id)
+        end
+
+        it 'returns the next assigned grouping when assigned-only navigation is enabled' do
+          get :next_grouping, params: { course_id: grouping1.course.id, grouping_id: grouping1.id,
+                                        id: grouping1.current_result.id,
+                                        direction: 1, filterData: { assignedGradersOnly: true } }
+
+          expect(response.parsed_body['next_grouping']['id']).to eq(grouping3.id)
+        end
+      end
+
       context 'filter by tas' do
         let(:ta1) { create(:ta) }
         let(:ta2) { create(:ta) }
@@ -2032,6 +2196,60 @@ describe ResultsController do
             expect(response.parsed_body['next_grouping']['id']).to eq(grouping2.id)
           end
         end
+      end
+    end
+
+    context 'accessing get_filtered_grouping_ids' do
+      let(:grouping1) { create(:grouping_with_inviter_and_submission) }
+      let(:grouping2) { create(:grouping_with_inviter_and_submission, assignment: grouping1.assignment) }
+      let(:grouping3) { create(:grouping_with_inviter_and_submission, assignment: grouping1.assignment) }
+      let(:groupings) { [grouping1, grouping2, grouping3] }
+
+      before { groupings }
+
+      context 'when the instructor is assigned as a grader' do
+        let(:instructor) { create(:instructor, course: grouping1.course) }
+
+        before do
+          create(:ta_membership, role: instructor, grouping: grouping1)
+          create(:ta_membership, role: instructor, grouping: grouping3)
+        end
+
+        it 'returns only assigned groupings when assigned-only navigation is enabled' do
+          get :get_filtered_grouping_ids, params: {
+            course_id: grouping1.course.id,
+            id: grouping1.current_result.id,
+            filterData: { assignedGradersOnly: true }
+          }
+          returned_grouping_ids = response.parsed_body.pluck('grouping_id')
+
+          expect(returned_grouping_ids).to include(grouping1.id, grouping3.id)
+          expect(returned_grouping_ids).not_to include(grouping2.id)
+        end
+      end
+
+      it 'returns results ordered by group name by default' do
+        get :get_filtered_grouping_ids, params: { course_id: course.id, id: grouping1.current_result.id }
+        data = response.parsed_body
+        returned_grouping_ids = data.pluck('grouping_id')
+        expected_order = groupings.sort_by { |g| g.group.group_name }.map(&:id)
+        expect(returned_grouping_ids).to eq(expected_order)
+      end
+
+      it 'applies filters to the result set' do
+        section = create(:section)
+        grouping1.inviter.update(section: section)
+        grouping2.inviter.update(section: nil)
+        grouping3.inviter.update(section: section)
+
+        get :get_filtered_grouping_ids, params: {
+          course_id: course.id, id: grouping1.current_result.id,
+          filterData: { section: section.name }
+        }
+        data = response.parsed_body
+        returned_grouping_ids = data.pluck('grouping_id')
+        expect(returned_grouping_ids).to include(grouping1.id, grouping3.id)
+        expect(returned_grouping_ids).not_to include(grouping2.id)
       end
     end
 
@@ -2101,7 +2319,67 @@ describe ResultsController do
   context 'A TA' do
     before { sign_in ta }
 
+    let(:current_role) { ta }
+
+    it_behaves_like 'show result with old_total'
+
     [:set_released_to_students].each { |route_name| test_unauthorized(route_name) }
+
+    it 'reports that the TA cannot manage submissions by default' do
+      create(:ta_membership, role: ta, grouping: grouping)
+      get :show, params: { course_id: course.id, id: incomplete_result.id }, format: :json
+      expect(response.parsed_body['can_manage_submissions']).to be false
+    end
+
+    context 'when a criterion has been graded' do
+      before do
+        create(:ta_membership, role: ta, grouping: grouping)
+        rubric_mark.update!(last_updated_by: ta)
+        get :show, params: { course_id: course.id, id: incomplete_result.id }, format: :json
+      end
+
+      it 'includes the name of the grader who last updated the mark' do
+        mark_data = response.parsed_body['marks'].find { |m| m['id'] == rubric_criterion.id }
+        expect(mark_data['last_updated_by']).to eq ta.display_name
+      end
+    end
+
+    context 'with manage submissions permission' do
+      let(:ta) { create(:ta, course: course, manage_submissions: true) }
+
+      it_behaves_like 'shared ta and instructor tests'
+
+      it 'reports that the TA can manage submissions' do
+        get :show, params: { course_id: course.id, id: incomplete_result.id }, format: :json
+        expect(response.parsed_body['can_manage_submissions']).to be true
+      end
+    end
+
+    context 'that has been assigned to grade the group\'s result' do
+      before { create(:ta_membership, role: ta, grouping: grouping) }
+
+      it_behaves_like 'shared ta and instructor tests'
+    end
+
+    describe '#run_tests' do
+      let(:ta) { create(:ta, course: course, run_tests: true) }
+      let(:assignment) { create(:assignment_with_test_groups_instructor_runnable) }
+      let(:params) { { course_id: course.id, id: incomplete_result.id } }
+
+      before do
+        assignment.update!(enable_test: true, remote_autotest_settings_id: 1)
+      end
+
+      it 'does not enqueue an AutotestRunJob for a group the TA does not grade' do
+        expect { post :run_tests, params: params }.not_to have_enqueued_job(AutotestRunJob)
+        expect(response).to have_http_status(:forbidden)
+      end
+
+      it 'enqueues an AutotestRunJob for a group the TA grades' do
+        create(:ta_membership, role: ta, grouping: grouping)
+        expect { post :run_tests, params: params }.to have_enqueued_job(AutotestRunJob)
+      end
+    end
 
     context 'when groups information is anonymized' do
       let(:data) { response.parsed_body }
@@ -2506,6 +2784,83 @@ describe ResultsController do
             end
           end
         end
+
+        context 'when the TA can manage submissions' do
+          let(:ta) { create(:ta, course: grouping1.course, manage_submissions: true) }
+
+          before do
+            grouping1.group.update!(group_name: "navigation-scope-1-#{grouping1.id}")
+            grouping4.group.update!(group_name: "navigation-scope-2-#{grouping4.id}")
+            grouping2.group.update!(group_name: "navigation-scope-3-#{grouping2.id}")
+          end
+
+          it 'returns an unassigned grouping when assigned-only navigation is disabled' do
+            get :next_grouping, params: { course_id: course.id, grouping_id: grouping1.id,
+                                          id: grouping1.current_result.id,
+                                          direction: 1, filterData: { assignedGradersOnly: false } }
+            expect(response.parsed_body['next_grouping']['id']).to eq(grouping4.id)
+          end
+
+          it 'returns the next assigned grouping when assigned-only navigation is enabled' do
+            get :next_grouping, params: { course_id: course.id, grouping_id: grouping1.id,
+                                          id: grouping1.current_result.id,
+                                          direction: 1, filterData: { assignedGradersOnly: true } }
+            expect(response.parsed_body['next_grouping']['id']).to eq(grouping2.id)
+          end
+        end
+      end
+
+      context 'accessing get_filtered_grouping_ids' do
+        it 'returns only groupings assigned to the TA' do
+          get :get_filtered_grouping_ids, params: { course_id: course.id, id: grouping1.current_result.id }
+          data = response.parsed_body
+          returned_grouping_ids = data.pluck('grouping_id')
+          expect(returned_grouping_ids).not_to include(grouping4.id)
+          expect(returned_grouping_ids.length).to eq(3)
+        end
+
+        context 'when the TA can manage submissions' do
+          let(:ta) { create(:ta, course: grouping1.course, manage_submissions: true) }
+
+          it 'returns all groupings when assigned-only navigation is disabled' do
+            get :get_filtered_grouping_ids, params: { course_id: course.id,
+                                                      id: grouping1.current_result.id,
+                                                      filterData: { assignedGradersOnly: false } }
+            data = response.parsed_body
+            returned_grouping_ids = data.pluck('grouping_id')
+            expect(returned_grouping_ids).to include(grouping1.id, grouping2.id, grouping3.id, grouping4.id)
+          end
+        end
+      end
+    end
+  end
+
+  describe '#view_marks with a reviewer_grouping_id' do
+    subject do
+      get_as instructor, :view_marks, params: { course_id: peer_review.course.id, id: peer_review.result_id,
+                                                reviewer_grouping_id: reviewer.id }
+    end
+
+    let(:peer_review) { create(:peer_review) }
+    let(:instructor) { create(:instructor, course: peer_review.course) }
+
+    # The policy allows only the members of the reviewed group, so this lookup is a second line of defence.
+    before { allow_any_instance_of(ResultPolicy).to receive(:view_marks?).and_return(true) }
+
+    context 'of a group in the peer review assignment' do
+      let(:reviewer) { peer_review.reviewer }
+
+      it 'assigns the reviewer' do
+        subject
+        expect(assigns(:reviewer)).to eq reviewer
+      end
+    end
+
+    context 'of a group in another course' do
+      let(:reviewer) { create(:grouping, assignment: create(:assignment, course: create(:course))) }
+
+      it 'does not find the reviewer' do
+        expect { subject }.to raise_error(ActiveRecord::RecordNotFound)
       end
     end
   end

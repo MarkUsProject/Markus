@@ -19,6 +19,30 @@ shared_examples 'lti deployment controller' do
     root_uri.query = launch_params.to_query
     root_uri.to_s
   end
+  let(:mock_roles) { [LtiDeployment::LTI_ROLES[:instructor]] }
+
+  def create_pub_jwk
+    @create_pub_jwk ||= JWT::JWK.new(OpenSSL::PKey::RSA.new(2048))
+  end
+
+  def generate_payload(roles, nonce)
+    { aud: client_id,
+      iss: host,
+      nonce: nonce,
+      LtiDeployment::LTI_CLAIMS[:deployment_id] => 'some_deployment_id',
+      LtiDeployment::LTI_CLAIMS[:context] => { label: 'csc108', title: 'test' },
+      LtiDeployment::LTI_CLAIMS[:custom] => { course_id: 1, user_id: 1 },
+      LtiDeployment::LTI_CLAIMS[:lis] => { course_offering_sourcedid: 'some_sourced_id' },
+      LtiDeployment::LTI_CLAIMS[:user_id] => 'some_user_id',
+      LtiDeployment::LTI_CLAIMS[:roles] => roles }
+  end
+
+  def generate_lti_jwt(roles, nonce)
+    payload = generate_payload(roles, nonce)
+    pub_jwk = create_pub_jwk
+    JWT.encode(payload, pub_jwk.keypair, 'RS256', { kid: pub_jwk.kid })
+  end
+
   describe '#launch' do
     context 'when launching with invalid parameters' do
       let(:lti_message_hint) { 'opaque string' }
@@ -27,33 +51,44 @@ shared_examples 'lti deployment controller' do
       it 'responds with unprocessable_entity if no parameters are passed' do
         request.headers['Referer'] = host
         post :launch, params: {}
-        expect(subject).to respond_with(:unprocessable_entity)
+        expect(subject).to respond_with(:unprocessable_content)
       end
 
       it 'responds with unprocessable_entity if lti_message_hint is not passed' do
         request.headers['Referer'] = host
-        post :launch, params: { client_id: client_id, target_link_uri: target_link_uri, login_hint: login_hint }
-        expect(subject).to respond_with(:unprocessable_entity)
+        post :launch, params: { client_id: client_id, target_link_uri: target_link_uri, login_hint: login_hint,
+                                iss: host }
+        expect(subject).to respond_with(:unprocessable_content)
       end
 
       it 'responds with unprocessable_entity if client_id is not passed' do
         request.headers['Referer'] = host
         post :launch,
-             params: { lti_message_hint: lti_message_hint, target_link_uri: target_link_uri, login_hint: login_hint }
-        expect(subject).to respond_with(:unprocessable_entity)
+             params: { lti_message_hint: lti_message_hint, target_link_uri: target_link_uri, login_hint: login_hint,
+                       iss: host }
+        expect(subject).to respond_with(:unprocessable_content)
       end
 
       it 'responds with unprocessable_entity if target_link_uri is not passed' do
         request.headers['Referer'] = host
-        post :launch, params: { lti_message_hint: lti_message_hint, client_id: client_id, login_hint: login_hint }
-        expect(subject).to respond_with(:unprocessable_entity)
+        post :launch, params: { lti_message_hint: lti_message_hint, client_id: client_id, login_hint: login_hint,
+                                iss: host }
+        expect(subject).to respond_with(:unprocessable_content)
       end
 
       it 'responds with unprocessable_entity if login_hint is not passed' do
         request.headers['Referer'] = host
         post :launch,
-             params: { lti_message_hint: lti_message_hint, client_id: client_id, target_link_uri: target_link_uri }
-        expect(subject).to respond_with(:unprocessable_entity)
+             params: { lti_message_hint: lti_message_hint, client_id: client_id, target_link_uri: target_link_uri,
+                       iss: host }
+        expect(subject).to respond_with(:unprocessable_content)
+      end
+
+      it 'responds with unprocessable_entity if iss is not passed' do
+        request.headers['Referer'] = host
+        post :launch, params: { lti_message_hint: lti_message_hint, client_id: client_id, login_hint: login_hint,
+                                target_link_uri: target_link_uri }
+        expect(subject).to respond_with(:unprocessable_content)
       end
 
       context 'when all required params exist' do
@@ -77,7 +112,8 @@ shared_examples 'lti deployment controller' do
             request.headers['Referer'] = host
             post :launch, params: { lti_message_hint: lti_message_hint,
                                     login_hint: login_hint,
-                                    client_id: 'LMS defined ID', target_link_uri: target_link_uri }
+                                    client_id: 'LMS defined ID', target_link_uri: target_link_uri,
+                                    iss: host }
             expect(response).to have_http_status(:found)
           end
 
@@ -85,8 +121,41 @@ shared_examples 'lti deployment controller' do
             request.headers['Referer'] = host
             post :launch, params: { lti_message_hint: lti_message_hint,
                                     login_hint: login_hint,
-                                    client_id: 'LMS defined ID', target_link_uri: target_link_uri }
+                                    client_id: 'LMS defined ID', target_link_uri: target_link_uri,
+                                    iss: host }
             expect(cookies.encrypted[:lti_launch_data]).not_to be_nil
+          end
+
+          it 'sets a different random nonce and state of 256 bits each' do
+            request.headers['Referer'] = host
+            post :launch, params: { lti_message_hint: lti_message_hint,
+                                    login_hint: login_hint,
+                                    client_id: 'LMS defined ID', target_link_uri: target_link_uri,
+                                    iss: host }
+            data = JSON.parse(cookies.encrypted[:lti_launch_data])
+            expect(data.values_at('nonce', 'state')).to all(match(/\A\h{64}\z/))
+            expect(data['nonce']).not_to eq data['state']
+          end
+
+          context 'when the LMS redirects to an unknown host' do
+            let(:redirect_uri) { 'https://evil.example.com/login' }
+
+            it 'responds with unprocessable_entity' do
+              request.headers['Referer'] = host
+              post :launch, params: { lti_message_hint: lti_message_hint, login_hint: login_hint, iss: host,
+                                      client_id: 'LMS defined ID', target_link_uri: target_link_uri }
+              expect(response).to have_http_status(:unprocessable_content)
+            end
+          end
+
+          it 'leaves the LMS domains setting unchanged' do
+            request.headers['Referer'] = host
+            expect do
+              post :launch, params: { lti_message_hint: lti_message_hint,
+                                      login_hint: login_hint,
+                                      client_id: 'LMS defined ID', target_link_uri: target_link_uri,
+                                      iss: host }
+            end.not_to(change { Settings.lti.domains.dup })
           end
         end
       end
@@ -98,6 +167,8 @@ shared_examples 'lti deployment controller' do
     let(:nonce) { rand(10 ** 30).to_s.rjust(30, '0') }
 
     before do
+      stub_request(:get, jwk_url).to_return(status: 200, body: { keys: [create_pub_jwk.export] }.to_json)
+
       lti_launch_data = {}
       lti_launch_data[:client_id] = client_id
       lti_launch_data[:iss] = host
@@ -128,28 +199,21 @@ shared_examples 'lti deployment controller' do
         end
       end
 
+      it 'redirects to an error page when the launch data has no issuer' do
+        launch_data = JSON.parse(cookies.encrypted[:lti_launch_data]).except('iss')
+        cookies.permanent.encrypted[:lti_launch_data] =
+          { value: JSON.generate(launch_data), expires: 1.hour.from_now }
+        request.headers['Referer'] = host
+        post_as instructor, :redirect_login,
+                params: { state: session.id.to_s, id_token: generate_lti_jwt(mock_roles, nonce) }
+        expect(response).to render_template('shared/http_status')
+      end
+
       context 'with correct parameters' do
-        let(:payload) do
-          { aud: client_id,
-            iss: host,
-            nonce: nonce,
-            LtiDeployment::LTI_CLAIMS[:deployment_id] => 'some_deployment_id',
-            LtiDeployment::LTI_CLAIMS[:context] => {
-              label: 'csc108',
-              title: 'test'
-            },
-            LtiDeployment::LTI_CLAIMS[:custom] => {
-              course_id: 1,
-              user_id: 1
-            },
-            LtiDeployment::LTI_CLAIMS[:user_id] => 'some_user_id' }
-        end
-        let(:pub_jwk) { JWT::JWK.new(OpenSSL::PKey::RSA.new(1024)) }
-        let(:lti_jwt) { JWT.encode(payload, pub_jwk.keypair, 'RS256', { kid: pub_jwk.kid }) }
+        let(:lti_jwt) { generate_lti_jwt(mock_roles, nonce) }
 
         before do
           session[:client_id] = client_id
-          stub_request(:get, jwk_url).to_return(status: 200, body: { keys: [pub_jwk.export] }.to_json)
         end
 
         it 'successfully decodes the jwt and redirects' do
@@ -190,6 +254,53 @@ shared_examples 'lti deployment controller' do
       end
     end
 
+    context 'with LTI role authorization' do
+      let(:admin_lti_uri) { LtiDeployment::LTI_ROLES[:admin] }
+      let(:student_lti_uri) { LtiDeployment::LTI_ROLES[:learner] }
+      let(:ta_lti_uri) { LtiDeployment::LTI_ROLES[:ta] }
+      let(:instructor_lti_uri) { LtiDeployment::LTI_ROLES[:instructor] }
+
+      context 'when LTI role is Instructor' do
+        let(:lti_jwt) { generate_lti_jwt([instructor_lti_uri], nonce) }
+
+        it 'redirects to course chooser' do
+          request.headers['Referer'] = host
+          post_as instructor, :redirect_login, params: { state: session.id.to_s, id_token: lti_jwt }
+          expect(response).to redirect_to(choose_course_lti_deployment_path(LtiDeployment.first))
+        end
+      end
+
+      context 'when LTI role is Admin' do
+        let(:lti_jwt) { generate_lti_jwt([admin_lti_uri], nonce) }
+
+        it 'redirects to course chooser' do
+          request.headers['Referer'] = host
+          post_as instructor, :redirect_login, params: { state: session.id.to_s, id_token: lti_jwt }
+          expect(response).to redirect_to(choose_course_lti_deployment_path(LtiDeployment.first))
+        end
+      end
+
+      context 'when LTI role is Student' do
+        let(:lti_jwt) { generate_lti_jwt([student_lti_uri], nonce) }
+
+        it 'redirects to "not set up" page' do
+          request.headers['Referer'] = host
+          post_as instructor, :redirect_login, params: { state: session.id.to_s, id_token: lti_jwt }
+          expect(response).to redirect_to(course_not_set_up_lti_deployment_path(LtiDeployment.first))
+        end
+      end
+
+      context 'when LTI role is TA (even with Instructor claim)' do
+        let(:lti_jwt) { generate_lti_jwt([ta_lti_uri, instructor_lti_uri], nonce) }
+
+        it 'redirects to "not set up" page' do
+          request.headers['Referer'] = host
+          post_as instructor, :redirect_login, params: { state: session.id.to_s, id_token: lti_jwt }
+          expect(response).to redirect_to(course_not_set_up_lti_deployment_path(LtiDeployment.first))
+        end
+      end
+    end
+
     context 'get' do
       it 'returns an error if not logged in' do
         request.headers['Referer'] = host
@@ -212,7 +323,8 @@ shared_examples 'lti deployment controller' do
           lms_course_name: 'Introduction to Computer Science',
           lms_course_label: 'CSC108',
           lms_course_id: 1,
-          lti_user_id: 'user_id' }
+          lti_user_id: 'user_id',
+          user_roles: mock_roles }
       end
       let(:payload) do
         { aud: client_id,
@@ -225,14 +337,12 @@ shared_examples 'lti deployment controller' do
           LtiDeployment::LTI_CLAIMS[:custom] => {
             course_id: 1,
             user_id: 1
-          } }
+          },
+          LtiDeployment::LTI_CLAIMS[:roles] => mock_roles }
       end
-      let(:pub_jwk) { JWT::JWK.new(OpenSSL::PKey::RSA.new(1024)) }
-      let(:lti_jwt) { JWT.encode(payload, pub_jwk.keypair, 'RS256', { kid: pub_jwk.kid }) }
 
       before do
         cookies.permanent.encrypted[:lti_data] = { value: JSON.generate(lti_data), expires: 5.minutes.from_now }
-        stub_request(:get, jwk_url).to_return(status: 200, body: { keys: [pub_jwk.export] }.to_json)
       end
 
       it 'successfully decodes the jwt and redirects' do
@@ -294,7 +404,22 @@ shared_examples 'lti deployment controller' do
       post_as instructor, :launch, params: { lti_message_hint: 'hint',
                                              login_hint: 'hint',
                                              client_id: 'LMS defined ID', target_link_uri: 'test.com' }
-      expect(response).to have_http_status(:unprocessable_entity)
+      expect(response).to have_http_status(:unprocessable_content)
+    end
+
+    context 'when http is not allowed for LTI' do
+      before { allow(Settings.lti).to receive(:allow_http).and_return(false) }
+
+      it 'redirects to an error with an http host' do
+        get_as instructor, :redirect_login
+        expect(response).to have_http_status(:unprocessable_content)
+      end
+
+      it 'does not redirect to an error with an https host' do
+        request.env['HTTP_REFERER'] = root_url.sub('http://', 'https://')
+        get_as instructor, :redirect_login
+        expect(subject).to respond_with(:success)
+      end
     end
   end
 end

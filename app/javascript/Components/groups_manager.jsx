@@ -2,10 +2,21 @@ import React from "react";
 import {createRoot} from "react-dom/client";
 import {FontAwesomeIcon} from "@fortawesome/react-fontawesome";
 
-import {withSelection, CheckboxTable} from "./markus_with_selection_hoc";
+import consumer from "../channels/consumer";
+import {renderFlashMessages} from "../common/flash";
 import ExtensionModal from "./Modals/extension_modal";
-import {durationSort, selectFilter} from "./Helpers/table_helpers";
+import {
+  caseSensitiveStringFilterMethod,
+  durationSort,
+  getTimeExtension,
+} from "./Helpers/table_helpers";
 import AutoMatchModal from "./Modals/auto_match_modal";
+import CreateGroupModal from "./Modals/create_group_modal";
+import RenameGroupModal from "./Modals/rename_group_modal";
+import AssignmentGroupUseModal from "./Modals/assignment_group_use_modal";
+
+import Table from "./table/table";
+import {createColumnHelper} from "@tanstack/react-table";
 
 class GroupsManager extends React.Component {
   constructor(props) {
@@ -16,36 +27,25 @@ class GroupsManager extends React.Component {
       show_hidden: false,
       hidden_students_count: 0,
       inactive_groups_count: 0,
+      renameGroupingId: null,
+      renameGroupName: "",
       show_modal: false,
       selected_extension_data: {},
       updating_extension: false,
       isAutoMatchModalOpen: false,
+      isAssignmentGroupUseModalOpen: false,
+      isCreateGroupModalOpen: false,
+      isRenameGroupDialogOpen: false,
       examTemplates: [],
       loading: true,
+      cloneAssignments: [],
     };
   }
 
   componentDidMount() {
     this.fetchData();
-    // TODO: Remove reliance on global modal
-    if (document.readyState === "loading") {
-      document.addEventListener("DOMContentLoaded", this.componentDidMountCB);
-    } else {
-      this.componentDidMountCB();
-    }
+    this.createChannelSubscriptions();
   }
-
-  componentDidMountCB = () => {
-    $("#create_group_dialog form").on("ajax:success", () => {
-      modalCreate.close();
-      this.fetchData();
-    });
-
-    $("#rename_group_dialog form").on("ajax:success", () => {
-      modal_rename.close();
-      this.fetchData();
-    });
-  };
 
   fetchData = () => {
     fetch(Routes.course_assignment_groups_path(this.props.course_id, this.props.assignment_id), {
@@ -82,6 +82,7 @@ class GroupsManager extends React.Component {
           hidden_students_count: res.students.filter(student => student.hidden).length,
           inactive_groups_count: inactive_groups_count,
           examTemplates: res.exam_templates,
+          cloneAssignments: res.clone_assignments || [],
         });
       });
   };
@@ -97,21 +98,8 @@ class GroupsManager extends React.Component {
         Routes.new_course_assignment_group_path(this.props.course_id, this.props.assignment_id)
       ).then(this.fetchData);
     } else {
-      modalCreate.open();
-      $("#new_group_name").val("");
-
-      if (document.readyState === "loading") {
-        document.addEventListener("DOMContentLoaded", this.createGroupCB);
-      } else {
-        this.createGroupCB();
-      }
+      this.setState({isCreateGroupModalOpen: true});
     }
-  };
-
-  createGroupCB = () => {
-    $("#modal-create-close").click(function () {
-      modalCreate.close();
-    });
   };
 
   createAllGroups = () => {
@@ -120,11 +108,33 @@ class GroupsManager extends React.Component {
         this.props.course_id,
         this.props.assignment_id
       ),
-    }).then(this.fetchData);
+    });
+  };
+
+  createChannelSubscriptions = () => {
+    consumer.subscriptions.create(
+      {
+        channel: "GroupsChannel",
+        course_id: this.props.course_id,
+        assignment_id: this.props.assignment_id,
+      },
+      {
+        connected: () => {},
+        disconnected: () => {},
+        received: data => {
+          if (data["status"] != null) {
+            renderFlashMessages(generateMessage(data));
+          }
+          if (data["update_table"] != null) {
+            this.fetchData();
+          }
+        },
+      }
+    );
   };
 
   deleteGroups = () => {
-    let groupings = this.groupsTable.state.selection;
+    let groupings = this.groupsTable.getSelectedRows();
     if (groupings.length === 0) {
       alert(I18n.t("groups.select_a_group"));
       return;
@@ -147,13 +157,32 @@ class GroupsManager extends React.Component {
     ).then(this.fetchData);
   };
 
-  renameGroup = grouping_id => {
-    $("#new_groupname").val("");
-    $("#rename_group_dialog form").attr(
-      "action",
-      Routes.rename_group_course_group_path(this.props.course_id, grouping_id)
-    );
-    modal_rename.open();
+  renameGroup = (grouping_id, group_name) => {
+    this.setState({
+      isRenameGroupDialogOpen: true,
+      renameGroupingId: grouping_id,
+      renameGroupName: group_name,
+    });
+  };
+
+  handleRenameGroupDialog = newGroupName => {
+    $.post({
+      url: Routes.rename_group_course_group_path(this.props.course_id, this.state.renameGroupingId),
+      data: {
+        new_groupname: newGroupName,
+      },
+    }).then(() => {
+      this.setState({isRenameGroupDialogOpen: false});
+      this.fetchData();
+    });
+  };
+
+  handleCloseRenameGroupDialog = () => {
+    this.setState({
+      isRenameGroupDialogOpen: false,
+      renameGroupingId: null,
+      renameGroupName: "",
+    });
   };
 
   unassign = (grouping_id, student_user_name) => {
@@ -172,19 +201,19 @@ class GroupsManager extends React.Component {
   };
 
   assign = () => {
-    if (this.studentsTable.state.selection.length === 0) {
+    if (this.studentsTable.getSelectedRows().length === 0) {
       alert(I18n.t("groups.select_a_student"));
       return;
-    } else if (this.groupsTable.state.selection.length === 0) {
+    } else if (this.groupsTable.getSelectedRows().length === 0) {
       alert(I18n.t("groups.select_a_group"));
       return;
-    } else if (this.groupsTable.state.selection.length > 1) {
+    } else if (this.groupsTable.getSelectedRows().length > 1) {
       alert(I18n.t("groups.select_only_one_group"));
       return;
     }
 
-    let students = this.studentsTable.state.selection;
-    let grouping_id = this.groupsTable.state.selection[0];
+    let students = this.studentsTable.getSelectedRows();
+    let grouping_id = this.groupsTable.getSelectedRows()[0];
 
     $.post({
       url: Routes.global_actions_course_assignment_groups_path(
@@ -199,8 +228,51 @@ class GroupsManager extends React.Component {
     }).then(this.fetchData);
   };
 
+  handleCloseCreateGroupModal = () => {
+    this.setState({
+      isCreateGroupModalOpen: false,
+    });
+  };
+
+  handleSubmitCreateGroup = groupName => {
+    $.get({
+      url: Routes.new_course_assignment_group_path(this.props.course_id, this.props.assignment_id),
+      data: {new_group_name: groupName},
+    }).then(() => {
+      this.setState({isCreateGroupModalOpen: false});
+      this.fetchData();
+    });
+  };
+
+  handleShowAssignmentGroupUseModal = () => {
+    this.setState({
+      isAssignmentGroupUseModalOpen: true,
+    });
+  };
+
+  handleCloseAssignmentGroupUseModal = () => {
+    this.setState({
+      isAssignmentGroupUseModalOpen: false,
+    });
+  };
+
+  handleSubmitAssignmentGroupUseModal = selectedAssignmentId => {
+    $.post({
+      url: Routes.use_another_assignment_groups_course_assignment_groups_path(
+        this.props.course_id,
+        this.props.assignment_id
+      ),
+      data: {
+        clone_assignment_id: selectedAssignmentId,
+      },
+    }).then(() => {
+      this.setState({isAssignmentGroupUseModalOpen: false});
+      this.fetchData();
+    });
+  };
+
   handleShowAutoMatchModal = () => {
-    if (this.groupsTable.state.selection.length === 0) {
+    if (this.groupsTable.getSelectedRows().length === 0) {
       alert(I18n.t("groups.select_a_group"));
       return;
     }
@@ -223,7 +295,7 @@ class GroupsManager extends React.Component {
         this.props.assignment_id
       ),
       data: {
-        groupings: this.groupsTable.state.selection,
+        groupings: this.groupsTable.getSelectedRows(),
         exam_template_id: examTemplate,
       },
     });
@@ -295,11 +367,13 @@ class GroupsManager extends React.Component {
           createGroup={this.createGroup}
           deleteGroups={this.deleteGroups}
           handleShowAutoMatchModal={this.handleShowAutoMatchModal}
+          handleShowAssignmentGroupUseModal={this.handleShowAssignmentGroupUseModal}
           hiddenStudentsCount={this.state.loading ? null : this.state.hidden_students_count}
           hiddenGroupsCount={this.state.loading ? null : this.state.inactive_groups_count}
           scanned_exam={this.props.scanned_exam}
           showHidden={this.state.show_hidden}
           updateShowHidden={this.updateShowHidden}
+          vcs_submit={this.props.vcs_submit}
         />
         <div className="mapping-tables">
           <div className="mapping-table">
@@ -354,347 +428,407 @@ class GroupsManager extends React.Component {
           examTemplates={this.state.examTemplates}
           onSubmit={this.autoMatch}
         />
+        <CreateGroupModal
+          isOpen={this.state.isCreateGroupModalOpen}
+          onRequestClose={this.handleCloseCreateGroupModal}
+          onSubmit={this.handleSubmitCreateGroup}
+        />
+        <RenameGroupModal
+          isOpen={this.state.isRenameGroupDialogOpen}
+          onRequestClose={this.handleCloseRenameGroupDialog}
+          onSubmit={this.handleRenameGroupDialog}
+          initialGroupName={this.state.renameGroupName}
+        />
+        <AssignmentGroupUseModal
+          isOpen={this.state.isAssignmentGroupUseModalOpen}
+          onRequestClose={this.handleCloseAssignmentGroupUseModal}
+          onSubmit={this.handleSubmitAssignmentGroupUseModal}
+          cloneAssignments={this.state.cloneAssignments}
+        />
       </div>
     );
   }
 }
 
-class RawGroupsTable extends React.Component {
+const columnHelper = createColumnHelper();
+class GroupsTable extends React.Component {
   constructor(props) {
     super(props);
     this.state = {
-      filtered: [],
-    };
-  }
-
-  getColumns = () => [
-    {
-      accessor: "inactive",
-      id: "inactive",
-      width: 0,
-      className: "rt-hidden",
-      headerClassName: "rt-hidden",
-      resizable: false,
-    },
-    {
-      show: false,
-      accessor: "id",
-      id: "_id",
-    },
-    {
-      Header: I18n.t("activerecord.models.group.one"),
-      accessor: "group_name",
-      id: "group_name",
-      Cell: row => {
-        return (
-          <span>
-            <span>{row.value}</span>
-            <a
-              href="#"
-              onClick={() => this.props.renameGroup(row.original._id)}
-              title={I18n.t("groups.rename_group")}
-            >
-              <FontAwesomeIcon icon="fa-solid fa-pen" className="icon-right" />
-            </a>
-          </span>
-        );
-      },
-    },
-    {
-      Header: I18n.t("activerecord.attributes.group.student_memberships"),
-      accessor: "members",
-      Cell: row => {
-        if (row.value.length > 0 || !this.props.scanned_exam) {
-          return row.value.map(member => {
-            let status;
-            if (member[1] === "pending") {
-              status = <strong>({member[1]})</strong>;
-            } else {
-              status = member.display_label;
-            }
+      columnFilters: [{id: "inactive", value: false}],
+      rowSelection: {},
+      columns: [
+        columnHelper.accessor("inactive", {
+          id: "inactive",
+          size: 0,
+          meta: {
+            className: "rt-hidden",
+            headerClassName: "rt-hidden",
+          },
+          enableResizing: false,
+        }),
+        columnHelper.accessor("_id", {
+          id: "_id",
+        }),
+        columnHelper.accessor("group_name", {
+          header: I18n.t("activerecord.models.group.one"),
+          id: "group_name",
+          cell: props => {
             return (
-              <div key={`${row.original._id}-${member[0]}`}>
-                {member[0]} {status}
+              <span>
+                <span>{props.getValue()}</span>
                 <a
                   href="#"
-                  onClick={() => this.props.unassign(row.original._id, member[0])}
-                  title={I18n.t("delete")}
+                  onClick={() => this.props.renameGroup(props.row.original._id, props.getValue())}
+                  title={I18n.t("groups.rename_group")}
                 >
-                  <FontAwesomeIcon icon="fa-solid fa-trash" className="icon-right" />
+                  <FontAwesomeIcon icon="fa-solid fa-pen" className="icon-right" />
                 </a>
-              </div>
+              </span>
             );
-          });
-        } else {
-          // Link to assigning a student to this scanned exam
-          const assign_url = Routes.assign_scans_course_assignment_groups_path(
-            this.props.course_id,
-            this.props.assignment_id,
-            {grouping_id: row.original._id}
-          );
-          return <a href={assign_url}>{I18n.t("exam_templates.assign_scans.title")}</a>;
-        }
-      },
-      filterMethod: (filter, row) => {
-        if (filter.value) {
-          return row._original.members.some(member => member[0].includes(filter.value));
-        } else {
-          return true;
-        }
-      },
-      sortable: false,
-    },
-    {
-      Header: I18n.t("groups.valid"),
-      Cell: row => {
-        let isValid =
-          row.original.instructor_approved || row.original.members.length >= this.props.groupMin;
-        if (isValid) {
-          return (
-            <a
-              href="#"
-              title={I18n.t("groups.is_valid")}
-              onClick={() => this.props.invalidate(row.original._id)}
-            >
-              ✔
-            </a>
-          );
-        } else {
-          return (
-            <a
-              href="#"
-              title={I18n.t("groups.is_not_valid")}
-              onClick={() => this.props.validate(row.original._id)}
-            >
-              <FontAwesomeIcon icon="fa-solid fa-close" />
-            </a>
-          );
-        }
-      },
-      filterMethod: (filter, row) => {
-        if (filter.value === "all") {
-          return true;
-        } else {
-          // Either 'true' or 'false'
-          const val = filter.value === "true";
-          let isValid =
-            row._original.instructor_approved ||
-            row._original.members.length >= this.props.groupMin;
-          return isValid === val;
-        }
-      },
-      Filter: selectFilter,
-      filterOptions: [
-        {value: "true", text: I18n.t("groups.is_valid")},
-        {value: "false", text: I18n.t("groups.is_not_valid")},
-      ],
-      minWidth: 30,
-      sortable: false,
-    },
-    {
-      Header: this.props.extensionColumnHeader,
-      accessor: "extension",
-      show: !this.props.scanned_exam,
-      Cell: row => {
-        let extension = this.props.times
-          .map(key => {
-            const val = row.original.extension[key];
-            if (val) {
-              // don't build these strings dynamically or they will be missed by the i18n-tasks checkers.
-              if (key === "weeks") {
-                return `${val} ${I18n.t("durations.weeks", {count: val})}`;
-              } else if (key === "days") {
-                return `${val} ${I18n.t("durations.days", {count: val})}`;
-              } else if (key === "hours") {
-                return `${val} ${I18n.t("durations.hours", {count: val})}`;
-              } else if (key === "minutes") {
-                return `${val} ${I18n.t("durations.minutes", {count: val})}`;
-              } else {
-                return "";
-              }
-            }
-          })
-          .filter(Boolean)
-          .join(", ");
-        if (!!extension) {
-          return (
-            <div>
-              <a
-                href={"#"}
-                onClick={() => this.props.onExtensionModal(row.original.extension, true)}
-              >
-                {extension}
-              </a>
-            </div>
-          );
-        } else {
-          return (
-            <a
-              href="#"
-              onClick={() => this.props.onExtensionModal(row.original.extension, false)}
-              title={I18n.t("add")}
-            >
-              <FontAwesomeIcon icon="fa-solid fa-add" />
-            </a>
-          );
-        }
-      },
-      filterable: false,
-      sortMethod: durationSort,
-    },
-  ];
-
-  static getDerivedStateFromProps(props, state) {
-    let filtered = state.filtered.filter(group => group.id !== "inactive");
-
-    if (!props.showInactive) {
-      filtered.push({id: "inactive", value: false});
-    }
-    return {filtered};
-  }
-
-  onFilteredChange = filtered => {
-    this.setState({filtered});
-  };
-
-  render() {
-    return (
-      <CheckboxTable
-        ref={r => (this.checkboxTable = r)}
-        data={this.props.groups}
-        columns={this.getColumns()}
-        defaultSorted={[
-          {
-            id: "group_name",
           },
-        ]}
-        loading={this.props.loading}
-        filterable
-        filtered={this.state.filtered}
-        onFilteredChange={this.onFilteredChange}
-        {...this.props.getCheckboxProps()}
-      />
-    );
-  }
-}
+          meta: {
+            filterVariant: "case-sensitive-text",
+            rowheader: true,
+          },
+          filterFn: caseSensitiveStringFilterMethod,
+        }),
+        columnHelper.accessor("members", {
+          header: I18n.t("activerecord.attributes.group.student_memberships"),
+          cell: props => {
+            if (props.getValue().length > 0 || !this.props.scanned_exam) {
+              return props.getValue().map(member => {
+                let status;
+                if (member[1] === "pending") {
+                  status = <strong>({member[1]})</strong>;
+                } else {
+                  status = member.display_label;
+                }
+                return (
+                  <div key={`${props.row.original._id}-${member[0]}`}>
+                    {member[0]} {status}
+                    <a
+                      href="#"
+                      onClick={() => this.props.unassign(props.row.original._id, member[0])}
+                      title={I18n.t("delete")}
+                    >
+                      <FontAwesomeIcon icon="fa-solid fa-trash" className="icon-right" />
+                    </a>
+                  </div>
+                );
+              });
+            } else {
+              // Link to assigning a student to this scanned exam
+              const assign_url = Routes.assign_scans_course_assignment_groups_path(
+                this.props.course_id,
+                this.props.assignment_id,
+                {grouping_id: props.row.original._id}
+              );
+              return <a href={assign_url}>{I18n.t("exam_templates.assign_scans.title")}</a>;
+            }
+          },
+          filterFn: (row, columnId, filterValue) => {
+            if (filterValue) {
+              return row.original.members.some(member => member[0].includes(filterValue));
+            } else {
+              return true;
+            }
+          },
+          enableSorting: false,
+        }),
+        columnHelper.accessor(
+          row =>
+            row.instructor_approved || row.members.length >= this.props.groupMin
+              ? I18n.t("groups.is_valid")
+              : I18n.t("groups.is_not_valid"),
+          {
+            id: "valid",
+            header: I18n.t("groups.valid"),
+            cell: props => {
+              let isValid =
+                props.row.original.instructor_approved ||
+                props.row.original.members.length >= this.props.groupMin;
+              if (isValid) {
+                return (
+                  <a
+                    href="#"
+                    title={I18n.t("groups.is_valid")}
+                    onClick={() => this.props.invalidate(props.row.original._id)}
+                  >
+                    ✔
+                  </a>
+                );
+              } else {
+                return (
+                  <a
+                    href="#"
+                    title={I18n.t("groups.is_not_valid")}
+                    onClick={() => this.props.validate(props.row.original._id)}
+                  >
+                    <FontAwesomeIcon icon="fa-solid fa-close" />
+                  </a>
+                );
+              }
+            },
+            filterFn: "equals",
+            meta: {
+              filterVariant: "select",
+            },
+            enableSorting: false,
+          }
+        ),
+        ...(!props.scanned_exam
+          ? [
+              columnHelper.accessor(
+                row => {
+                  const hasExtension = Object.hasOwn(row.extension, "hours");
+                  if (!hasExtension) return I18n.t("groups.groups_without_extension");
+                  if (row.extension.apply_penalty) {
+                    return I18n.t("groups.groups_with_extension.with_late_submission");
+                  }
+                  return I18n.t("groups.groups_with_extension.without_late_submission");
+                },
+                {
+                  id: "extension",
+                  header: props.extensionColumnHeader,
+                  cell: props => {
+                    const timeExtension = getTimeExtension(
+                      props.row.original.extension,
+                      this.props.times
+                    );
+                    const lateSubmissionText = props.row.original.extension.apply_penalty
+                      ? `(${I18n.t("groups.late_submissions_accepted")})`
+                      : "";
+                    const extension = `${timeExtension} ${lateSubmissionText}`;
 
-class RawStudentsTable extends React.Component {
-  constructor(props) {
-    super(props);
-    this.state = {
-      filtered: [],
+                    if (!!timeExtension) {
+                      return (
+                        <div>
+                          <a
+                            href={"#"}
+                            onClick={() =>
+                              this.props.onExtensionModal(props.row.original.extension, true)
+                            }
+                          >
+                            {extension}
+                          </a>
+                        </div>
+                      );
+                    } else {
+                      return (
+                        <a
+                          href="#"
+                          onClick={() =>
+                            this.props.onExtensionModal(props.row.original.extension, false)
+                          }
+                          title={I18n.t("add")}
+                        >
+                          <FontAwesomeIcon icon="fa-solid fa-add" />
+                        </a>
+                      );
+                    }
+                  },
+                  sortingFn: (rowA, rowB) =>
+                    durationSort(rowA.original.extension, rowB.original.extension),
+                  filterFn: "equals",
+                  meta: {filterVariant: "select"},
+                }
+              ),
+            ]
+          : []),
+      ],
     };
   }
 
-  getColumns = () => {
-    return [
-      {
-        accessor: "hidden",
-        id: "hidden",
-        width: 0,
-        className: "rt-hidden",
-        headerClassName: "rt-hidden",
-        resizable: false,
-      },
-      {
-        show: false,
-        accessor: "_id",
-        id: "_id",
-      },
-      {
-        Header: I18n.t("activerecord.attributes.user.user_name"),
-        accessor: "user_name",
-        id: "user_name",
-        Cell: props =>
-          props.original.hidden
-            ? `${props.value} (${I18n.t("activerecord.attributes.user.hidden")})`
-            : props.value,
-        filterMethod: (filter, row) => {
-          if (filter.value) {
-            return `${row._original.user_name}${
-              row._original.hidden ? `, ${I18n.t("activerecord.attributes.user.hidden")}` : ""
-            }`.includes(filter.value);
-          } else {
-            return true;
-          }
-        },
-        sortable: true,
-        minWidth: 90,
-      },
-      {
-        Header: I18n.t("activerecord.attributes.user.last_name"),
-        accessor: "last_name",
-        id: "last_name",
-      },
-      {
-        Header: I18n.t("activerecord.attributes.user.first_name"),
-        accessor: "first_name",
-        id: "first_name",
-      },
-      {
-        Header: I18n.t("groups.assigned_students") + "?",
-        accessor: "assigned",
-        Cell: ({value}) => (value ? "✔" : ""),
-        sortable: false,
-        minWidth: 60,
-        filterMethod: (filter, row) => {
-          if (filter.value === "all") {
-            return true;
-          } else {
-            // Either 'true' or 'false'
-            const assigned = filter.value === "true";
-            return row._original.assigned === assigned;
-          }
-        },
-        Filter: selectFilter,
-        filterOptions: [
-          {value: "true", text: I18n.t("groups.assigned_students")},
-          {value: "false", text: I18n.t("groups.unassigned_students")},
-        ],
-      },
-    ];
+  resetSelection = () => {
+    this.setState({rowSelection: {}});
   };
 
-  static getDerivedStateFromProps(props, state) {
-    let filtered = [];
-    for (let i = 0; i < state.filtered.length; i++) {
-      if (state.filtered[i].id !== "hidden") {
-        filtered.push(state.filtered[i]);
-      }
+  getSelectedRows = () => {
+    return Object.keys(this.state.rowSelection).map(id => Number(id));
+  };
+
+  componentDidUpdate(prevProps, prevState, snapshot) {
+    if (prevProps.showInactive !== this.props.showInactive) {
+      this.setState(prevState => {
+        let newFilters = prevState.columnFilters;
+
+        if (this.props.showInactive) {
+          newFilters = newFilters.filter(f => f.id !== "inactive");
+        } else {
+          if (!newFilters.some(f => f.id === "inactive")) {
+            newFilters = [...newFilters, {id: "inactive", value: false}];
+          }
+        }
+        return {columnFilters: newFilters};
+      });
     }
-    if (!props.showHidden) {
-      filtered.push({id: "hidden", value: false});
-    }
-    return {filtered};
   }
-
-  onFilteredChange = filtered => {
-    this.setState({filtered});
-  };
 
   render() {
     return (
-      <CheckboxTable
-        ref={r => (this.checkboxTable = r)}
-        data={this.props.students}
-        columns={this.getColumns()}
-        defaultSorted={[
-          {
-            id: "user_name",
-          },
-        ]}
+      <Table
+        label={I18n.t("activerecord.models.group.other")}
         loading={this.props.loading}
-        filterable
-        filtered={this.state.filtered}
-        onFilteredChange={this.onFilteredChange}
-        {...this.props.getCheckboxProps()}
+        data={this.props.groups}
+        columns={this.state.columns}
+        initialState={{
+          sorting: [{id: "group_name"}],
+          columnVisibility: {
+            _id: false,
+            inactive: false,
+          },
+        }}
+        columnFilters={this.state.columnFilters}
+        onColumnFiltersChange={updaterOrValue => {
+          this.setState(prevState => {
+            let newFilters =
+              typeof updaterOrValue === "function"
+                ? updaterOrValue(prevState.columnFilters)
+                : updaterOrValue;
+            return {columnFilters: newFilters};
+          });
+        }}
+        enableRowSelection={true}
+        rowSelection={this.state.rowSelection}
+        onRowSelectionChange={updater => {
+          this.setState(prevState => ({
+            rowSelection: typeof updater === "function" ? updater(prevState.rowSelection) : updater,
+          }));
+        }}
+        getRowId={row => row._id}
       />
     );
   }
 }
 
-const GroupsTable = withSelection(RawGroupsTable);
-const StudentsTable = withSelection(RawStudentsTable);
+class StudentsTable extends React.Component {
+  constructor(props) {
+    super(props);
+    this.state = {
+      columnFilters: [{id: "hidden", value: false}],
+      rowSelection: {},
+      columns: [
+        columnHelper.accessor("hidden", {
+          id: "hidden",
+          size: 0,
+          meta: {
+            className: "rt-hidden",
+            headerClassName: "rt-hidden",
+          },
+          enableResizing: false,
+        }),
+        columnHelper.accessor("_id", {
+          id: "_id",
+        }),
+        columnHelper.accessor("user_name", {
+          header: I18n.t("activerecord.attributes.user.user_name"),
+          id: "user_name",
+          cell: props =>
+            props.row.original.hidden
+              ? `${props.getValue()} (${I18n.t("activerecord.attributes.user.hidden")})`
+              : props.getValue(),
+          filterFn: (row, columnID, filterValue) => {
+            if (filterValue) {
+              return `${row.original.user_name}${
+                row.original.hidden ? `, ${I18n.t("activerecord.attributes.user.hidden")}` : ""
+              }`.includes(filterValue);
+            } else {
+              return true;
+            }
+          },
+          enableSorting: true,
+          minSize: 90,
+          meta: {rowheader: true},
+        }),
+        columnHelper.accessor("last_name", {
+          header: I18n.t("activerecord.attributes.user.last_name"),
+          id: "last_name",
+        }),
+        columnHelper.accessor("first_name", {
+          header: I18n.t("activerecord.attributes.user.first_name"),
+          id: "first_name",
+        }),
+        columnHelper.accessor(
+          row =>
+            row.assigned
+              ? I18n.t("groups.assigned_students")
+              : I18n.t("groups.unassigned_students"),
+          {
+            id: "assigned",
+            header: I18n.t("groups.assigned_students") + "?",
+            cell: ({row}) => (row.original.assigned ? "✔" : ""),
+            enableSorting: false,
+            minSize: 60,
+            filterFn: "equals",
+            meta: {filterVariant: "select"},
+          }
+        ),
+      ],
+    };
+  }
+
+  resetSelection = () => {
+    this.setState({rowSelection: {}});
+  };
+
+  getSelectedRows = () => {
+    return Object.keys(this.state.rowSelection).map(id => Number(id));
+  };
+
+  componentDidUpdate(prevProps, prevState, snapshot) {
+    if (prevProps.showHidden !== this.props.showHidden) {
+      this.setState(prevState => {
+        let newFilters = prevState.columnFilters;
+
+        if (this.props.showHidden) {
+          newFilters = newFilters.filter(f => f.id !== "hidden");
+        } else {
+          if (!newFilters.some(f => f.id === "hidden")) {
+            newFilters = [...newFilters, {id: "hidden", value: false}];
+          }
+        }
+        return {columnFilters: newFilters};
+      });
+    }
+  }
+
+  render() {
+    return (
+      <Table
+        label={I18n.t("activerecord.models.student.other")}
+        loading={this.props.loading}
+        data={this.props.students}
+        columns={this.state.columns}
+        initialState={{
+          sorting: [{id: "user_name"}],
+          columnVisibility: {
+            hidden: false,
+            _id: false,
+          },
+        }}
+        columnFilters={this.state.columnFilters}
+        onColumnFiltersChange={updaterOrValue => {
+          this.setState(prevState => {
+            let newFilters =
+              typeof updaterOrValue === "function"
+                ? updaterOrValue(prevState.columnFilters)
+                : updaterOrValue;
+            return {columnFilters: newFilters};
+          });
+        }}
+        enableRowSelection={true}
+        rowSelection={this.state.rowSelection}
+        onRowSelectionChange={updater => {
+          this.setState(prevState => ({
+            rowSelection: typeof updater === "function" ? updater(prevState.rowSelection) : updater,
+          }));
+        }}
+        getRowId={row => row._id}
+      />
+    );
+  }
+}
 
 class GroupsActionBox extends React.Component {
   render = () => {
@@ -722,6 +856,12 @@ class GroupsActionBox extends React.Component {
             {I18n.t("students.display_inactive")}
           </label>
         </span>
+        {this.props.vcs_submit && (
+          <button onClick={this.props.handleShowAssignmentGroupUseModal}>
+            <FontAwesomeIcon icon="fa-solid fa-recycle" />
+            {I18n.t("groups.reuse_groups")}
+          </button>
+        )}
         <button className="" onClick={this.props.assign}>
           <FontAwesomeIcon icon="fa-solid fa-user-plus" />
           {I18n.t("groups.add_to_group")}
@@ -759,3 +899,35 @@ export function makeGroupsManager(elem, props) {
   root.render(<GroupsManager {...props} ref={component} />);
   return component;
 }
+
+function generateMessage(status_data) {
+  let message_data = {};
+  switch (status_data["status"]) {
+    case "failed":
+      if (!status_data["exception"] || !status_data["exception"]["message"]) {
+        message_data["error"] = I18n.t("job.status.failed.no_message");
+      } else {
+        message_data["error"] = I18n.t("job.status.failed.message", {
+          error: status_data["exception"]["message"],
+        });
+      }
+      break;
+    case "completed":
+      message_data["success"] = I18n.t("job.status.completed");
+      break;
+    case "queued":
+      message_data["notice"] = I18n.t("job.status.queued");
+      break;
+    default: {
+      let progress = status_data["progress"];
+      let total = status_data["total"];
+      message_data["notice"] = I18n.t("poll_job.create_groups_job", {progress, total});
+    }
+  }
+  if (status_data["warning_message"]) {
+    message_data["warning"] = status_data["warning_message"];
+  }
+  return message_data;
+}
+
+export {GroupsManager};

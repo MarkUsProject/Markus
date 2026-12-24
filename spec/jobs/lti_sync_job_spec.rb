@@ -7,7 +7,7 @@ describe LtiSyncJob do
   let(:assessment) { create(:assignment_with_criteria_and_results, course: course) }
 
   before do
-    allow(File).to receive(:read).with(LtiClient::KEY_PATH).and_return(OpenSSL::PKey::RSA.new(2048))
+    allow(LtiKeyStore).to receive(:current_jwk).and_return(JWT::JWK.new(OpenSSL::PKey::RSA.new(2048)))
     stub_request(:post, Settings.lti.token_endpoint)
       .with(
         body: hash_including(
@@ -47,6 +47,15 @@ describe LtiSyncJob do
 
     it 'should raise an error' do
       expect { LtiSyncJob.perform_now(*job_args) }.to raise_error(RuntimeError)
+    end
+
+    it 'stores the error in the job status' do
+      job = LtiSyncJob.new(*job_args)
+      expect { job.perform_now }.to raise_error(I18n.t('lti.no_platform'))
+      expect(job.status.to_h).to include(
+        status: :failed,
+        exception: { class: 'RuntimeError', message: I18n.t('lti.no_platform') }
+      )
     end
   end
 end

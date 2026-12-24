@@ -6,15 +6,18 @@ rails:
     prefix: /assets
   active_record:
     verbose_query_logs: false
-  force_ssl: false
+  active_record_encryption:
+    support_unencrypted_data: true
+  force_ssl: true
   cache_store: redis_cache_store
+  cache_namespace: msgpack # prefix for cache keys, used when cache_store is redis_cache_store
   session_store:
     type: cookie_store
     args:
       key: _markus_session_<%= ENV.fetch('RAILS_RELATIVE_URL_ROOT') { '' }.gsub('/', '') %>
       path: <%= ENV.fetch('RAILS_RELATIVE_URL_ROOT') { '/' } %>
       expire_after: 1 # days
-      secure: false
+      secure: true
       same_site: lax
   action_mailer:
     delivery_method: test
@@ -36,14 +39,26 @@ puma:
   max_threads: 5
   worker_timeout: 60
 
+jupyter:
+  enabled: false
+
+# Jupyter gets a token, so its hosts must use https unless allow_http is true
 jupyter_server:
   hosts: []
+  allow_http: false
 
 queues:
   default: DEFAULT_QUEUE
 
 redis:
   url: 'redis://localhost:6379/1'
+
+rack_attack:
+  enabled: true
+  login_user_ip_limit: 5
+  login_user_limit: 50
+  login_ip_limit: 300
+  login_period_seconds: 60
 
 validate_ip: false
 validate_custom_status_message: {}
@@ -76,11 +91,8 @@ end_user_csv_order:
   - email
 
 logging:
-  enabled: true
-  rotate_by_interval: false
-  rotate_interval: daily
-  size_threshold: 1024000000
-  old_files: 10
+  log_file: log/<%= ::Rails.env %>.log
+  format: json
   tag_with_usernames: true
 
 # resque-scheduler configuration: https://github.com/resque/resque-scheduler#static-schedules
@@ -96,11 +108,22 @@ resque_scheduler:
       job_class:  CleanTmpJob
       arguments:
         - 5184000  # 60 days, in seconds
+  LtiKeyMaintenanceJob:
+    class: ActiveJob::QueueAdapters::ResqueAdapter::JobWrapper
+    queue: DEFAULT_QUEUE
+    every: 1d
+    args:
+      job_class: LtiKeyMaintenanceJob
+      arguments: []
 autotest:
+  # The autotester gets the MarkUs API key, so new autotester urls must use https unless this is true
+  allow_http: false
   student_test_buffer_minutes: 60
+  # Hosts that new autotester urls may use (an empty list allows every host)
+  domains: []
 
 scanned_exams:
-  enable: true
+  enabled: true
 
 exception_notification:
   enabled: false
@@ -114,10 +137,20 @@ rails_performance:
   enabled: true
   duration: 180
 
+telemetry:
+  enabled: false
+  endpoint: http://localhost:4318
+
 file_storage:
   default_root_path: <%= ::Rails.root %>/data/<%= ::Rails.env %>/
 
 rmd_convert_enabled: false
+nbconvert_enabled: true
+
+# maximum number of entries allowed when extracting uploaded zip files
+max_zip_file_entries: 10000
+# maaximum total uncompressed size (in bytes) allowed when extracting an uploaded zip file
+max_zip_total_size: 500000000
 
 resque:
-  permitted_hosts: ["localhost"]
+  permitted_hosts: [".localhost", ".internal"]

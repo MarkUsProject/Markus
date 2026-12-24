@@ -7,7 +7,7 @@ describe LtiRosterSyncJob do
   let(:assessment) { create(:assignment_with_criteria_and_results, course: course) }
 
   before do
-    allow(File).to receive(:read).with(LtiClient::KEY_PATH).and_return(OpenSSL::PKey::RSA.new(2048))
+    allow(LtiKeyStore).to receive(:current_jwk).and_return(JWT::JWK.new(OpenSSL::PKey::RSA.new(2048)))
     stub_request(:post, Settings.lti.token_endpoint)
       .with(
         body: hash_including(
@@ -35,5 +35,33 @@ describe LtiRosterSyncJob do
     end
 
     it_behaves_like 'background job'
+  end
+
+  context 'when the deployment does not exist' do
+    let(:job) { LtiRosterSyncJob.new({ deployment_id: -1, role_types: [LtiDeployment::LTI_ROLES[:learner]] }) }
+
+    it 'stores the error in the job status' do
+      expect { job.perform_now }.to raise_error(ActiveRecord::RecordNotFound)
+      expect(job.status.to_h).to include(
+        status: :failed,
+        exception: { class: 'ActiveRecord::RecordNotFound', message: "Couldn't find LtiDeployment with 'id'=-1" }
+      )
+    end
+  end
+
+  context 'when roster sync completes' do
+    let(:job_args) do
+      { deployment_id: lti_deployment.id,
+        role_types: [LtiDeployment::LTI_ROLES[:learner]],
+        can_create_users: false,
+        can_create_roles: false }
+    end
+
+    it 'triggers an update to repository permissions' do
+      job = LtiRosterSyncJob.new
+      allow(job).to receive(:roster_sync).and_return(false)
+      expect(Repository.get_class).to receive(:update_permissions)
+      job.perform(job_args)
+    end
   end
 end

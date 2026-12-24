@@ -1,7 +1,9 @@
-@import 'markus';
-@import 'constants';
-@import 'navigation';
-@import '../../../../node_modules/@fortawesome/fontawesome-svg-core/styles';
+@use 'markus';
+@use 'constants' as *;
+@use 'navigation';
+@use 'ocr_suggestions';
+@use 'mixins';
+@use '../../../../node_modules/@fortawesome/fontawesome-svg-core/styles';
 
 #about_dialog {
   max-height: 75%;
@@ -92,7 +94,7 @@ th.required::after {
   background: $background-main;
   padding: $dimen-vertical $dimen-horizontal;
 
-  @include breakpoint(mobile) {
+  @include mixins.breakpoint(mobile) {
     margin-top: 3.5em;
     padding: $dimen-vertical $dimen-hor-mobile;
   }
@@ -139,7 +141,7 @@ th.required::after {
   .heading_buttons {
     display: table-cell;
 
-    @include breakpoint(mobile) {
+    @include mixins.breakpoint(mobile) {
       display: block;
     }
   }
@@ -148,7 +150,7 @@ th.required::after {
     text-align: right;
     vertical-align: middle;
 
-    @include breakpoint(mobile) {
+    @include mixins.breakpoint(mobile) {
       text-align: left;
     }
   }
@@ -268,7 +270,7 @@ th.required::after {
   word-break: break-all;
 }
 
-@include breakpoint(mobile) {
+@include mixins.breakpoint(mobile) {
   button,
   .button,
   .form-control {
@@ -280,27 +282,6 @@ th.required::after {
 
 .number {
   text-align: right;
-}
-
-// Styling patches for react-keyed-file-browser
-.div.rendered-react-keyed-file-browser div.action-bar ul.item-actions {
-  overflow: auto;
-}
-
-div.rendered-react-keyed-file-browser div.action-bar input[type='search'] {
-  width: 100%;
-}
-
-div.rendered-react-keyed-file-browser div.files table td.name div * {
-  padding-right: 0.5rem;
-}
-
-.deleting button {
-  padding-left: 0.5rem;
-}
-
-div.rendered-react-keyed-file-browser div.files tbody tr:hover {
-  background-color: $file-row-hover;
 }
 
 .file-download {
@@ -331,4 +312,26 @@ option.uncollected {
 .empty-16px {
   display: inline-block;
   width: 16px;
+}
+
+// Section-specific visibility radio buttons - vertical stacking
+.section-visibility-options {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5em;
+}
+
+.section-visibility-option {
+  display: flex;
+  align-items: center;
+  gap: 0.25em;
+
+  input[type='radio'] {
+    margin: 0;
+  }
+
+  label {
+    margin: 0;
+    cursor: pointer;
+  }
 }

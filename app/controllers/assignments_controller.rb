@@ -2,6 +2,7 @@ class AssignmentsController < ApplicationController
   include RepositoryHelper
   include RoutingHelper
   include AutomatedTestsHelper
+
   responders :flash
   before_action { authorize! }
 
@@ -23,6 +24,7 @@ class AssignmentsController < ApplicationController
     assignment = record
     @assignment = assignment.is_peer_review? ? assignment.parent_assignment : assignment
     unless allowed_to?(:see_hidden?)
+      log_access_denied(rule: :see_hidden?)
       render 'shared/http_status',
              formats: [:html],
              locals: {
@@ -54,7 +56,7 @@ class AssignmentsController < ApplicationController
     unless @grouping.nil?
       flash_message(:warning, I18n.t('assignments.starter_file.changed_warning')) if @grouping.starter_file_changed
       if @assignment.is_timed && !@grouping.start_time.nil? && !@grouping.past_collection_date?
-        flash_message(:note, I18n.t('assignments.timed.started_message_html'))
+        flash_message(:note, t('assignments.timed.started_message_html'))
         unless @assignment.starter_file_updated_at.nil?
           flash_message(:note, I18n.t('assignments.timed.starter_file_prompt'))
         end
@@ -70,6 +72,7 @@ class AssignmentsController < ApplicationController
     assignment = record
     @assignment = assignment.is_peer_review? ? assignment : assignment.pr_assignment
     if @assignment.nil? || !allowed_to?(:see_hidden?)
+      log_access_denied(rule: :see_hidden?) if @assignment
       render 'shared/http_status',
              formats: [:html],
              locals: {
@@ -172,11 +175,8 @@ class AssignmentsController < ApplicationController
       end
     end
     @assessment_section_properties = @assignment.assessment_section_properties
-    @assessment_section_properties.sort_by do |s|
-      [AssessmentSectionProperties.due_date_for(s.section, @assignment), s.section.name]
-    end
+                                                .sort_by { |s| s.section.name }
 
-    @lti_deployments = @assignment.course.lti_deployments.includes(:lti_client)
     render :edit, layout: 'assignment_content'
   end
 
@@ -219,7 +219,6 @@ class AssignmentsController < ApplicationController
     @sections.each { |s| @assignment.assessment_section_properties.build(section: s) }
     @assessment_section_properties = @assignment.assessment_section_properties
                                                 .sort_by { |s| s.section.name }
-    @lti_deployments = @assignment.course.lti_deployments.includes(:lti_client)
     render :new, layout: 'assignment_content'
   end
 
@@ -267,6 +266,18 @@ class AssignmentsController < ApplicationController
                   filename: filename
       end
     end
+  end
+
+  def upload_grades
+    @assignment = record
+    begin
+      data = process_file_upload(['.csv'])
+      result = @assignment.import_marks_from_csv(data[:contents], params[:overwrite], current_role)
+      flash_csv_result(result)
+    rescue StandardError => e
+      flash_message(:error, e.message)
+    end
+    redirect_to action: 'summary', id: @assignment.id
   end
 
   def download_test_results
@@ -320,6 +331,22 @@ class AssignmentsController < ApplicationController
           filename: filename
         )
       end
+      format.zip do
+        data = @assignment.summary_test_result_json
+        zip_name = "#{@assignment.short_identifier}_test_results.zip"
+
+        zip_path = File.join('tmp', zip_name)
+        json_filename = "#{@assignment.short_identifier}_test_results.json"
+
+        FileUtils.rm_f(zip_path)
+
+        Zip::File.open(zip_path, create: true) do |zip_file|
+          zip_file.get_output_stream(json_filename) do |f|
+            f.write(data)
+          end
+        end
+        send_file zip_path, filename: zip_name, type: 'application/zip', disposition: 'attachment'
+      end
     end
   end
 
@@ -332,7 +359,7 @@ class AssignmentsController < ApplicationController
       @current_job = AutotestCancelJob.perform_later(assignment_id, [test_run_id])
       session[:job_id] = @current_job.job_id
     end
-    redirect_back(fallback_location: root_path)
+    redirect_back_or_to(root_path)
   end
 
   def stop_batch_tests
@@ -340,7 +367,7 @@ class AssignmentsController < ApplicationController
     assignment_id = params[:id]
     @current_job = AutotestCancelJob.perform_later(assignment_id, test_runs)
     session[:job_id] = @current_job.job_id
-    redirect_back(fallback_location: root_path)
+    redirect_back_or_to(root_path)
   end
 
   def batch_runs
@@ -463,7 +490,7 @@ class AssignmentsController < ApplicationController
     assignment = record
     if assignment.groupings.exists?
       flash_message(:warning,
-                    I18n.t('assignments.starter_file.groupings_exist_warning_html'))
+                    t('assignments.starter_file.groupings_exist_warning_html'))
     end
     file_data = assignment.starter_file_groups.order(:id).map do |g|
       { id: g.id,
@@ -543,8 +570,9 @@ class AssignmentsController < ApplicationController
   end
 
   # Switch to the assignment with id +params[:id]+. Try to redirect to the same page
-  # as the referer url for the new assignment if possible. Otherwise redirect to a
-  # default action depending on the type of user:
+  # as the referer url for the new assignment if possible,
+  # unless the referer url is an Assignments index page.
+  # Otherwise, redirect to a default action depending on the type of user:
   #   - edit for instructors
   #   - summary for TAs
   #   - show for students
@@ -552,12 +580,18 @@ class AssignmentsController < ApplicationController
     options = referer_options
     if switch_to_same(options)
       redirect_to options
-    elsif current_role.instructor?
-      redirect_to edit_course_assignment_path(current_course, params[:id])
+    else
+      redirect_to default_path_for_role
+    end
+  end
+
+  def default_path_for_role
+    if current_role.instructor?
+      edit_course_assignment_path(current_course, params[:id])
     elsif current_role.ta?
-      redirect_to summary_course_assignment_path(current_course, params[:id])
+      summary_course_assignment_path(current_course, params[:id])
     else # current_role.student?
-      redirect_to course_assignment_path(current_course, params[:id])
+      course_assignment_path(current_course, params[:id])
     end
   end
 
@@ -568,7 +602,7 @@ class AssignmentsController < ApplicationController
 
     unless assignment.update(attributes)
       flash_now(:error, assignment.errors.full_messages.join(' '))
-      head :unprocessable_entity
+      head :unprocessable_content
       return
     end
     head :ok
@@ -650,6 +684,7 @@ class AssignmentsController < ApplicationController
     raise I18n.t('upload_errors.invalid_file_type', type: 'zip') unless File.extname(upload_file.path).casecmp?('.zip')
 
     Zip::File.open(upload_file.path) do |zipfile|
+      validate_config_zip!(zipfile)
       ApplicationRecord.transaction do
         # Build assignment from properties
         prop_file = zipfile.get_entry(CONFIG_FILES[:properties])
@@ -684,7 +719,6 @@ class AssignmentsController < ApplicationController
 
   def create_lti_line_items
     @assignment = record
-    @lti_deployments = LtiDeployment.where(course: @current_course)
     if params.key?(:lti_deployment)
       items_to_create = params[:lti_deployment].select { |_key, val| val == '1' }.keys.map(&:to_i)
       if items_to_create.empty?
@@ -712,10 +746,10 @@ class AssignmentsController < ApplicationController
       respond_with @assignment, location: -> { course_assignments_path(current_course, @assignment) }
     rescue ActiveRecord::DeleteRestrictionError
       flash_message(:error, I18n.t('assignments.assignment_has_groupings'))
-      redirect_back fallback_location: { action: :edit, id: @assignment.id }
+      redirect_back_or_to({ action: :edit, id: @assignment.id })
     rescue StandardError => e
       flash_message(:error, I18n.t('activerecord.errors.models.assignment_deletion', problem_message: e.message))
-      redirect_back fallback_location: { action: :edit, id: @assignment.id }
+      redirect_back_or_to({ action: :edit, id: @assignment.id })
     end
   end
 
@@ -735,13 +769,18 @@ class AssignmentsController < ApplicationController
       zip_file.glob(test_file_glob_pattern) do |entry|
         zip_file_path = Pathname.new(entry.name)
         filename = zip_file_path.relative_path_from(CONFIG_FILES[:automated_tests_dir_entry])
-        file_path = File.join(assignment.autotest_files_dir, filename.to_s)
+        file_path = File.expand_path(File.join(assignment.autotest_files_dir, filename.to_s))
+
+        unless file_path.start_with?(File.expand_path(assignment.autotest_files_dir))
+          raise I18n.t('errors.invalid_zip_entry', entry_name: filename.to_s)
+        end
+
         if entry.directory?
           FileUtils.mkdir_p(file_path)
         else
           FileUtils.mkdir_p(File.dirname(file_path))
-          test_file_content = entry.get_input_stream.read
-          File.write(file_path, test_file_content, mode: 'wb')
+          # Extract the entry to file_path. destination_directory is '/' because file_path is an absolute path
+          entry.extract(file_path, destination_directory: '/')
         end
       end
     end
@@ -753,6 +792,11 @@ class AssignmentsController < ApplicationController
     starter_group_mappings = {}
     starter_file_settings[:starter_file_groups].each do |group|
       group = group.symbolize_keys
+      dirname = group[:directory_name]
+      if dirname != File.basename(dirname) || dirname == '..' || dirname == '.'
+        raise I18n.t('assignments.upload_config_files.errors.invalid_starter_file_group_dirname',
+                     directory_name: dirname)
+      end
       file_group = StarterFileGroup.create!(name: group[:name],
                                             use_rename: group[:use_rename],
                                             entry_rename: group[:entry_rename],
@@ -770,6 +814,11 @@ class AssignmentsController < ApplicationController
       # Set working directory to the location of all the starter file content, then find
       # directory for a starter group and add the file found in that directory to group
       zip_file_path = Pathname.new(entry.name)
+
+      unless File.expand_path(zip_file_path).start_with?(File.expand_path(zip_starter_dir))
+        raise I18n.t('errors.invalid_zip_entry', entry_name: zip_file_path)
+      end
+
       starter_base_dir = zip_file_path.relative_path_from(zip_starter_dir)
       grouping_dir = starter_base_dir.descend.first.to_s
       starter_file_group = starter_group_mappings[grouping_dir]
@@ -780,11 +829,58 @@ class AssignmentsController < ApplicationController
         FileUtils.mkdir_p(File.join(starter_file_dir_path, starter_file_name))
       else
         FileUtils.mkdir_p(starter_file_dir_path)
-        starter_file_content = entry.get_input_stream.read
-        File.write(File.join(starter_file_dir_path, starter_file_name), starter_file_content, mode: 'wb')
+        # Extract the entry to file_path. destination_directory is '/' because extract is called on an absolute path
+        entry.extract(File.expand_path(File.join(starter_file_dir_path, starter_file_name)),
+                      destination_directory: '/')
       end
     end
     assignment.starter_file_groups.find_each(&:update_entries)
+  end
+
+  def validate_config_zip!(zip_file)
+    max_entries = Settings.max_zip_file_entries
+    if max_entries && zip_file.size > max_entries
+      raise I18n.t('upload_errors.too_many_zip_entries', max: max_entries)
+    end
+
+    max_total_size = Settings.max_zip_total_size
+    running_total = 0
+
+    max_file_size = current_course.max_file_size
+    zip_file.each do |entry|
+      next if entry.directory?
+
+      entry_size = entry.size
+
+      if entry_size.nil?
+        entry_size = 0
+        entry.get_input_stream do |io|
+          while (chunk = io.read(64 * 1024))
+            entry_size += chunk.bytesize
+            if max_file_size && entry_size > max_file_size
+              max_mb = (max_file_size / 1_000_000.0).round(2)
+              raise I18n.t('upload_errors.zip_entry_too_large', file_name: entry.name, max_size: max_mb)
+            end
+            if max_total_size && running_total + entry_size > max_total_size
+              max_mb = (max_total_size / 1_000_000.0).round(2)
+              raise I18n.t('upload_errors.zip_too_large_total', max_mb: max_mb)
+            end
+          end
+        end
+      end
+
+      if entry_size
+        if max_total_size && running_total + entry_size > max_total_size
+          max_mb = (max_total_size / 1_000_000.0).round(2)
+          raise I18n.t('upload_errors.zip_too_large_total', max_mb: max_mb)
+        end
+        running_total += entry_size if max_total_size
+        if max_file_size && entry_size > max_file_size
+          max_mb = (max_file_size / 1_000_000.0).round(2)
+          raise I18n.t('upload_errors.zip_entry_too_large', file_name: entry.name, max_size: max_mb)
+        end
+      end
+    end
   end
 
   # Build the tag/criteria/starter file settings file specified by +hash_to_build+ found in +zip_file+
@@ -865,7 +961,30 @@ class AssignmentsController < ApplicationController
       periods = period_attrs.to_h.values.map { |h| h[:id].presence }
       assignment.submission_rule.periods.where.not(id: periods).find_each(&:destroy)
     end
-    assignment.assign_attributes(assignment_params)
+
+    # Handle "scheduled" visibility option
+    # When is_hidden="scheduled", convert to is_hidden=false with datetime values
+    params_copy = assignment_params.deep_dup
+    if params_copy[:is_hidden] == Assessment::SCHEDULED_VISIBILITY
+      params_copy[:is_hidden] = false
+    elsif params_copy[:is_hidden].present?
+      # Clear datetime fields when switching to "Hidden" or "Visible"
+      params_copy[:visible_on] = nil
+      params_copy[:visible_until] = nil
+    end
+
+    # Handle section-specific "scheduled" visibility
+    params_copy[:assessment_section_properties_attributes]&.each_value do |section_props|
+      if section_props[:is_hidden] == Assessment::SCHEDULED_VISIBILITY
+        section_props[:is_hidden] = false
+      elsif section_props[:is_hidden].present?
+        # Clear datetime fields when switching to "Hidden", "Visible", or "Default"
+        section_props[:visible_on] = nil
+        section_props[:visible_until] = nil
+      end
+    end
+
+    assignment.assign_attributes(params_copy)
     SubmissionRule.where(assignment: assignment).where.not(id: assignment.submission_rule.id).find_each(&:destroy)
     process_timed_duration(assignment) if assignment.is_timed
     assignment.repository_folder = short_identifier
@@ -892,13 +1011,6 @@ class AssignmentsController < ApplicationController
       assignment.student_form_groups = false
       assignment.group_min = 1
       assignment.group_max = 1
-    end
-    if params.key?(:lti_deployment)
-      items_to_create = params[:lti_deployment].select { |_key, val| val == '1' }.keys.map(&:to_i)
-      unless items_to_create.empty?
-        @current_job = LtiLineItemJob.perform_later(items_to_create, assignment)
-        session[:job_id] = @current_job.job_id
-      end
     end
     assignment
   end
@@ -940,6 +1052,8 @@ class AssignmentsController < ApplicationController
       :message,
       :due_date,
       :is_hidden,
+      :visible_on,
+      :visible_until,
       :parent_assessment_id,
       assignment_properties_attributes: [
         :id,
@@ -947,6 +1061,7 @@ class AssignmentsController < ApplicationController
         :vcs_submit,
         :url_submit,
         :api_submit,
+        :display_average_to_students,
         :display_median_to_students,
         :display_grader_names_to_students,
         :group_min,
@@ -975,7 +1090,9 @@ class AssignmentsController < ApplicationController
         :section_id,
         :due_date,
         :start_time,
-        :is_hidden
+        :is_hidden,
+        :visible_on,
+        :visible_until
       ],
       assignment_files_attributes: [
         :_destroy,
@@ -986,6 +1103,7 @@ class AssignmentsController < ApplicationController
         :_destroy,
         :id,
         :type,
+        :penalty_type,
         { periods_attributes: [
           :id,
           :deduction,
@@ -1000,10 +1118,12 @@ class AssignmentsController < ApplicationController
   def duration_params
     params.require(:assignment).permit(
       assignment_properties_attributes: [
-        duration: [
-          :hours,
-          :minutes
-        ]
+        {
+          duration: [
+            :hours,
+            :minutes
+          ]
+        }
       ]
     )
   end
@@ -1014,6 +1134,7 @@ class AssignmentsController < ApplicationController
             :_destroy,
             :id,
             :type,
+            :penalty_type,
             { periods_attributes: [
               :id,
               :deduction,
@@ -1039,6 +1160,7 @@ class AssignmentsController < ApplicationController
   end
 
   def switch_to_same(options)
+    return false if options[:action] == 'index' && options[:controller] == 'assignments'
     return false if options[:controller] == 'submissions' && %w[file_manager repo_browser].include?(options[:action])
     return false if %w[submissions results].include?(options[:controller]) && !options[:id].nil?
 

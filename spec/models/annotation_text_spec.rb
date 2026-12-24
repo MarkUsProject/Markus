@@ -15,9 +15,11 @@ describe AnnotationText do
 
     it { is_expected.to belong_to(:annotation_category).optional }
     it { is_expected.to have_many(:annotations) }
-    it { is_expected.to belong_to(:creator) }
+    it { is_expected.to belong_to(:creator).optional }
     it { is_expected.to belong_to(:last_editor).optional }
     it { is_expected.to have_one(:course) }
+    it { is_expected.to validate_numericality_of(:position).only_integer.is_greater_than_or_equal_to(1).allow_nil }
+    it { is_expected.to validate_uniqueness_of(:position).scoped_to(:annotation_category_id).allow_nil }
 
     it_behaves_like 'course associations'
 
@@ -124,6 +126,73 @@ describe AnnotationText do
         expect(deductive_text.destroy).to be false
       end
     end
+
+    context 'a remark result has been released and then unreleased' do
+      before do
+        submission = assignment.groupings.first.current_submission_used
+        submission.make_remark_result
+        remark_result = submission.reload.submitted_remark
+        remark_result.update!(marking_state: Result::MARKING_STATES[:complete])
+        remark_result.update!(released_to_students: true)
+        remark_result.update!(released_to_students: false)
+      end
+
+      it 'prevents an update to the deduction' do
+        expect(deductive_text.update(deduction: 2.0)).to be false
+      end
+    end
+  end
+
+  describe '.released_ids' do
+    let(:grouping) { assignment.groupings.first }
+
+    it 'is empty when no results are released and no remark request exists' do
+      expect(AnnotationText.released_ids(AnnotationText.all)).to be_empty
+    end
+
+    it 'includes annotation texts used in a released result' do
+      grouping.current_result.update!(released_to_students: true)
+      used_ids = grouping.current_result.annotations.pluck(:annotation_text_id)
+      expect(AnnotationText.released_ids(AnnotationText.all)).to match_array(used_ids)
+    end
+
+    it 'includes annotation texts used in a submission with a remark request' do
+      used_ids = grouping.current_result.annotations.pluck(:annotation_text_id)
+      grouping.current_submission_used.make_remark_result
+      expect(AnnotationText.released_ids(AnnotationText.all)).to match_array(used_ids)
+    end
+  end
+
+  describe '#set_position' do
+    let(:category) { create(:annotation_category) }
+    let!(:other_texts) { create_list(:annotation_text, 2, annotation_category: category) }
+
+    it 'places a new annotation text after the other annotation texts in its category' do
+      expect(create(:annotation_text, annotation_category: category).position).to eq 3
+    end
+
+    it 'assigns positions to the other annotation texts in the category if they do not have one' do
+      other_texts.each { |text| text.update_columns(position: nil) }
+      text = create(:annotation_text, annotation_category: category)
+      expect(category.annotation_texts.pluck(:id, :position)).to eq [[other_texts[0].id, 1],
+                                                                     [other_texts[1].id, 2],
+                                                                     [text.id, 3]]
+    end
+
+    it 'does not assign a position to a one-time annotation text' do
+      expect(create(:annotation_text, annotation_category: nil).position).to be_nil
+    end
+
+    it 'places an annotation text moved from another category after the other annotation texts in its category' do
+      text = create(:annotation_text)
+      text.update!(annotation_category: category)
+      expect(text.reload.position).to eq 3
+    end
+
+    it 'removes the position of an annotation text that is made one-time only' do
+      other_texts[0].update!(annotation_category: nil)
+      expect(other_texts[0].reload.position).to be_nil
+    end
   end
 
   describe '#update_mark_deductions' do
@@ -158,6 +227,18 @@ describe AnnotationText do
         grouping.current_result.marks.find_by(criterion: flexible_criterion).mark
       end
       expect(marks).to eq [2.0, 2.0, 2.0]
+    end
+
+    it 'creates and updates a mark that does not exist yet when its deduction changes' do
+      result = assignment.groupings.first.current_result
+      new_flex = create(:flexible_criterion, assignment: assignment, max_mark: 3.0)
+      category = create(:annotation_category, assignment: assignment, flexible_criterion: new_flex)
+      text = create(:annotation_text, annotation_category: category, deduction: 0.0)
+      create(:text_annotation, annotation_text: text, result: result)
+      result.marks.where(criterion: new_flex).destroy_all
+
+      text.update!(deduction: 1.0)
+      expect(result.marks.find_by(criterion: new_flex).mark).to eq 2.0
     end
 
     it 'creates marks if criterion was created after annotation texts' do

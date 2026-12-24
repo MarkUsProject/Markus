@@ -68,6 +68,20 @@ describe Api::TagsController do
           expect(response.parsed_body&.first&.dig('id')).to eq(tag.id)
         end
       end
+
+      context 'with an assignment from another course' do
+        let(:other_assignment) { create(:assignment, course: create(:course)) }
+
+        before do
+          create(:tag, role: create(:instructor, course: other_assignment.course), assessment: other_assignment)
+          request.env['HTTP_ACCEPT'] = 'application/json'
+          get :index, params: { course_id: course.id, assignment_id: other_assignment.id }
+        end
+
+        it 'should respond with 404' do
+          expect(response).to have_http_status(:not_found)
+        end
+      end
     end
 
     context 'POST create' do
@@ -96,13 +110,13 @@ describe Api::TagsController do
       it 'should throw a 422 error if the grouping id is not valid' do
         post :create, params: { course_id: course.id, name: 'new_tag', assignment_id: assignment.id,
                                 grouping_id: grouping.id + 1 }
-        expect(response).to have_http_status(:unprocessable_entity)
+        expect(response).to have_http_status(:unprocessable_content)
       end
 
       it 'should throw a 422 error if the assignment id is not valid' do
         post :create, params: { course_id: course.id, name: 'new_tag', assignment_id: assignment.id + 1,
                                 grouping_id: grouping.id }
-        expect(response).to have_http_status(:unprocessable_entity)
+        expect(response).to have_http_status(:unprocessable_content)
       end
     end
 

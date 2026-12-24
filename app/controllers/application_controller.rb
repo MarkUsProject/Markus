@@ -32,6 +32,8 @@ class ApplicationController < ActionController::Base
   before_action :check_course_switch
   # check for AJAX requests
   after_action :flash_to_headers
+  # log access denials that an action responds to itself
+  after_action :log_access_denied, if: :access_denied_response?
 
   # Define default URL options to include the locale if the user is not logged in
   def default_url_options(_options = {})
@@ -85,7 +87,7 @@ class ApplicationController < ActionController::Base
     [:error, :success, :warning, :notice].each do |key|
       unless flash[key].nil?
         if flash[key].is_a?(Array)
-          str = flash[key].join(';')
+          str = flash[key].join
         else
           str = flash[key]
         end
@@ -107,14 +109,15 @@ class ApplicationController < ActionController::Base
     end
   end
 
-  def user_not_authorized
-    if current_user
-      render 'shared/error_page',
-             locals: { code: '403', message: HttpStatusHelper::ERROR_CODE['message']['403'] },
-             status: :forbidden,
-             layout: 'content'
-    else
-      redirect_to root_path
+  def user_not_authorized(exception)
+    log_access_denied(policy: exception.policy.name, rule: exception.rule)
+    return redirect_to root_path unless current_user
+
+    locals = { code: '403', message: HttpStatusHelper::ERROR_CODE['message']['403'] }
+    respond_to do |format|
+      format.html { render 'shared/error_page', locals: locals, status: :forbidden, layout: 'content' }
+      format.json { render 'shared/http_status', locals: locals, status: :forbidden }
+      format.any { head :forbidden }
     end
   end
 
@@ -122,7 +125,7 @@ class ApplicationController < ActionController::Base
   def check_course_switch
     if session[:role_switch_course_id] && current_course&.id != session[:role_switch_course_id]
       flash_message(:error, I18n.t('main.role_switch.forbidden_warning'))
-      redirect_back(fallback_location: course_assignments_path(session[:role_switch_course_id]))
+      redirect_back_or_to(course_assignments_path(session[:role_switch_course_id]))
     end
   end
 

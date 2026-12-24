@@ -22,6 +22,24 @@ describe ExamTemplatesController do
       it('should respond with 302') { expect(response).to have_http_status :found }
     end
 
+    describe '#create with a name that is too long' do
+      let(:file_io) { fixture_file_upload('scanned_exams/midterm1-v2-test.pdf', 'application/pdf') }
+      let(:params) do
+        { create_template: { file_io: file_io, name: 'Test_Midterm_Exam_Template_V2' },
+          assignment_id: exam_template.assignment.id, course_id: course.id }
+      end
+
+      before { post_as user, :create, params: params }
+
+      it 'does not create an ExamTemplate' do
+        expect(ExamTemplate.find_by(name: 'Test_Midterm_Exam_Template_V2')).to be_nil
+      end
+
+      it 'displays a flash error about name length' do
+        expect(flash[:error].first).to include('Name must be at most 20 characters')
+      end
+    end
+
     describe '#create with empty filename' do
       let(:file_io) { fixture_file_upload('scanned_exams/midterm1-v2-test.pdf', 'application/pdf') }
       let(:params) do
@@ -84,6 +102,26 @@ describe ExamTemplatesController do
         end
       end
 
+      context 'when updating with a name that is too long' do
+        let(:params) do
+          { exam_template: { name: 'Test_Midterm_Exam_Template_V2' },
+            id: exam_template.id, course_id: course.id }
+        end
+
+        it 'does not update the exam template name' do
+          original_name = exam_template.name
+          expect(exam_template.reload.name).to eq original_name
+        end
+
+        it 'displays a flash error about name length' do
+          expect(flash[:error].first).to include('Name must be at most 20 characters')
+        end
+
+        it 'responds with 302' do
+          expect(response).to have_http_status :found
+        end
+      end
+
       context 'when replacing the exam template file with a PDF file' do
         let(:file_io) { fixture_file_upload('scanned_exams/midterm1-v2-test.pdf') }
         let(:params) do
@@ -118,6 +156,39 @@ describe ExamTemplatesController do
 
         it 'responds with 302' do
           expect(response).to have_http_status :found
+        end
+      end
+    end
+
+    describe '#show_cover' do
+      subject(:show_cover) do
+        get_as user, :show_cover, params: { course_id: course.id, id: exam_template.id }
+      end
+
+      let(:cover_file) { File.join(exam_template.base_path, 'cover.jpg') }
+
+      before { FileUtils.rm_f(cover_file) }
+      after { FileUtils.rm_f(cover_file) }
+
+      context 'when the cover page exists' do
+        before do
+          FileUtils.cp(Rails.root.join('spec/fixtures/files/page_white_text.png'), cover_file)
+        end
+
+        it 'sends the cover page inline' do
+          show_cover
+
+          expect(response).to have_http_status :ok
+          expect(response.headers['Content-Disposition']).to include('inline', 'cover.jpg')
+          expect(response.body).to eq File.binread(cover_file)
+        end
+      end
+
+      context 'when the cover page does not exist' do
+        it 'responds with 404' do
+          show_cover
+
+          expect(response).to have_http_status :not_found
         end
       end
     end
@@ -204,6 +275,7 @@ describe ExamTemplatesController do
       let(:split_page_id) { split_page.id }
       let(:copy_number) { 1 }
       let(:page_number) { 1 }
+      let(:error_file_exists) { true }
 
       before do
         filename = "#{split_page_id}.pdf"
@@ -212,37 +284,35 @@ describe ExamTemplatesController do
         incomplete_page = File.join(exam_template.base_path, 'incomplete', copy_number.to_s, page_number.to_s)
 
         allow(File).to receive(:exist?).and_call_original
-        allow(File).to receive(:exist?).with(error_file).and_return(true)
+        allow(File).to receive(:exist?).with(error_file).and_return(error_file_exists)
         allow(File).to receive(:exist?).with(complete_page).and_return(false)
         allow(File).to receive(:exist?).with(incomplete_page).and_return(false)
+        allow(FileUtils).to receive(:mv).and_call_original
+        allow(FileUtils).to receive(:mv).with(error_file, anything)
+        allow(File).to receive(:rename).and_call_original
+        allow(File).to receive(:rename).with(end_with(filename), anything)
         post_as user, :fix_error,
                 params: { course_id: course.id,
                           id: exam_template.id,
                           commit: 'Save',
+                          split_pdf_log_id: split_pdf_log.id,
                           split_page_id: split_page_id,
                           copy_number: copy_number,
                           page_number: page_number }
       end
 
-      context 'when the split page id does not exist' do
-        let(:split_page_id) { -1 }
-
-        it 'reports an error' do
-          expect(flash[:error]).not_to be_empty
-          expect(response.body).to eq("#{split_page_id}.pdf")
-        end
+      it 'does not collect the submission when the paper is still incomplete' do
+        expect(flash[:error]).to be_nil
+        expect(split_page.reload.status).to eq 'FIXED'
+        group = Group.find_by!(group_name: "#{exam_template.name}_paper_#{copy_number}")
+        grouping = exam_template.assignment.groupings.find_by!(group_id: group.id)
+        expect(grouping.is_collected?).to be false
       end
 
       context 'when the error page does not exist' do
-        it 'reports an error', skip_before: true do
-          post_as user, :fix_error,
-                  params: { course_id: course.id,
-                            id: exam_template.id,
-                            commit: 'Save',
-                            split_page_id: split_page_id,
-                            copy_number: copy_number,
-                            page_number: page_number }
+        let(:error_file_exists) { false }
 
+        it 'reports an error' do
           expect(flash[:error]).not_to be_empty
           expect(response.body).to eq("#{split_page_id}.pdf")
         end
@@ -303,10 +373,171 @@ describe ExamTemplatesController do
       end
     end
 
-    describe '#view_logs' do
-      before { get_as user, :view_logs, params: { assignment_id: exam_template.assignment.id, course_id: course.id } }
+    describe '#fix_error completing a paper' do
+      subject(:fix_error) do
+        post_as user, :fix_error,
+                params: { course_id: course.id,
+                          id: exam_template.id,
+                          commit: 'Save',
+                          split_page_id: split_page_id,
+                          copy_number: copy_number,
+                          page_number: page_number,
+                          split_pdf_log_id: split_pdf_log.id,
+                          rotation: rotation }
+      end
 
-      it('should respond with 200') { expect(response).to have_http_status :ok }
+      let(:copy_number) { 1 }
+      let(:page_number) { 1 }
+      let(:rotation) { '0' }
+      let(:group) do
+ create(:group, group_name: "#{exam_template.name}_paper_#{copy_number}",
+                repo_name: "#{exam_template.name}_paper_#{copy_number}", course: course)
+      end
+      let!(:grouping) { create(:grouping, group: group, assignment: exam_template.assignment) }
+      let(:split_pdf_log) { create(:split_pdf_log, exam_template: exam_template) }
+      let(:split_page) do
+ create(:split_page, split_pdf_log: split_pdf_log, group: group, exam_page_number: page_number)
+      end
+      let(:split_page_id) { split_page.id }
+      let(:incomplete_dir) { File.join(exam_template.base_path, 'incomplete', copy_number.to_s) }
+      let(:renamed_page_pdf) { File.join(incomplete_dir, "#{page_number}.pdf") }
+
+      before do
+        (2..6).each do |n|
+          create(:split_page, split_pdf_log: split_pdf_log, group: group,
+                              exam_page_number: n, status: 'Saved to incomplete directory')
+        end
+
+        filename = "#{split_page_id}.pdf"
+        error_file = File.join(exam_template.base_path, 'error', filename)
+        complete_page = File.join(exam_template.base_path, 'complete', copy_number.to_s, page_number.to_s)
+        incomplete_page = File.join(exam_template.base_path, 'incomplete', copy_number.to_s, page_number.to_s)
+
+        allow(File).to receive(:exist?).and_call_original
+        allow(File).to receive(:exist?).with(error_file).and_return(true)
+
+        allow(File).to receive(:exist?).with(complete_page).and_return(false)
+        allow(File).to receive(:exist?).with(incomplete_page).and_return(false)
+        allow(File).to receive(:exist?).with(renamed_page_pdf).and_return(false)
+
+        allow(FileUtils).to receive(:mv).and_call_original
+        allow(FileUtils).to receive(:mv).with(error_file, incomplete_dir)
+        allow(File).to receive(:rename).and_call_original
+        allow(File).to receive(:rename).with(File.join(incomplete_dir, filename), renamed_page_pdf)
+      end
+
+      it 'automatically collects the submission' do
+        fix_error
+
+        expect(grouping.reload.is_collected?).to be true
+      end
+
+      context 'when rotating a sideways page to the right' do
+        let(:rotation) { '90' }
+
+        it 'rotates the page 90 degrees clockwise' do
+          page = CombinePDF.create_page
+          pdf = instance_double(CombinePDF::PDF, pages: [page])
+          allow(CombinePDF).to receive(:load).with(renamed_page_pdf).and_return(pdf)
+          allow(page).to receive(:[]=).and_call_original
+          expect(page).to receive(:[]=).with(:Rotate, 90.0).and_call_original
+          expect(File).to receive(:binwrite).with(renamed_page_pdf, kind_of(String))
+
+          fix_error
+        end
+      end
+
+      context 'when rotating a sideways page to the left' do
+        let(:rotation) { '270' }
+
+        it 'rotates the page 90 degrees counterclockwise' do
+          page = CombinePDF.create_page
+          pdf = instance_double(CombinePDF::PDF, pages: [page])
+          allow(CombinePDF).to receive(:load).with(renamed_page_pdf).and_return(pdf)
+          allow(page).to receive(:[]=).and_call_original
+          expect(page).to receive(:[]=).with(:Rotate, 270.0).and_call_original
+          expect(File).to receive(:binwrite).with(renamed_page_pdf, kind_of(String))
+
+          fix_error
+        end
+      end
+
+      context 'when rotating an upside-down page' do
+        let(:rotation) { '180' }
+
+        it 'rotates the page 180 degrees' do
+          page = CombinePDF.create_page
+          pdf = instance_double(CombinePDF::PDF, pages: [page])
+          allow(CombinePDF).to receive(:load).with(renamed_page_pdf).and_return(pdf)
+          allow(page).to receive(:[]=).and_call_original
+          expect(page).to receive(:[]=).with(:Rotate, 180.0).and_call_original
+          expect(File).to receive(:binwrite).with(renamed_page_pdf, kind_of(String))
+
+          fix_error
+        end
+      end
+    end
+
+    describe '#view_logs' do
+      context 'when format is js' do
+        render_views
+        before do
+          get_as user, :view_logs, format: 'js',
+                                   params: { assignment_id: exam_template.assignment.id, course_id: course.id }
+        end
+
+        it('should respond with 200') { expect(response).to have_http_status :ok }
+
+        it 'passes template division data to init_upload_scans_form' do
+          expect(response.body).to include('upload_scans_form')
+          expect(response.body).to include('template_division_count')
+          expect(response.body).to include('init_upload_scans_form(examTemplateData)')
+          expect(response.body).to include(exam_template.id.to_s)
+        end
+      end
+
+      context 'when format is json' do
+        let(:split_pdf_log) { create(:split_pdf_log, exam_template: exam_template) }
+        let(:group) { create(:group, course: course) }
+
+        def group_data_for(response)
+          response.parsed_body.first['group_data']
+        end
+
+        context 'when a group has every expected page scanned' do
+          before do
+            (1..exam_template.num_pages).each do |page_num|
+              create(:split_page, split_pdf_log: split_pdf_log, group: group,
+                                  exam_page_number: page_num, status: 'Saved to complete directory')
+            end
+            get_as user, :view_logs, format: 'json',
+                                     params: { assignment_id: exam_template.assignment.id, course_id: course.id }
+          end
+
+          it 'excludes the group from group_data since it has no missing pages' do
+            entry = group_data_for(response).find { |g| g['group'] == group.group_name }
+            expect(entry).to be_nil
+          end
+        end
+
+        context 'when a group is partially scanned' do
+          let(:pages_scanned) { 4 }
+
+          before do
+            (1..pages_scanned).each do |page_num|
+              create(:split_page, split_pdf_log: split_pdf_log, group: group,
+                                  exam_page_number: page_num, status: 'Saved to incomplete directory')
+            end
+            get_as user, :view_logs, format: 'json',
+                                     params: { assignment_id: exam_template.assignment.id, course_id: course.id }
+          end
+
+          it 'reports the group with the correct missing page numbers' do
+            entry = group_data_for(response).find { |g| g['group'] == group.group_name }
+            expect(entry['missing_pages']).to eq(((pages_scanned + 1)..exam_template.num_pages).to_a)
+          end
+        end
+      end
     end
 
     describe '#download_generate' do
@@ -318,7 +549,7 @@ describe ExamTemplatesController do
         end
 
         it 'responds with an error status code' do
-          expect(response).to have_http_status(:unprocessable_entity)
+          expect(response).to have_http_status(:unprocessable_content)
         end
       end
     end
@@ -332,9 +563,155 @@ describe ExamTemplatesController do
         end
 
         it 'responds with an error status code' do
-          expect(response).to have_http_status(:unprocessable_entity)
+          expect(response).to have_http_status(:unprocessable_content)
         end
       end
+    end
+  end
+
+  shared_examples 'scoped split PDF log and split page lookups' do
+    let(:error) { 'ERROR: QR code not found' }
+    let(:own_log) { create(:split_pdf_log, exam_template: exam_template, role: user) }
+    let(:own_page) { create(:split_page, split_pdf_log: own_log, group: nil, status: error) }
+    let(:other_course) { create(:course) }
+    let(:other_template) do
+      create(:exam_template_midterm, assignment: create(:assignment_for_scanned_exam, course: other_course))
+    end
+    let(:other_log) do
+      create(:split_pdf_log, exam_template: other_template, role: create(:instructor, course: other_course))
+    end
+    let(:other_page) { create(:split_page, split_pdf_log: other_log, group: nil, status: error) }
+    let(:sibling_template) do
+      create(:exam_template_midterm, assignment: create(:assignment_for_scanned_exam, course: course))
+    end
+    let(:sibling_log) { create(:split_pdf_log, exam_template: sibling_template, role: user) }
+    let(:sibling_page) do
+      create(:split_page, split_pdf_log: sibling_log, group: nil, status: error)
+    end
+
+    def assign_errors(log, page = nil)
+      get_as user, :assign_errors,
+             params: { course_id: course.id, id: exam_template.id, split_pdf_log_id: log.id, split_page_id: page&.id }
+    end
+
+    def fix_error(log, page_id, commit: 'Skip')
+      post_as user, :fix_error,
+              params: { course_id: course.id, id: exam_template.id, split_pdf_log_id: log.id,
+                        split_page_id: page_id, commit: commit, copy_number: 1, page_number: 1 }
+    end
+
+    describe '#assign_errors' do
+      it 'shows a log of this exam template' do
+        assign_errors(own_log, own_page)
+        expect(response).to have_http_status(:ok)
+      end
+
+      it 'shows a log when the given page is already fixed' do
+        own_page
+        fixed = create(:split_page, split_pdf_log: own_log, group: nil, status: 'FIXED')
+        assign_errors(own_log, fixed)
+        expect(response).to have_http_status(:ok)
+      end
+
+      it 'raises a not found error for a log of another course' do
+        expect { assign_errors(other_log) }.to raise_error(ActiveRecord::RecordNotFound)
+      end
+
+      it 'raises a not found error for a log of another exam template in the same course' do
+        expect { assign_errors(sibling_log) }.to raise_error(ActiveRecord::RecordNotFound)
+      end
+
+      it 'raises a not found error for a missing log' do
+        expect do
+          get_as user, :assign_errors, params: { course_id: course.id, id: exam_template.id, split_pdf_log_id: -1 }
+        end.to raise_error(ActiveRecord::RecordNotFound)
+      end
+
+      it 'raises a not found error for a page of another log' do
+        expect { assign_errors(own_log, other_page) }.to raise_error(ActiveRecord::RecordNotFound)
+      end
+    end
+
+    describe '#fix_error' do
+      it 'returns the next error page of this exam template' do
+        fix_error(own_log, own_page.id)
+        expect(response.body).to eq("#{own_page.id}.pdf")
+      end
+
+      it 'raises a not found error for a page of another log' do
+        expect { fix_error(own_log, other_page.id) }.to raise_error(ActiveRecord::RecordNotFound)
+      end
+
+      it 'raises a not found error for a missing page' do
+        expect { fix_error(own_log, -1) }.to raise_error(ActiveRecord::RecordNotFound)
+      end
+
+      it 'raises a not found error for a log of another course' do
+        expect { fix_error(other_log, other_page.id) }.to raise_error(ActiveRecord::RecordNotFound)
+      end
+
+      it 'raises a not found error for a log of another exam template in the same course' do
+        expect { fix_error(sibling_log, sibling_page.id) }.to raise_error(ActiveRecord::RecordNotFound)
+      end
+
+      context 'when saving' do
+        let(:target) { sibling_page }
+
+        before do
+          sibling_error = File.join(sibling_template.base_path, 'error', "#{sibling_page.id}.pdf")
+          allow(File).to receive(:exist?).and_call_original
+          allow(File).to receive(:exist?).with(sibling_error).and_return(true)
+          allow(File).to receive(:exist?).with(File.join(exam_template.base_path, 'error', "#{target.id}.pdf"))
+                                         .and_return(true)
+          allow(FileUtils).to receive(:mv)
+          allow(File).to receive(:rename)
+        end
+
+        shared_examples 'leaves the page alone' do
+          it 'raises a not found error, keeps the page in error, moves no file and creates no group' do
+            expect(FileUtils).not_to receive(:mv)
+            group_count = Group.count
+            expect { fix_error(own_log, page_param, commit: 'Save') }.to raise_error(ActiveRecord::RecordNotFound)
+            expect(target.reload.status).to start_with('ERROR')
+            expect(Group.count).to eq group_count
+          end
+        end
+
+        context 'with a page of another exam template in the same course' do
+          let(:page_param) { sibling_page.id }
+
+          it_behaves_like 'leaves the page alone'
+        end
+
+        context 'with the path to a page of another exam template in the same course' do
+          let(:page_param) do
+            "../../../#{sibling_template.assignment.id}/#{sibling_template.id}/error/#{sibling_page.id}"
+          end
+
+          it_behaves_like 'leaves the page alone'
+        end
+
+        context 'with a page of another course' do
+          let(:target) { other_page }
+          let(:page_param) { other_page.id }
+
+          it_behaves_like 'leaves the page alone'
+        end
+      end
+    end
+  end
+
+  describe 'split PDF log and split page lookups' do
+    context 'as an instructor' do
+      let(:user) { create(:instructor, course: course) }
+
+      it_behaves_like 'scoped split PDF log and split page lookups'
+    end
+
+    context 'as a grader who manages assessments' do
+      let(:user) { create(:ta, course: course, manage_assessments: true) }
+
+      it_behaves_like 'scoped split PDF log and split page lookups'
     end
   end
 
@@ -406,6 +783,24 @@ describe ExamTemplatesController do
 
       describe '#view_logs' do
         before { get_as user, :view_logs, params: { assignment_id: exam_template.assignment.id, course_id: course.id } }
+
+        it('should respond with 403') { expect(response).to have_http_status :forbidden }
+      end
+
+      describe '#assign_errors' do
+        before do
+          log = create(:split_pdf_log, exam_template: exam_template, role: create(:instructor, course: course))
+          get_as user, :assign_errors, params: { course_id: course.id, id: exam_template.id, split_pdf_log_id: log.id }
+        end
+
+        it('should respond with 403') { expect(response).to have_http_status :forbidden }
+      end
+
+      describe '#fix_error' do
+        before do
+          log = create(:split_pdf_log, exam_template: exam_template, role: create(:instructor, course: course))
+          post_as user, :fix_error, params: { course_id: course.id, id: exam_template.id, split_pdf_log_id: log.id }
+        end
 
         it('should respond with 403') { expect(response).to have_http_status :forbidden }
       end

@@ -1,5 +1,28 @@
 # GradeEntryStudent represents a row (i.e. a student's grades for each question)
 # in a grade entry form.
+# rubocop:disable Layout/LineLength, Lint/RedundantCopDisableDirective
+# == Schema Information
+#
+# Table name: grade_entry_students
+#
+#  id                  :integer          not null, primary key
+#  released_to_student :boolean          default(FALSE), not null
+#  created_at          :datetime         not null
+#  updated_at          :datetime         not null
+#  assessment_id       :bigint           not null
+#  role_id             :bigint           not null
+#
+# Indexes
+#
+#  index_grade_entry_students_on_assessment_id              (assessment_id)
+#  index_grade_entry_students_on_role_id_and_assessment_id  (role_id,assessment_id) UNIQUE
+#
+# Foreign Keys
+#
+#  fk_rails_...  (assessment_id => assessments.id)
+#  fk_rails_...  (role_id => roles.id)
+#
+# rubocop:enable Layout/LineLength, Lint/RedundantCopDisableDirective
 class GradeEntryStudent < ApplicationRecord
   belongs_to :role
   validates_associated :role, on: :create
@@ -15,7 +38,7 @@ class GradeEntryStudent < ApplicationRecord
 
   has_many :grade_entry_items, through: :grades
 
-  has_many :grade_entry_student_tas
+  has_many :grade_entry_student_tas, dependent: :destroy
   has_many :tas, through: :grade_entry_student_tas
 
   has_one :user, through: :role
@@ -53,6 +76,7 @@ class GradeEntryStudent < ApplicationRecord
     assign_tas(student_ids, ta_ids, form) do |grade_entry_student_ids, tids|
       # Assign TAs in a round-robin fashion to a list of random grade entry
       # students.
+      next [] if tids.empty?
       grade_entry_student_ids.shuffle.zip(tids.cycle)
     end
   end

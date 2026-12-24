@@ -5,7 +5,7 @@ describe Grouping do
     it { is_expected.to belong_to(:group) }
     it { is_expected.to belong_to(:assignment) }
     it { is_expected.to have_many(:memberships) }
-    it { is_expected.to have_many(:submissions) }
+    it { is_expected.to have_many(:submissions).dependent(:restrict_with_error) }
     it { is_expected.to have_many(:notes) }
     it { is_expected.to have_one(:extension).dependent(:destroy) }
     it { is_expected.to have_one(:course) }
@@ -45,14 +45,24 @@ describe Grouping do
     context 'hidden students' do
       let(:hidden) { create(:student, hidden: true) }
 
-      it 'cannot be invited' do
-        grouping.invite(hidden.user.user_name)
+      it 'can be invited by instructors' do
+        grouping.invite(hidden.user.user_name, StudentMembership::STATUSES[:accepted], invoked_by_instructor: true)
+        expect(grouping.memberships.count).to eq(1)
+        expect(grouping.memberships.first.role).to eq(hidden)
+      end
+
+      it 'cannot be invited by students' do
+        errors, _ = grouping.invite(hidden.user.user_name)
+        expect(errors).not_to be_empty
+        expect(errors.first).to include('inactive')
         expect(grouping.memberships.count).to eq(0)
       end
 
-      it 'cannot be added' do
-        grouping.add_member(hidden)
-        expect(grouping.memberships.count).to eq(0)
+      it 'can be added' do
+        result = grouping.add_member(hidden)
+        expect(result).not_to be_nil
+        expect(grouping.memberships.count).to eq(1)
+        expect(grouping.memberships.first.role).to eq(hidden)
       end
     end
 
@@ -77,6 +87,8 @@ describe Grouping do
   end
 
   describe 'assigning and unassigning TAs' do
+    include_context 'without enqueue deduplication'
+
     let!(:assignment) { create(:assignment) }
     let(:grouping) { create(:grouping) }
     let(:groupings) do
@@ -110,6 +122,16 @@ describe Grouping do
         end
       end
 
+      it 'uses only TAs retained by assign_tas when calculating weights' do
+        student = create(:student, course: assignment.course)
+
+        Grouping.randomly_assign_tas(grouping_ids, [ta_ids.first, student.id], [1, 3], assignment)
+
+        groupings.each do |grouping|
+          expect(grouping.reload.tas).to contain_exactly(tas.first)
+        end
+      end
+
       it 'can randomly bulk assign TAs with weighting' do
         weightings = [3, 1]
         Grouping.randomly_assign_tas(grouping_ids, ta_ids, weightings, assignment)
@@ -121,7 +143,6 @@ describe Grouping do
         end
         grouping1 = groupings.select { |grouping| grouping.tas.first == tas.first }
         grouping2 = groupings.select { |grouping| grouping.tas.first == tas.last }
-        print(grouping2.length, grouping1.length)
         expect(grouping1.length > grouping2.length).to be(true)
       end
 
@@ -204,25 +225,29 @@ describe Grouping do
       end
 
       it 'updates repository permissions exactly once after bulk assign TAs' do
-        expect(UpdateRepoPermissionsJob).to receive(:perform_later).once
-        Grouping.assign_all_tas([], grouping_ids, assignment)
-      end
-    end
-
-    describe '.delete_grouping' do
-      it 'makes an attempt to update repository permissions when deleting a group' do
-        g = groupings
-        expect(Repository.get_class).to receive(:update_permissions_after)
-        g[0].delete_grouping
+        expect { Grouping.assign_all_tas([], grouping_ids, assignment) }
+          .to have_enqueued_job(UpdateRepoPermissionsJob).once
       end
     end
 
     describe '.assign_tas' do
       it 'updates repository permissions exactly once after assigning all TAs' do
-        expect(UpdateRepoPermissionsJob).to receive(:perform_later).once
-        Grouping.assign_tas(grouping_ids, ta_ids, assignment) do |grouping_ids, ta_ids|
-          grouping_ids.zip(ta_ids.cycle)
+        expect do
+          Grouping.assign_tas(grouping_ids, ta_ids, assignment) do |grouping_ids, ta_ids|
+            grouping_ids.zip(ta_ids.cycle)
+          end
+        end.to have_enqueued_job(UpdateRepoPermissionsJob).once
+      end
+
+      it 'only assigns groupings from the given assignment' do
+        other_grouping = create(:grouping, assignment: create(:assignment))
+
+        Grouping.assign_tas([grouping_ids.first, other_grouping.id], ta_ids.first, assignment) do |ids, role_ids|
+          ids.product(role_ids)
         end
+
+        expect(groupings.first.reload.tas).to contain_exactly(tas.first)
+        expect(other_grouping.reload.tas).to be_empty
       end
     end
 
@@ -243,6 +268,22 @@ describe Grouping do
         end
       end
 
+      it 'only unassigns memberships from the given assignment' do
+        membership = create(:ta_membership, grouping: groupings.first, role: tas.first)
+        other_assignment = create(:assignment)
+        other_grouping = create(:grouping, assignment: other_assignment)
+        other_membership = create(:ta_membership, grouping: other_grouping)
+
+        Grouping.unassign_tas(
+          [membership.id, other_membership.id],
+          [groupings.first.id, other_grouping.id],
+          assignment
+        )
+
+        expect { membership.reload }.to raise_error(ActiveRecord::RecordNotFound)
+        expect(other_membership.reload).to be_present
+      end
+
       it 'updates criteria coverage counts after bulk unassign TAs' do
         expect(Grouping).to receive(:update_criteria_coverage_counts)
           .with(assignment, match_array(grouping_ids))
@@ -256,8 +297,8 @@ describe Grouping do
       end
 
       it 'updates repository permissions exactly once after bulk unassign TAs' do
-        expect(UpdateRepoPermissionsJob).to receive(:perform_later).once
-        Grouping.unassign_tas([], grouping_ids, assignment)
+        expect { Grouping.unassign_tas([], grouping_ids, assignment) }
+          .to have_enqueued_job(UpdateRepoPermissionsJob).once
       end
     end
 
@@ -765,6 +806,30 @@ describe Grouping do
       end
     end
 
+    describe '#destroy' do
+      context 'when the grouping has a submission' do
+        before { create(:version_used_submission, grouping: @grouping) }
+
+        it 'does not destroy the grouping' do
+          expect { @grouping.destroy }.not_to(change { Grouping.exists?(@grouping.id) })
+        end
+
+        it 'adds an error to the grouping' do
+          @grouping.destroy
+          expect(@grouping.errors.full_messages).to include(
+            I18n.t('activerecord.errors.models.grouping.attributes.base.restrict_dependent_destroy.has_many',
+                   record: 'submissions')
+          )
+        end
+      end
+
+      context 'when the grouping has no submission' do
+        it 'destroys the grouping' do
+          expect { @grouping.destroy }.to change { Grouping.exists?(@grouping.id) }.from(true).to(false)
+        end
+      end
+    end
+
     context 'when the group has no students' do
       before do
         @student01 = create(:student)
@@ -772,10 +837,81 @@ describe Grouping do
       end
 
       describe '#invite' do
-        it 'adds students in any scenario possible when invoked by instructor' do
-          members = [@student01.user_name, @student02.user_name]
-          @grouping.invite(members, StudentMembership::STATUSES[:accepted], invoked_by_instructor: true)
-          expect(@grouping.accepted_student_memberships.count).to eq(2)
+        context 'invoked by instructor' do
+          it 'returns an error when no members are provided' do
+            errors, invited = @grouping.invite([], StudentMembership::STATUSES[:accepted],
+                                               invoked_by_instructor: true)
+            expect(errors).to contain_exactly(I18n.t('groups.invite_member.errors.empty_text_field'))
+            expect(invited).to be_empty
+            expect(@grouping.accepted_student_memberships.count).to eq(0)
+          end
+
+          it 'adds students by username in any scenario possible' do
+            members = [@student01.user_name, @student02.user_name]
+            @grouping.invite(members, StudentMembership::STATUSES[:accepted], invoked_by_instructor: true)
+            expect(@grouping.accepted_student_memberships.count).to eq(2)
+          end
+
+          it 'returns an error when no student matching the username entered could be found' do
+            members = ['test123']
+            errors, _ = @grouping.invite(members, StudentMembership::STATUSES[:accepted], invoked_by_instructor: true)
+            expect(errors).to contain_exactly(
+              I18n.t('groups.invite_member.errors.user_name_not_found', user_name: 'test123')
+            )
+          end
+
+          it 'returns an error for the unknown username but still adds the known student' do
+            members = ['test123', @student01.user_name]
+            errors, _ = @grouping.invite(members, StudentMembership::STATUSES[:accepted], invoked_by_instructor: true)
+            expect(errors).to contain_exactly(
+              I18n.t('groups.invite_member.errors.user_name_not_found', user_name: 'test123')
+            )
+            expect(@grouping.accepted_student_memberships.count).to eq(1)
+          end
+
+          it 'adds students by email in any scenario possible' do
+            members = [@student01.email, @student02.email]
+            @grouping.invite(members, StudentMembership::STATUSES[:accepted], invoked_by_instructor: true)
+            expect(@grouping.accepted_student_memberships.count).to eq(2)
+          end
+
+          it 'adds a student by email regardless of the case entered' do
+            members = [@student01.email.upcase]
+            @grouping.invite(members, StudentMembership::STATUSES[:accepted], invoked_by_instructor: true)
+            expect(@grouping.accepted_student_memberships.count).to eq(1)
+          end
+
+          it 'returns an error when no student matching the email entered could be found' do
+            members = ['test@example.com']
+            errors, _ = @grouping.invite(members, StudentMembership::STATUSES[:accepted], invoked_by_instructor: true)
+            expect(errors).to contain_exactly(
+              I18n.t('groups.invite_member.errors.email_not_found', email: 'test@example.com')
+            )
+          end
+
+          it 'returns an error for the unknown email but still adds the known student' do
+            members = ['test@example.com', @student01.email]
+            errors, _ = @grouping.invite(members, StudentMembership::STATUSES[:accepted], invoked_by_instructor: true)
+            expect(errors).to contain_exactly(
+              I18n.t('groups.invite_member.errors.email_not_found', email: 'test@example.com')
+            )
+            expect(@grouping.accepted_student_memberships.count).to eq(1)
+          end
+
+          it 'adds different students by both username and email in any scenario possible' do
+            members = [@student01.user_name, @student02.email]
+            @grouping.invite(members, StudentMembership::STATUSES[:accepted], invoked_by_instructor: true)
+            expect(@grouping.accepted_student_memberships.count).to eq(2)
+          end
+        end
+
+        context 'invoked by student' do
+          it 'adds one student when both the username and email are provided for that student' do
+            members = [@student01.email, @student01.user_name]
+            errors, _ = @grouping.invite(members)
+            expect(errors).to be_empty
+            expect(@grouping.student_memberships.count).to eq(1)
+          end
         end
       end
     end
@@ -926,6 +1062,7 @@ describe Grouping do
       let(:assignment) { create(:timed_assignment) }
       let(:due_date) { due_date_obj.due_date || assignment.due_date }
       let(:start_time) { due_date_obj.start_time || assignment.start_time }
+
       context 'before the grouping has started' do
         it 'should return the due date' do
           expect(grouping.due_date).to be_within(1.second).of(due_date)
@@ -1273,6 +1410,11 @@ describe Grouping do
         ]
 
         expect(data[0]['test_results'][0]['feedback_files']).to eq expected
+      end
+
+      it 'should include the error_type field for each test group result' do
+        error_type = data[0]['test_results'][0]['test_group_results.error_type']
+        expect(error_type).to eq(test_run.test_group_results.first.error_type)
       end
     else
       it 'should not return data' do
@@ -1630,8 +1772,8 @@ describe Grouping do
   end
 
   describe '#get_next_group as instructor' do
-    let(:role) { create(:instructor) }
     let(:assignment) { create(:assignment) }
+    let(:role) { create(:instructor, course: assignment.course) }
     let(:groupings_collected) { [true, true] }
 
     before do
@@ -1641,25 +1783,25 @@ describe Grouping do
     end
 
     it 'should let one navigate right if there is a result directly to the right' do
-      groupings = assignment.groupings.joins(:group).order('group_name')
+      groupings = assignment.groupings.joins(:group).order(:group_name)
       new_grouping = groupings.first.get_next_grouping(role, false)
       expect(new_grouping.group_id).to eq(groupings.last.group_id)
     end
 
     it 'should let one navigate left if there is a result directly to the left' do
-      groupings = assignment.groupings.joins(:group).order('group_name')
+      groupings = assignment.groupings.joins(:group).order(:group_name)
       new_grouping = groupings.last.get_next_grouping(role, true)
       expect(new_grouping.group_id).to eq(groupings.first.group_id)
     end
 
     it 'should not one navigate right if there is no result directly to the right' do
-      groupings = assignment.groupings.joins(:group).order('group_name')
+      groupings = assignment.groupings.joins(:group).order(:group_name)
       new_grouping = groupings.last.get_next_grouping(role, false)
       expect(new_grouping).to be_nil
     end
 
     it 'should not let one navigate left if there is no result directly to the left' do
-      groupings = assignment.groupings.joins(:group).order('group_name')
+      groupings = assignment.groupings.joins(:group).order(:group_name)
       new_grouping = groupings.first.get_next_grouping(role, true)
       expect(new_grouping).to be_nil
     end
@@ -1668,15 +1810,42 @@ describe Grouping do
       let(:groupings_collected) { [false, true] }
 
       it 'should let me navigate to the right if any result exists towards the right' do
-        groupings = assignment.groupings.joins(:group).order('group_name')
+        groupings = assignment.groupings.joins(:group).order(:group_name)
         new_grouping = groupings.first.get_next_grouping(role, false)
         expect(new_grouping.group_id).to eq(groupings.last.group_id)
       end
 
       it 'should let one navigate left if there is a result directly to the left' do
-        groupings = assignment.groupings.joins(:group).order('group_name')
+        groupings = assignment.groupings.joins(:group).order(:group_name)
         new_grouping = groupings.last.get_next_grouping(role, true)
         expect(new_grouping.group_id).to eq(groupings.first.group_id)
+      end
+    end
+
+    context 'when the instructor is assigned as a grader' do
+      let(:groupings_collected) { [true, true, true] }
+
+      before do
+        ordered_groupings = assignment.groupings.joins(:group).order(:group_name)
+        create(:ta_membership, grouping: ordered_groupings.first, role: role)
+        create(:ta_membership, grouping: ordered_groupings.last, role: role)
+      end
+
+      it 'navigates all groupings by default' do
+        ordered_groupings = assignment.groupings.joins(:group).order(:group_name)
+
+        expect(ordered_groupings.first.get_next_grouping(role, false)).to eq(ordered_groupings.second)
+      end
+
+      it 'navigates only assigned groupings when assigned-only navigation is enabled' do
+        ordered_groupings = assignment.groupings.joins(:group).order(:group_name)
+        next_grouping = ordered_groupings.first.get_next_grouping(
+          role,
+          false,
+          { 'assignedGradersOnly' => 'true' }
+        )
+
+        expect(next_grouping).to eq(ordered_groupings.last)
       end
     end
   end
@@ -1695,25 +1864,25 @@ describe Grouping do
     end
 
     it 'should let one navigate right if there is a result directly to the right' do
-      groupings = assignment.groupings.joins(:group).order('group_name')
+      groupings = assignment.groupings.joins(:group).order(:group_name)
       new_grouping = groupings.first.get_next_grouping(role, false)
       expect(new_grouping.group_id).to be(groupings.last.group_id)
     end
 
     it 'should let one navigate left if there is a result directly to the left' do
-      groupings = assignment.groupings.joins(:group).order('group_name')
+      groupings = assignment.groupings.joins(:group).order(:group_name)
       new_grouping = groupings.last.get_next_grouping(role, true)
       expect(new_grouping.group_id).to be(groupings.first.group_id)
     end
 
     it 'should not one navigate right if there is no result directly to the right' do
-      groupings = assignment.groupings.joins(:group).order('group_name')
+      groupings = assignment.groupings.joins(:group).order(:group_name)
       new_grouping = groupings.last.get_next_grouping(role, false)
       expect(new_grouping).to be_nil
     end
 
     it 'should not let one navigate left if there is no result directly to the left' do
-      groupings = assignment.groupings.joins(:group).order('group_name')
+      groupings = assignment.groupings.joins(:group).order(:group_name)
       new_grouping = groupings.first.get_next_grouping(role, true)
       expect(new_grouping).to be_nil
     end
@@ -1727,15 +1896,37 @@ describe Grouping do
       end
 
       it 'should let me navigate to the right if any result exists towards the right' do
-        groupings = assignment.groupings.joins(:group).order('group_name')
+        groupings = assignment.groupings.joins(:group).order(:group_name)
         new_grouping = groupings.first.get_next_grouping(role, false)
         expect(new_grouping.group_id).to eq(groupings.last.group_id)
       end
 
       it 'should let one navigate left if there is a result directly to the left' do
-        groupings = assignment.groupings.joins(:group).order('group_name')
+        groupings = assignment.groupings.joins(:group).order(:group_name)
         new_grouping = groupings.last.get_next_grouping(role, true)
         expect(new_grouping.group_id).to eq(groupings.first.group_id)
+      end
+    end
+
+    context 'when the TA can manage submissions' do
+      let(:role) { create(:ta, manage_submissions: true) }
+      let!(:grouping3) { create(:grouping_with_inviter_and_submission, assignment: assignment) }
+      let(:groupings) { [grouping1, grouping3] }
+
+      before do
+        grouping1.group.update!(group_name: "navigation-scope-1-#{grouping1.id}")
+        grouping2.group.update!(group_name: "navigation-scope-2-#{grouping2.id}")
+        grouping3.group.update!(group_name: "navigation-scope-3-#{grouping3.id}")
+      end
+
+      it 'navigates only assigned groupings by default' do
+        new_grouping = grouping1.get_next_grouping(role, false)
+        expect(new_grouping).to eq(grouping3)
+      end
+
+      it 'navigates all groupings when assigned-only navigation is disabled' do
+        new_grouping = grouping1.get_next_grouping(role, false, { 'assignedGradersOnly' => 'false' })
+        expect(new_grouping).to eq(grouping2)
       end
     end
   end
@@ -1794,6 +1985,137 @@ describe Grouping do
       end
 
       it_behaves_like 'role is an instructor or ta'
+    end
+  end
+
+  describe '#get_filtered_ordered_ids' do
+    let!(:grouping1) { create(:grouping_with_inviter_and_submission) }
+    let!(:grouping2) { create(:grouping_with_inviter_and_submission, assignment: grouping1.assignment) }
+    let!(:grouping3) { create(:grouping_with_inviter_and_submission, assignment: grouping1.assignment) }
+    let(:assignment) { grouping1.assignment }
+
+    context 'when role is an instructor' do
+      let(:role) { create(:instructor, course: assignment.course) }
+
+      it 'returns all groupings ordered by group name ascending with correct keys' do
+        result = grouping1.get_filtered_ordered_ids(role)
+        expect(result).to all(include(:result_id, :grouping_id, :submission_id))
+        expected_ids = [grouping1, grouping2, grouping3].sort_by { |g| g.group.group_name }
+                                                        .map { |g| g.current_result.id }
+        expect(result.pluck(:result_id)).to eq(expected_ids)
+      end
+
+      it 'returns results in descending order when ascending is false' do
+        result = grouping1.get_filtered_ordered_ids(role, { 'ascending' => 'false' })
+        expected_ids = [grouping1, grouping2, grouping3].sort_by { |g| g.group.group_name }.reverse
+                                                        .map { |g| g.current_result.id }
+        expect(result.pluck(:result_id)).to eq(expected_ids)
+      end
+
+      context 'when the instructor is assigned as a grader' do
+        before do
+          create(:ta_membership, grouping: grouping1, role: role)
+          create(:ta_membership, grouping: grouping3, role: role)
+        end
+
+        it 'returns only assigned groupings when assigned-only navigation is enabled' do
+          result = grouping1.get_filtered_ordered_ids(role, { 'assignedGradersOnly' => 'true' })
+          returned_grouping_ids = result.pluck(:grouping_id)
+
+          expect(returned_grouping_ids).to include(grouping1.id, grouping3.id)
+          expect(returned_grouping_ids).not_to include(grouping2.id)
+        end
+      end
+
+      it 'orders by submission_date when specified' do
+        grouping1.current_submission_used.update!(revision_timestamp: 3.days.ago)
+        grouping2.current_submission_used.update!(revision_timestamp: 1.day.ago)
+        grouping3.current_submission_used.update!(revision_timestamp: 2.days.ago)
+
+        result = grouping1.get_filtered_ordered_ids(role, { 'orderBy' => 'submission_date' })
+        expect(result.pluck(:result_id)).to eq(
+          [grouping1.current_result.id, grouping3.current_result.id, grouping2.current_result.id]
+        )
+      end
+
+      it 'orders by total_mark when specified' do
+        mark1 = create(:flexible_criterion, assignment: assignment, max_mark: 10.0)
+        create(:flexible_mark, result: grouping1.current_result, criterion: mark1, mark: 3.0)
+        create(:flexible_mark, result: grouping2.current_result, criterion: mark1, mark: 1.0)
+        create(:flexible_mark, result: grouping3.current_result, criterion: mark1, mark: 2.0)
+
+        result = grouping1.get_filtered_ordered_ids(role, { 'orderBy' => 'total_mark' })
+        expect(result.pluck(:result_id)).to eq(
+          [grouping2.current_result.id, grouping3.current_result.id, grouping1.current_result.id]
+        )
+      end
+
+      it 'filters by totalMarkRange using the SQL path' do
+        criterion = create(:flexible_criterion, assignment: assignment, max_mark: 10.0)
+        create(:flexible_mark, result: grouping1.current_result, criterion: criterion, mark: 3.0)
+        create(:flexible_mark, result: grouping2.current_result, criterion: criterion, mark: 7.0)
+        create(:flexible_mark, result: grouping3.current_result, criterion: criterion, mark: 5.0)
+
+        result = grouping1.get_filtered_ordered_ids(role, { 'totalMarkRange' => { 'min' => '4', 'max' => '6' } })
+        expect(result.pluck(:result_id)).to eq([grouping3.current_result.id])
+      end
+
+      it 'filters by totalMarkRange with extra marks using the hybrid path' do
+        criterion = create(:flexible_criterion, assignment: assignment, max_mark: 10.0)
+        create(:flexible_mark, result: grouping1.current_result, criterion: criterion, mark: 3.0)
+        create(:flexible_mark, result: grouping2.current_result, criterion: criterion, mark: 7.0)
+        create(:flexible_mark, result: grouping3.current_result, criterion: criterion, mark: 5.0)
+        # Add an extra mark to grouping2 — triggers the hybrid Ruby+SQL filter path
+        create(:extra_mark_points, result: grouping2.current_result, extra_mark: -2.0)
+
+        result = grouping1.get_filtered_ordered_ids(role, { 'totalMarkRange' => { 'min' => '4', 'max' => '6' } })
+        returned_ids = result.pluck(:result_id)
+        expect(returned_ids).to include(grouping2.current_result.id, grouping3.current_result.id)
+        expect(returned_ids).not_to include(grouping1.current_result.id)
+      end
+    end
+
+    context 'when role is an admin' do
+      let(:role) { create(:admin_role, course: assignment.course) }
+
+      it 'does not apply the instructor assigned-only submission scope' do
+        result = grouping1.get_filtered_ordered_ids(role, { 'assignedGradersOnly' => 'true' })
+
+        expect(result.pluck(:grouping_id)).to match_array([grouping1.id, grouping2.id, grouping3.id])
+      end
+    end
+
+    context 'when role is a ta' do
+      let(:role) { create(:ta) }
+
+      before do
+        create(:ta_membership, grouping: grouping1, role: role)
+        create(:ta_membership, grouping: grouping3, role: role)
+      end
+
+      it 'returns only groupings assigned to the TA' do
+        result = grouping1.get_filtered_ordered_ids(role)
+        returned_grouping_ids = result.pluck(:grouping_id)
+        expect(returned_grouping_ids).to include(grouping1.id, grouping3.id)
+        expect(returned_grouping_ids).not_to include(grouping2.id)
+      end
+
+      context 'when the TA can manage submissions' do
+        let(:role) { create(:ta, manage_submissions: true) }
+
+        it 'returns all groupings when assigned-only navigation is disabled' do
+          result = grouping1.get_filtered_ordered_ids(role, { 'assignedGradersOnly' => 'false' })
+          returned_grouping_ids = result.pluck(:grouping_id)
+          expect(returned_grouping_ids).to include(grouping1.id, grouping2.id, grouping3.id)
+        end
+
+        it 'returns only assigned groupings when assigned-only navigation is enabled' do
+          result = grouping1.get_filtered_ordered_ids(role, { 'assignedGradersOnly' => 'true' })
+          returned_grouping_ids = result.pluck(:grouping_id)
+          expect(returned_grouping_ids).to include(grouping1.id, grouping3.id)
+          expect(returned_grouping_ids).not_to include(grouping2.id)
+        end
+      end
     end
   end
 end

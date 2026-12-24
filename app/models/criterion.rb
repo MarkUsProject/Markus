@@ -1,5 +1,33 @@
 # The abstract base class that defines common behavior for all types of
 # criterion.
+# rubocop:disable Layout/LineLength, Lint/RedundantCopDisableDirective
+# == Schema Information
+#
+# Table name: criteria
+#
+#  id                    :bigint           not null, primary key
+#  assigned_groups_count :integer          default(0), not null
+#  bonus                 :boolean          default(FALSE), not null
+#  description           :text             default(""), not null
+#  max_mark              :decimal(10, 1)   not null
+#  name                  :string           not null
+#  peer_visible          :boolean          default(FALSE), not null
+#  position              :integer          not null
+#  ta_visible            :boolean          default(TRUE), not null
+#  type                  :string           not null
+#  created_at            :datetime         not null
+#  updated_at            :datetime         not null
+#  assessment_id         :bigint           not null
+#
+# Indexes
+#
+#  index_criteria_on_assessment_id_and_name  (assessment_id,name) UNIQUE
+#
+# Foreign Keys
+#
+#  fk_rails_...  (assessment_id => assessments.id)
+#
+# rubocop:enable Layout/LineLength, Lint/RedundantCopDisableDirective
 class Criterion < ApplicationRecord
   belongs_to :assignment, foreign_key: :assessment_id, inverse_of: :criteria
   before_validation :update_assigned_groups_count
@@ -16,12 +44,17 @@ class Criterion < ApplicationRecord
 
   has_many :criterion_ta_associations, dependent: :destroy
   has_many :tas, through: :criterion_ta_associations
-  has_many :test_groups
+  has_many :test_groups, dependent: :nullify
 
   validates :name, presence: true
   validates :name, uniqueness: { scope: :assessment_id }
 
   validates :bonus, inclusion: { in: [true, false] }
+  validates :type, presence: true
+  validates :position, presence: true
+  validates :ta_visible, inclusion: { in: [true, false] }
+  validates :peer_visible, inclusion: { in: [true, false] }
+  validates :description, exclusion: { in: [nil] }
 
   validates :max_mark, presence: true
   validates :max_mark, numericality: { greater_than: 0 }
@@ -38,6 +71,10 @@ class Criterion < ApplicationRecord
   has_many :levels, -> { order(:mark) }, inverse_of: :criterion, dependent: :destroy, autosave: true
   accepts_nested_attributes_for :levels, allow_destroy: true
 
+  def export_name
+    bonus? ? "#{name} (#{Criterion.human_attribute_name(:bonus)})" : name
+  end
+
   def update_assigned_groups_count
     result = criterion_ta_associations.flat_map do |cta|
       cta.ta.get_groupings_by_assignment(assignment)
@@ -51,6 +88,7 @@ class Criterion < ApplicationRecord
   def self.randomly_assign_tas(criterion_ids, ta_ids, assignment)
     assign_tas(criterion_ids, ta_ids, assignment) do |c_ids, t_ids|
       # Assign TAs in a round-robin fashion to a list of random criteria.
+      next [] if t_ids.empty?
       shuffled_criterion_ids = c_ids.shuffle
       shuffled_criterion_ids.zip(t_ids.cycle).map(&:flatten)
     end
@@ -80,7 +118,7 @@ class Criterion < ApplicationRecord
     ta_ids = Array(ta_ids)
 
     # Only use IDs that identify existing model instances.
-    ta_ids = Ta.where(id: ta_ids).ids
+    ta_ids = assignment.course.course_staff.where(id: ta_ids).ids
     # Get all existing criterion-TA associations to avoid violating the unique
     # constraint.
     existing_values = CriterionTaAssociation
@@ -161,7 +199,7 @@ class Criterion < ApplicationRecord
   def results_unreleased?
     return true if self.assignment&.released_marks.blank?
 
-    errors.add(:base, 'Cannot update criterion once results are released.')
+    errors.add(:base, :results_already_released)
     false
   end
 
@@ -262,7 +300,7 @@ class Criterion < ApplicationRecord
     if ta_visible || peer_visible
       true
     else
-      errors.add(:base, I18n.t('activerecord.errors.models.criterion.visibility_error'))
+      errors.add(:base, :visibility_error)
       false
     end
   end

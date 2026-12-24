@@ -1,0 +1,217 @@
+@use 'constants' as *;
+
+// Styles for the file browser (Components/file_manager/). They restyle its Table to look like the
+// react-keyed-file-browser library it replaced: a plain table with a toolbar above it.
+
+.file-browser {
+  // The browser is focusable only so that clicking outside it clears the selection
+  outline: none;
+
+  .action-bar {
+    align-items: flex-start;
+    display: flex;
+    flex-wrap: wrap;
+    margin-bottom: 0.5rem;
+
+    .item-actions {
+      margin: 0;
+      padding: 0;
+      text-align: right;
+    }
+
+    ul.item-actions {
+      display: block;
+      flex-grow: 1;
+      margin-left: 10px;
+      min-width: 300px;
+      white-space: nowrap;
+
+      li {
+        display: inline-block;
+        margin: 0;
+
+        &:not(:last-child) {
+          margin-right: 0.5rem;
+        }
+
+        &.disabled {
+          color: #8d8d8d;
+        }
+      }
+
+      li.disabled > .svg-inline--fa {
+        padding-right: 5px;
+      }
+    }
+  }
+
+  .files {
+    margin-bottom: 2rem;
+    user-select: none;
+
+    .Table {
+      border: 0;
+    }
+
+    .rt-thead {
+      border: 0;
+      border-bottom: 0.1rem solid #ddd;
+
+      &.-header {
+        box-shadow: none;
+      }
+
+      .rt-tr {
+        background: none;
+        text-align: left;
+      }
+
+      .rt-th {
+        background: none;
+        border: 0;
+        color: inherit;
+        font-weight: bold;
+        padding: 0.5rem;
+      }
+    }
+
+    .rt-tbody {
+      border: 0;
+
+      .rt-tr-group {
+        border-bottom: 0;
+      }
+
+      .rt-td {
+        border: 0;
+        cursor: pointer;
+        padding: 0.5rem;
+      }
+
+      .rt-tr-group:not(:last-child) .rt-td {
+        border-bottom: 0.1rem solid #eee;
+      }
+    }
+
+    .rt-th.modified,
+    .rt-td.modified {
+      text-align: right;
+    }
+
+    // The name column takes the width the other columns do not need. The cells' flex is set
+    // inline by Table.
+    .rt-th.name {
+      flex-grow: 1000;
+    }
+
+    .rt-td.name {
+      flex-grow: 1000 !important;
+      padding-left: 0.8rem;
+
+      .svg-inline--fa {
+        padding-right: 0.5rem;
+      }
+
+      // Indents the contents of folders by their depth, which NameCell sets in --depth
+      .name-cell {
+        padding-left: calc(var(--depth, 0) * 16px);
+      }
+    }
+
+    .rt-no-data {
+      padding: 0.5rem;
+    }
+
+    .Table.-highlight .rt-tbody .rt-tr:hover {
+      background-color: $file-row-hover;
+    }
+
+    .rt-tr.selected .rt-td {
+      font-weight: bold;
+
+      input,
+      button:not(.file-browser-name) {
+        font-weight: normal;
+      }
+
+      &.name {
+        position: relative;
+
+        &::after {
+          background: #1d4567;
+          content: ' ';
+          height: 100%;
+          left: 0;
+          position: absolute;
+          top: 0;
+          width: 0.3rem;
+        }
+      }
+    }
+
+    .rt-tr.dragover .rt-td,
+    &.-dragover .rt-thead .rt-th {
+      background: #eee;
+    }
+  }
+
+  // Undoes the global button styles, so that a file or folder's name looks like plain text
+  .file-browser-name {
+    background: none;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+    color: inherit;
+    cursor: pointer;
+    font: inherit;
+    min-width: 0;
+    padding: 0 0.5rem 0 0;
+    text-align: inherit;
+    transition: none;
+
+    &:hover,
+    &:focus,
+    &:active {
+      background: none;
+      box-shadow: none;
+      color: inherit;
+      top: 0;
+    }
+
+    &:focus-visible {
+      outline: 2px solid $primary-one;
+      outline-offset: 2px;
+    }
+
+    // Folder names look like the links they were in react-keyed-file-browser
+    &.folder-name,
+    &.folder-name:hover,
+    &.folder-name:focus,
+    &.folder-name:active {
+      color: $link;
+    }
+  }
+
+  form.renaming {
+    align-items: center;
+    display: flex;
+
+    .svg-inline--fa {
+      flex: 0 0 auto;
+    }
+
+    input[type='text'] {
+      flex: 1;
+    }
+  }
+
+  // Inline, so that it follows the row's name
+  form.deleting {
+    display: inline;
+
+    button {
+      margin-left: 0.5rem;
+      padding-left: 0.5rem;
+    }
+  }
+}

@@ -97,6 +97,16 @@ describe ResultPolicy do
         failed 'the view token does not match the record token' do
           let(:view_token) { "#{record.view_token}abc123" }
         end
+        failed 'there is no view token' do
+          let(:view_token) { nil }
+        end
+
+        it 'compares the view tokens in constant time' do
+          expect(ActiveSupport::SecurityUtils).to receive(:secure_compare).with(record.view_token, 'abc123')
+          ResultPolicy.new(record, role: role, real_user: role.user, view_token: 'abc123')
+            .apply(:view_with_result_token?)
+        end
+
         context 'the view token matches the record token' do
           let(:view_token) { record.view_token }
 
@@ -155,9 +165,15 @@ describe ResultPolicy do
           context 'with test enabled' do
             let(:assignment) { create(:assignment, assignment_properties_attributes: { enable_test: true }) }
 
-            succeed 'when remote_autotest_settings exist' do
+            context 'when remote_autotest_settings exist' do
               before { assignment.update! remote_autotest_settings_id: 1 }
+
+              succeed 'when assigned to the grouping' do
+                before { create(:ta_membership, role: role, grouping: grouping) }
+              end
+              failed 'when not assigned to the grouping'
             end
+
             failed 'without test groups'
           end
         end

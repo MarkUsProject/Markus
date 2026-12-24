@@ -28,13 +28,6 @@ data:
     ## Catch-all default:
     # - config/locales/%{locale}.yml
 
-  # External locale data (e.g. gems).
-  # This data is not considered unused and is never written to.
-  external:
-    - "<%= %x[bundle show rails-i18n].chomp %>/rails/locale/%{locale}.yml"
-    ## Example (replace %#= with %=):
-    # - "<%#= %x[bundle show vagrant].chomp %>/templates/locales/%{locale}.yml"
-
   ## Specify the router (see Readme for details). Valid values: conservative_router, pattern_router, or a custom class.
   # router: conservative_router
 
@@ -88,7 +81,7 @@ search:
   # Override default scanner settings to handle non-HTML .erb files using the PatternWithScopeScanner
   # https://github.com/davidwessman/i18n-tasks/blob/main/lib/i18n/tasks/used_keys.rb
   scanners:
-    - ['::I18n::Tasks::Scanners::RubyAstScanner', { only: ['*.rb'] }]
+    - ['::I18n::Tasks::Scanners::RubyScanner', { only: ['*.rb'] }]
     - ['::I18n::Tasks::Scanners::ErbAstScanner', { only: ['*.html.erb'] }]
     - ['::I18n::Tasks::Scanners::PatternWithScopeScanner', { exclude: ['*.html.erb', '*.rb'] }]
 
@@ -120,6 +113,8 @@ ignore_unused:
   - '*.*.default'
   - 'exam_templates.*'  # TODO: review these ones
   - 'notification_mailer.*'
+  - 'durations.weeks.*'  # TODO: review this
+  - 'durations.days.*'  # TODO: review this
   - 'durations.hours.*'  # TODO: review this
   - 'durations.minutes.*'  # TODO: review this
   - 'date.formats.*'  # See https://github.com/glebm/i18n-tasks/issues/240

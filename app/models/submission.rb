@@ -1,3 +1,29 @@
+# rubocop:disable Layout/LineLength, Lint/RedundantCopDisableDirective
+# == Schema Information
+#
+# Table name: submissions
+#
+#  id                       :integer          not null, primary key
+#  is_empty                 :boolean          default(TRUE), not null
+#  remark_request           :text
+#  remark_request_timestamp :datetime
+#  revision_identifier      :text
+#  revision_timestamp       :datetime
+#  submission_version       :integer
+#  submission_version_used  :boolean          default(FALSE), not null
+#  created_at               :datetime         not null
+#  updated_at               :datetime
+#  grouping_id              :integer          not null
+#
+# Indexes
+#
+#  index_submissions_on_grouping_id  (grouping_id)
+#
+# Foreign Keys
+#
+#  fk_rails_...  (grouping_id => groupings.id)
+#
+# rubocop:enable Layout/LineLength, Lint/RedundantCopDisableDirective
 require 'fileutils' # FileUtils used here
 
 # Handle for getting student submissions.  Actual instance depend
@@ -8,6 +34,7 @@ class Submission < ApplicationRecord
 
   validates :submission_version_used, inclusion: { in: [true, false] }
   validates :submission_version, numericality: { only_integer: true }
+  validates :is_empty, inclusion: { in: [true, false] }
   validate :max_number_of_results
   belongs_to :grouping
 
@@ -32,7 +59,7 @@ class Submission < ApplicationRecord
 
   has_many :submission_files, dependent: :destroy
   has_many :annotations, through: :submission_files
-  has_many :test_runs, -> { order 'created_at DESC' }, dependent: :nullify, inverse_of: :submission
+  has_many :test_runs, -> { order(created_at: :desc) }, dependent: :nullify, inverse_of: :submission
   has_many :test_group_results, through: :test_runs
   has_many :feedback_files, dependent: :destroy
 

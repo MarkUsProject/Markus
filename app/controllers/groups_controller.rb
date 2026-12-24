@@ -5,10 +5,6 @@ class GroupsController < ApplicationController
   before_action { authorize! }
   layout 'assignment_content'
 
-  content_security_policy only: [:assign_scans] do |p|
-    p.img_src :self, :blob
-  end
-
   # Group administration functions -----------------------------------------
   # Verify that all functions below are included in the authorize filter above
 
@@ -26,23 +22,14 @@ class GroupsController < ApplicationController
   end
 
   def remove_group
-    # When a success div exists we can return successfully removed groups
-    groupings = Grouping.where(id: params[:grouping_id])
+    assignment = current_course.assignments.find(params[:assignment_id])
+    groupings = assignment.groupings.where(id: params[:grouping_id])
     errors = []
-    @removed_groupings = []
     Repository.get_class.update_permissions_after(only_on_request: true) do
       groupings.each do |grouping|
-        grouping.student_memberships.each do |member|
-          grouping.remove_member(member.id)
+        unless grouping.destroy
+          errors.push(grouping.group.group_name)
         end
-      end
-    end
-    groupings.each do |grouping|
-      if grouping.has_submission?
-        errors.push(grouping.group.group_name)
-      else
-        grouping.delete_grouping
-        @removed_groupings.push(grouping)
       end
     end
     if errors.any?
@@ -117,7 +104,9 @@ class GroupsController < ApplicationController
     respond_to do |format|
       format.html
       format.json do
-        render json: @assignment.all_grouping_data
+        render json: @assignment.all_grouping_data.merge(
+          clone_assignments: @clone_assignments.as_json(only: [:id, :short_identifier])
+        )
       end
     end
   end
@@ -134,7 +123,7 @@ class GroupsController < ApplicationController
       if @assignment.groupings.left_outer_joins(:current_submission_used).where('submissions.id': nil).any?
         flash_message(:warning, I18n.t('exam_templates.assign_scans.not_all_submissions_collected'))
       end
-      redirect_back(fallback_location: course_assignment_groups_path(current_course, @assignment))
+      redirect_back_or_to(course_assignment_groups_path(current_course, @assignment))
       return
     end
     names = next_grouping.non_rejected_student_memberships.map do |u|
@@ -145,12 +134,18 @@ class GroupsController < ApplicationController
     if num_valid == num_total
       flash_message(:success, t('exam_templates.assign_scans.done'))
     end
+    # Get OCR match data and suggestions if available
+    ocr_match = OcrMatchService.get_match(next_grouping.id)
+    ocr_suggestions = ocr_match ? OcrMatchService.get_suggestions(next_grouping.id, current_course.id) : []
+
     @data = {
       group_name: next_grouping.group.group_name,
       grouping_id: next_grouping.id,
       students: names,
       num_total: num_total,
-      num_valid: num_valid
+      num_valid: num_valid,
+      ocr_match: ocr_match,
+      ocr_suggestions: format_ocr_suggestions(ocr_suggestions)
     }
     next_file = next_grouping.current_submission_used.submission_files.find_by(filename: 'COVER.pdf')
     if next_file.nil?
@@ -181,11 +176,13 @@ class GroupsController < ApplicationController
                                            .where(groupings: { assessment_id: params[:assignment_id] }))
                           .pluck_to_hash(:id, 'users.id_number', 'users.user_name',
                                          'users.first_name', 'users.last_name', 'roles.hidden')
+
     names = names.map do |h|
+      inactive = h['roles.hidden'] ? " (#{I18n.t('activerecord.attributes.user.hidden')})" : ''
       { id: h[:id],
         id_number: h['users.id_number'],
         user_name: h['users.user_name'],
-        value: "#{h['users.first_name']} #{h['users.last_name']}#{h['roles.hidden'] ? ' (inactive)' : ''}" }
+        value: "#{h['users.first_name']} #{h['users.last_name']}#{inactive}" }
     end
     render json: names
   end
@@ -194,17 +191,20 @@ class GroupsController < ApplicationController
     # TODO: make this a member route in a new GroupingsController
     @grouping = Grouping.joins(:assignment).where('assessments.course_id': current_course.id).find(params[:g_id])
     @assignment = @grouping.assignment
-    unless params[:skip]
+    if params[:skip].blank?
       # if the user has selected a name from the dropdown, s_id is set
       if params[:s_id].present?
         student = current_course.students.find(params[:s_id])
       end
+      replace_pattern = /\s*\(#{Regexp.escape(I18n.t('activerecord.attributes.user.hidden'))}\)\s*$/
+      student_name = params[:names].sub(replace_pattern, '').strip
+
       # if the user has typed in the whole name without select, or if they typed a name different from the select s_id
-      if student.nil? || "#{student.first_name} #{student.last_name}" != params[:names]
+      if student.nil? || "#{student.first_name} #{student.last_name}" != student_name
         student = current_course.students.joins(:user).where(
           'lower(CONCAT(first_name, \' \', last_name)) like ? OR lower(CONCAT(last_name, \' \', first_name)) like ?',
-          ApplicationRecord.sanitize_sql_like(params[:names].downcase),
-          ApplicationRecord.sanitize_sql_like(params[:names].downcase)
+          ApplicationRecord.sanitize_sql_like(student_name.downcase),
+          ApplicationRecord.sanitize_sql_like(student_name.downcase)
         ).first
       end
       if student.nil?
@@ -214,6 +214,8 @@ class GroupsController < ApplicationController
       end
       StudentMembership
         .find_or_create_by(role: student, grouping: @grouping, membership_status: StudentMembership::STATUSES[:inviter])
+      # Clear OCR match data after successful assignment
+      OcrMatchService.clear_match(@grouping.id)
     end
     next_grouping
   end
@@ -221,11 +223,18 @@ class GroupsController < ApplicationController
   def next_grouping
     # TODO: is this actually a route that is called from anywhere or just a helper method?
     if params[:a_id].present?
-      @assignment = Assignment.find(params[:a_id])
+      @assignment = current_course.assignments.find(params[:a_id])
     end
     next_grouping = Grouping.get_assign_scans_grouping(@assignment, params[:g_id])
     if next_grouping.nil?
-      head :not_found
+      num_valid = @assignment.get_num_valid
+      num_total = @assignment.groupings.size
+      if num_valid == num_total
+        flash_message(:success, t('exam_templates.assign_scans.done'))
+      else
+        flash_message(:warning, t('exam_templates.assign_scans.not_all_submissions_collected'))
+      end
+      render json: { redirect: course_assignment_groups_path(current_course, @assignment) }
       return
     end
     names = next_grouping.non_rejected_student_memberships.map do |u|
@@ -236,12 +245,18 @@ class GroupsController < ApplicationController
     if num_valid == num_total
       flash_message(:success, t('exam_templates.assign_scans.done'))
     end
+    # Get OCR match data and suggestions if available
+    ocr_match = OcrMatchService.get_match(next_grouping.id)
+    ocr_suggestions = ocr_match ? OcrMatchService.get_suggestions(next_grouping.id, current_course.id) : []
+
     if !@grouping.nil? && next_grouping.id == @grouping.id
       render json: {
         grouping_id: next_grouping.id,
         students: names,
         num_total: num_total,
-        num_valid: num_valid
+        num_valid: num_valid,
+        ocr_match: ocr_match,
+        ocr_suggestions: format_ocr_suggestions(ocr_suggestions)
       }
     else
       data = {
@@ -249,7 +264,9 @@ class GroupsController < ApplicationController
         grouping_id: next_grouping.id,
         students: names,
         num_total: num_total,
-        num_valid: num_valid
+        num_valid: num_valid,
+        ocr_match: ocr_match,
+        ocr_suggestions: format_ocr_suggestions(ocr_suggestions)
       }
       next_file = next_grouping.current_submission_used.submission_files.find_by(filename: 'COVER.pdf')
       unless next_file.nil?
@@ -283,9 +300,9 @@ class GroupsController < ApplicationController
 
         group_rows << row.compact_blank
       end
+
       if result[:invalid_lines].empty?
-        @current_job = CreateGroupsJob.perform_later assignment, group_rows
-        session[:job_id] = @current_job.job_id
+        create_groups_with_socket(assignment, group_rows)
       else
         flash_message(:error, result[:invalid_lines])
       end
@@ -302,20 +319,18 @@ class GroupsController < ApplicationController
                            .where(hidden: false)
                            .pluck('users.user_name')
                            .map { |user_name| [user_name, user_name] }
-      @current_job = CreateGroupsJob.perform_later @assignment, data
-      session[:job_id] = @current_job.job_id
+      create_groups_with_socket(@assignment, data)
     end
 
-    respond_to do |format|
-      format.js { render 'shared/_poll_job' }
-    end
+    head :ok
   end
 
   def download
     # TODO: make this a member route in a new SubmissionFileController
-    file = SubmissionFile.find(params[:select_file_id])
-    # TODO: remove this check once this is moved to a new SubmissionFileController
-    return page_not_found unless file.course == current_course
+    file = SubmissionFile.joins(submission: :grouping)
+                         .find_by(id: params[:select_file_id], 'groupings.assessment_id': params[:assignment_id])
+    return page_not_found if file.nil?
+    authorize! file.submission.grouping, to: :download_submission_file?
 
     file_contents = file.retrieve_file
 
@@ -346,7 +361,7 @@ class GroupsController < ApplicationController
     target_assignment = Assignment.find(params[:assignment_id])
     source_assignment = Assignment.find(params[:clone_assignment_id])
 
-    return head :unprocessable_entity if target_assignment.course != source_assignment.course
+    return head :unprocessable_content if target_assignment.course != source_assignment.course
 
     if source_assignment.nil?
       flash_message(:warning, t('groups.clone_warning.could_not_find_source'))
@@ -360,7 +375,7 @@ class GroupsController < ApplicationController
       end
     end
 
-    redirect_back(fallback_location: root_path)
+    redirect_back_or_to(root_path)
   end
 
   def accept_invitation
@@ -371,11 +386,9 @@ class GroupsController < ApplicationController
       current_role.join(@grouping)
     rescue ActiveRecord::RecordInvalid, RuntimeError => e
       flash_message(:error, e.message)
-      status = :unprocessable_entity
+      status = :unprocessable_content
     else
-      m_logger = MarkusLogger.instance
-      m_logger.log("Student '#{current_role.user_name}' joined group " \
-                   "'#{@grouping.group.group_name}'(accepted invitation).")
+      logger.info(Logging::Messages::ACCEPTED_GROUP_INVITATION, role_id: current_role.id, group_id: @grouping.group_id)
       status = :found
     end
     redirect_to course_assignment_path(current_course, @assignment), status: status
@@ -389,10 +402,9 @@ class GroupsController < ApplicationController
       @grouping.decline_invitation(current_role)
     rescue RuntimeError => e
       flash_message(:error, e.message)
-      status = :unprocessable_entity
+      status = :unprocessable_content
     else
-      m_logger = MarkusLogger.instance
-      m_logger.log("Student '#{current_role.user_name}' declined invitation for group '#{@grouping.group.group_name}'.")
+      logger.info(Logging::Messages::DECLINED_GROUP_INVITATION, role_id: current_role.id, group_id: @grouping.group_id)
       status = :found
     end
     redirect_to course_assignment_path(current_course, @assignment), status: status
@@ -401,7 +413,6 @@ class GroupsController < ApplicationController
   def create
     @assignment = Assignment.find(params[:assignment_id])
     @student = current_role
-    m_logger = MarkusLogger.instance
     begin
       return unless flash_allowance(:error, allowance_to(:create_group?, @assignment)).value
       if params[:workalone]
@@ -411,22 +422,21 @@ class GroupsController < ApplicationController
         return unless flash_allowance(:error, allowance_to(:autogenerate_group_name?, @assignment)).value
         @student.create_autogenerated_name_group(@assignment)
       end
-      m_logger.log("Student '#{@student.user_name}' created group.", MarkusLogger::INFO)
+      logger.info(Logging::Messages::GROUP_CREATED, role_id: @student.id)
     rescue RuntimeError => e
       flash_message(:error, e.message)
-      m_logger.log("Failed to create group. User: '#{@student.user_name}', Error: '#{e.message}'.", MarkusLogger::ERROR)
+      logger.warn(Logging::Messages::GROUP_CREATION_FAILED, role_id: @student.id, details: e.message)
     end
   ensure
     redirect_to course_assignment_path(current_course, @assignment)
   end
 
   def destroy
-    @assignment = Assignment.find(params[:assignment_id])
-    @grouping = current_role.accepted_grouping_for(@assignment.id)
-    m_logger = MarkusLogger.instance
+    @assignment = current_course.assignments.find(params[:assignment_id])
+    @grouping = @assignment.groupings.find(params[:id])
     if @grouping.nil?
-      m_logger.log('Failed to delete group, since no accepted group for this user existed.' \
-                   "User: '#{current_role.user_name}'.", MarkusLogger::ERROR)
+      logger.warn(Logging::Messages::GROUP_DELETION_FAILED, role_id: current_role.id,
+                                                            details: 'No accepted group for this user existed')
       flash_message(:error, I18n.t('groups.destroy.errors.do_not_have_a_group'))
       redirect_to course_assignment_path(current_course, @assignment)
       return
@@ -440,11 +450,10 @@ class GroupsController < ApplicationController
         end
         @grouping.destroy
         flash_message(:success, I18n.t('flash.actions.destroy.success', resource_name: Group.model_name.human))
-        m_logger.log("Student '#{current_role.user_name}' deleted group '" \
-                     "#{@grouping.group.group_name}'.", MarkusLogger::INFO)
+        logger.info(Logging::Messages::GROUP_DELETED, role_id: current_role.id, group_id: @grouping.group_id)
       rescue RuntimeError => e
-        m_logger.log("Failed to delete group '#{@grouping.group.group_name}'. User: '" \
-                     "#{current_role.user_name}', Error: '#{e.message}'.", MarkusLogger::ERROR)
+        logger.warn(Logging::Messages::GROUP_DELETION_FAILED, role_id: current_role.id,
+                                                              group_id: @grouping.group_id, details: e.message)
       end
     end
     redirect_to course_assignment_path(current_course, @assignment)
@@ -461,15 +470,14 @@ class GroupsController < ApplicationController
       return
     end
     if flash_allowance(:error, allowance_to(:invite_member?, @grouping)).value
-      to_invite = params[:invite_member].split(',')
-      errors = @grouping.invite(to_invite)
+      to_invite = params[:invite_member].to_s.split(/[,\s]+/).compact_blank
+      errors, invited = @grouping.invite(to_invite)
+      errors = errors.uniq
       if errors.blank?
-        to_invite.each do |i|
-          i = i.strip
-          invited_user = current_course.students.joins(:user).where(hidden: false).find_by('users.user_name': i)
-          if invited_user.receives_invite_emails?
+        invited.each do |student|
+          if student.receives_invite_emails?
             NotificationMailer.with(inviter: current_role,
-                                    invited: invited_user,
+                                    invited: student,
                                     grouping: @grouping).grouping_invite_email.deliver_later
           end
         end
@@ -491,8 +499,8 @@ class GroupsController < ApplicationController
     if authorized
       disinvited_student = membership.role
       membership.destroy
-      m_logger = MarkusLogger.instance
-      m_logger.log("Student '#{current_role.user_name}' cancelled invitation for '#{disinvited_student.user_name}'.")
+      logger.info(Logging::Messages::CANCELLED_GROUP_INVITATION, role_id: current_role.id,
+                                                                 invited_role_id: disinvited_student.id)
       flash_message(:success, I18n.t('groups.members.member_disinvited'))
     end
     status = authorized ? :found : :forbidden
@@ -532,8 +540,6 @@ class GroupsController < ApplicationController
       students = Student.where(id: student_ids)
 
       case params[:global_actions]
-      when 'delete'
-        delete_groupings(groupings)
       when 'invalid'
         invalidate_groupings(groupings)
       when 'valid'
@@ -604,6 +610,14 @@ class GroupsController < ApplicationController
 
   private
 
+  def create_groups_with_socket(assignment, data)
+    enqueuing_user = current_user
+    current_job = CreateGroupsJob.perform_later assignment, data,
+                                                enqueuing_user: enqueuing_user,
+                                                notify_socket: true
+    GroupsChannel.broadcast_to(enqueuing_user, ActiveJob::Status.get(current_job).to_h) if enqueuing_user
+  end
+
   # These methods are called through global actions.
 
   # Check that there is at least one grouping selected
@@ -621,24 +635,6 @@ class GroupsController < ApplicationController
   # Given a list of grouping, sets their group status to valid if possible
   def validate_groupings(groupings)
     groupings.each(&:validate_grouping)
-  end
-
-  # Deletes the given list of groupings if possible. Removes each member first.
-  def delete_groupings(groupings)
-    # If any groupings have a submission raise an error.
-    if groupings.any?(&:has_submission?)
-      raise I18n.t('groups.could_not_delete') # should add names of grouping we could not delete
-    else
-      # Remove each student from every group.
-      Repository.get_class.update_permissions_after(only_on_request: true) do
-        groupings.each do |grouping|
-          grouping.student_memberships.each do |mem|
-            grouping.remove_member(mem.id)
-          end
-          grouping.delete_grouping
-        end
-      end
-    end
   end
 
   # Adds students to grouping. `groupings` should be an array with
@@ -676,13 +672,10 @@ class GroupsController < ApplicationController
                             end
     @bad_user_names = []
 
-    if student.hidden
-      raise I18n.t('groups.invite_member.errors.not_found', user_name: student.user_name)
-    end
     if student.has_accepted_grouping_for?(assignment.id)
       raise I18n.t('groups.invite_member.errors.already_grouped', user_name: student.user_name)
     end
-    errors = grouping.invite(student.user_name, set_membership_status, invoked_by_instructor: true)
+    errors, _ = grouping.invite(student.user_name, set_membership_status, invoked_by_instructor: true)
     grouping.reload
 
     if errors.present?
@@ -692,7 +685,7 @@ class GroupsController < ApplicationController
     # Generate a warning if a member is added to a group and they
     # have fewer grace days credits than already used by that group
     if student.remaining_grace_credits < grouping.grace_period_deduction_single
-      @warning_grace_day = I18n.t('groups.grace_day_over_limit', group: grouping.group.group_name)
+      flash_message(:warning, I18n.t('groups.grace_day_over_limit', group: grouping.group.group_name))
     end
 
     grouping.reload
@@ -719,6 +712,19 @@ class GroupsController < ApplicationController
   def remove_member(membership, grouping)
     grouping.remove_member(membership.id)
     grouping.reload
+  end
+
+  # Format OCR suggestions for JSON response
+  def format_ocr_suggestions(ocr_suggestions)
+    ocr_suggestions.map do |s|
+      {
+        id: s[:student].id,
+        user_name: s[:student].user.user_name,
+        id_number: s[:student].user.id_number,
+        display_name: s[:student].user.display_name,
+        similarity: (s[:similarity] * 100).round(1)
+      }
+    end
   end
 
   # This override is necessary because this controller is acting as a controller

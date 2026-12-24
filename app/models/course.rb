@@ -1,4 +1,30 @@
 # Class describing a course
+# rubocop:disable Layout/LineLength, Lint/RedundantCopDisableDirective
+# == Schema Information
+#
+# Table name: courses
+#
+#  id                  :bigint           not null, primary key
+#  display_name        :string           not null
+#  end_at              :datetime
+#  is_hidden           :boolean          default(TRUE), not null
+#  max_file_size       :bigint           default(5000000), not null
+#  name                :string           not null
+#  start_at            :datetime
+#  created_at          :datetime         not null
+#  updated_at          :datetime         not null
+#  autotest_setting_id :bigint
+#
+# Indexes
+#
+#  index_courses_on_autotest_setting_id  (autotest_setting_id)
+#  index_courses_on_name                 (name) UNIQUE
+#
+# Foreign Keys
+#
+#  fk_rails_...  (autotest_setting_id => autotest_settings.id)
+#
+# rubocop:enable Layout/LineLength, Lint/RedundantCopDisableDirective
 class Course < ApplicationRecord
   has_many :assessments, inverse_of: :course, dependent: :destroy
   has_many :assignments
@@ -8,9 +34,11 @@ class Course < ApplicationRecord
   has_many :roles
   has_many :instructors
   has_many :tas
+  has_many :course_staff, -> { where(type: %w[Instructor Ta]) }, class_name: 'Role', inverse_of: :course
   has_many :students
   has_many :marking_schemes
   has_many :tags, through: :roles
+  has_many :test_runs, through: :roles
   has_many :exam_templates, through: :assignments
   has_many :lti_deployments
   belongs_to :autotest_setting, optional: true
@@ -22,7 +50,8 @@ class Course < ApplicationRecord
   # Note rails provides built-in sanitization via active record.
   validates :display_name, presence: true
   validates :is_hidden, inclusion: { in: [true, false] }
-  validates :max_file_size, numericality: { greater_than_or_equal_to: 0 }
+  validates :max_file_size, presence: true, numericality: { greater_than_or_equal_to: 0 }
+  validate :start_at_before_or_equal_to_end_at
 
   after_save_commit :update_repo_max_file_size
   after_update_commit :update_repo_permissions
@@ -35,8 +64,14 @@ class Course < ApplicationRecord
       map = {}
       map[:assignments] = assignments.map do |assignment|
         m = {}
-        Assignment::DEFAULT_FIELDS.each do |f|
+        # Add assessment fields (root level)
+        Assignment::ASSESSMENT_FIELDS.each do |f|
           m[f] = assignment.public_send(f)
+        end
+        # Add assignment_properties fields (nested)
+        m[:assignment_properties_attributes] = {}
+        Assignment::ASSIGNMENT_PROPERTIES_FIELDS.each do |f|
+          m[:assignment_properties_attributes][f] = assignment.public_send(f)
         end
         m
       end
@@ -110,6 +145,12 @@ class Course < ApplicationRecord
     end.join("\n")
   end
 
+  def get_all_grace_credit_deductions
+    students.joins(memberships: :grace_period_deductions)
+            .group('roles.id')
+            .sum('grace_period_deductions.deduction')
+  end
+
   def export_student_data_csv
     students = self.students.joins(:user).order('users.user_name').includes(:section)
     MarkusCsv.generate(students) do |student|
@@ -139,17 +180,19 @@ class Course < ApplicationRecord
   # Yield an open repo for each group of this course, then yield again for each repo that raised an exception, to
   # try to mitigate concurrent accesses to those repos.
   def each_group_repo(&block)
-    failed_groups = []
-    self.groups.each do |group|
-      group.access_repo(&block)
-    rescue StandardError
-      # in the event of a concurrent repo modification, retry later
-      failed_groups << group
-    end
-    failed_groups.each do |grouping|
-      grouping.access_repo(&block)
-    rescue StandardError
-      # give up
+    Repository.get_class.bulk_access do
+      failed_groups = []
+      self.groups.each do |group|
+        group.access_repo(&block)
+      rescue StandardError
+        # in the event of a concurrent repo modification, retry later
+        failed_groups << group
+      end
+      failed_groups.each do |grouping|
+        grouping.access_repo(&block)
+      rescue StandardError
+        # give up
+      end
     end
   end
 
@@ -164,5 +207,12 @@ class Course < ApplicationRecord
 
   def update_repo_permissions
     Repository.get_class.update_permissions if saved_change_to_is_hidden?
+  end
+
+  def start_at_before_or_equal_to_end_at
+    return if start_at.nil? || end_at.nil?
+    if start_at > end_at
+      errors.add(:start_at, :after_end_date)
+    end
   end
 end

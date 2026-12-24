@@ -1,5 +1,9 @@
 require 'net/http'
 module LtiHelper
+  USER_SYNC_ATTRIBUTES = %i[first_name last_name email id_number].freeze
+  # Stops a roster sync whose LMS keeps sending next page links.
+  MAX_ROSTER_PAGES = 1000
+
   # Synchronize LMS user with MarkUs users.
   # if role is not nil, attempt to create users
   # based on the values of can_create_users and
@@ -10,37 +14,74 @@ module LtiHelper
     auth_data = lti_deployment.lti_client.get_oauth_token([LtiDeployment::LTI_SCOPES[:names_role]])
     names_service = lti_deployment.lti_services.find_by!(service_type: 'namesrole')
     membership_uri = URI(names_service.url)
+    if lti_deployment.resource_link_id.present?
+      query = begin
+        URI.decode_www_form(String(membership_uri.query))
+      rescue StandardError
+        []
+      end
+      query << ['rlid', lti_deployment.resource_link_id]
+      membership_uri.query = URI.encode_www_form(query)
+    end
     member_info, follow = get_member_data(lti_deployment, membership_uri, auth_data)
-    while follow != false
+    pages = 1
+    while follow
+      raise I18n.t('lti.roster_sync_too_many_pages', max: MAX_ROSTER_PAGES) if pages >= MAX_ROSTER_PAGES
       additional_data, follow = get_member_data(lti_deployment, follow, auth_data)
       member_info.concat(additional_data)
+      pages += 1
     end
-    user_data = member_info.filter_map do |user|
-      unless user['status'] == 'Inactive' || user['roles'].include?(LtiDeployment::LTI_ROLES['test_user']) ||
-        role_types.none? { |role| user['roles'].include?(role) }
-        { user_name: user['lis_person_sourcedid'].nil? ? user['name'].delete(' ') : user['lis_person_sourcedid'],
+    if member_info.blank?
+      raise I18n.t('lti.no_users')
+    end
+
+    # Separate users into active and inactive based on LMS status
+    lms_active_data = []
+    lms_inactive_ids = []
+    member_info.each do |user|
+      next if user['roles'].include?(LtiDeployment::LTI_ROLES[:test_user])
+      next unless user['roles'].intersect?(role_types)
+      if user['status'] == LtiDeployment::LTI_STATUSES[:inactive]
+        lms_inactive_ids << user['user_id']
+      else
+        student_number = user.dig('message', 0, LtiDeployment::LTI_CLAIMS[:custom], 'student_number')
+        id_number_value = if student_number.blank? || student_number == '$Canvas.user.sisIntegrationId'
+                            nil
+                          else
+                            student_number
+                          end
+        lms_active_data << {
+          user_name: user['lis_person_sourcedid'].nil? ? user['name'].delete(' ') : user['lis_person_sourcedid'],
           first_name: user['given_name'],
           last_name: user['family_name'],
           display_name: user['name'],
           email: user['email'],
+          id_number: id_number_value,
           lti_user_id: user['user_id'],
-          roles: user['roles'] }
+          roles: user['roles']
+        }
       end
     end
-    if user_data.empty?
-      raise I18n.t('lti.no_users')
-    end
-    user_data.each do |lms_user|
+
+    # Process active users
+    processed_lti_ids = []
+    lms_active_data.each do |lms_user|
       markus_user = EndUser.find_by(user_name: lms_user[:user_name])
       if markus_user.nil? && can_create_users
         markus_user = EndUser.create(lms_user.except(:lti_user_id, :roles))
-        if markus_user.nil?
+        unless markus_user.persisted?
           error = true
           next
         end
       elsif markus_user.nil? && !can_create_users
         error = true
         next
+      else
+        user_attributes = {}
+        USER_SYNC_ATTRIBUTES.each do |attr|
+          user_attributes[attr] = lms_user[attr] if lms_user[attr].present?
+        end
+        markus_user.update!(user_attributes) unless user_attributes.empty?
       end
       course_role = Role.find_by(user: markus_user, course: course)
       if course_role.nil? && can_create_roles
@@ -53,8 +94,32 @@ module LtiHelper
         end
       end
       next if course_role.nil?
+      course_role.update!(hidden: false) if course_role.is_a?(Student)
       lti_user = LtiUser.find_or_initialize_by(user: markus_user, lti_client: lti_deployment.lti_client)
       lti_user.update!(lti_user_id: lms_user[:lti_user_id])
+      processed_lti_ids << lms_user[:lti_user_id]
+    rescue ActiveRecord::RecordInvalid => e
+      Rails.logger.error I18n.t('lti.sync_failed_log', user: lms_user[:user_name], message: e.message)
+      error = true
+      next
+    end
+
+    # Handle inactive and missing students
+    all_linked_lti_ids = LtiUser.where(lti_client: lti_deployment.lti_client)
+                                .where(user_id: course.students.select(:user_id))
+                                .pluck(:lti_user_id)
+    missing_ids = all_linked_lti_ids - processed_lti_ids
+    ids_to_hide = (lms_inactive_ids + missing_ids).uniq
+    if ids_to_hide.any?
+      role_ids = Student.joins(user: :lti_users)
+                        .where(course: course,
+                               hidden: false,
+                               'lti_users.lti_client_id': lti_deployment.lti_client_id,
+                               'lti_users.lti_user_id': ids_to_hide)
+                        .distinct.ids
+      Student.where(id: role_ids).update_all(hidden: true)
+      # update_all skips the callback that logs changes to a role
+      Rails.logger.info(Logging::Messages::ROLES_HIDDEN, course_id: course.id, role_ids: role_ids) if role_ids.any?
     end
     error
   end
@@ -101,6 +166,7 @@ module LtiHelper
     released_results = assignment.released_marks
                                  .joins(grouping: [{ accepted_student_memberships: { role: { user: :lti_users } } }])
                                  .where('lti_users.lti_client': lti_deployment.lti_client)
+                                 .where(roles: { hidden: false })
                                  .pluck('lti_users.lti_user_id', 'results.id')
     result_ids = released_results.pluck(1)
     grades = Result.get_total_marks(result_ids)
@@ -133,16 +199,15 @@ module LtiHelper
       resourceId: assessment.short_identifier,
       scoreMaximum: assessment.max_mark.to_f
     }
+    payload[:endDateTime] = assessment.due_date.iso8601 if assessment.due_date.present?
     auth_data = lti_deployment.lti_client.get_oauth_token([LtiDeployment::LTI_SCOPES[:ags_lineitem]])
     lineitem_service = lti_deployment.lti_services.find_by!(service_type: 'agslineitem')
-    lineitem_uri = URI(lineitem_service.url)
     line_item = lti_deployment.lti_line_items.find_or_initialize_by(assessment: assessment)
-    if line_item.lti_line_item_id?
-      req = Net::HTTP::Put.new(line_item.lti_line_item_id)
-    else
-      req = Net::HTTP::Post.new(lineitem_uri)
-    end
-    req.set_form_data(payload)
+    # Update an existing line item at its own URL; create a new one at the line items service URL.
+    lineitem_uri = URI(line_item.lti_line_item_id || lineitem_service.url)
+    req = (line_item.lti_line_item_id? ? Net::HTTP::Put : Net::HTTP::Post).new(lineitem_uri)
+    req.content_type = 'application/vnd.ims.lis.v2.lineitem+json'
+    req.body = payload.to_json
     res = lti_deployment.send_lti_request!(req, lineitem_uri, auth_data, [LtiDeployment::LTI_SCOPES[:ags_lineitem]])
     line_item_data = JSON.parse(res.body)
     line_item.update!(lti_line_item_id: line_item_data['id'])
@@ -159,16 +224,17 @@ module LtiHelper
     req = Net::HTTP::Get.new(url)
     res = lti_deployment.send_lti_request!(req, url, auth_data, [LtiDeployment::LTI_SCOPES[:names_role]])
     member_info = JSON.parse(res.body)
-    links = res['link']
-    unless links
-      return [member_info['members'], false]
-    end
-    split_links = links.split(',')
-    split_next = split_links.find { |link| link.include?('next') }
-    next_link = split_next&.split(';')&.[](0)&.tr('<>', '')&.strip
-    next_uri = URI(next_link) if next_link
-    follow_link = false
-    follow_link = next_uri if next_uri
-    [member_info['members'], follow_link]
+    next_link = res['link']&.split(',')&.find { |link| link.match?(/;\s*rel\s*=\s*["']?next\b/i) }
+    return [member_info['members'], false] if next_link.nil?
+
+    next_uri = URI(next_link.split(';').first.tr('<>', '').strip)
+    raise I18n.t('lti.roster_sync_invalid_next_link') unless same_lms_origin?(url, next_uri)
+
+    [member_info['members'], next_uri]
+  end
+
+  # True when both URIs share a scheme, host and port, so a request to +other+ stays on the LMS.
+  def same_lms_origin?(uri, other)
+    uri.scheme == other.scheme && uri.host&.downcase == other.host&.downcase && uri.port == other.port
   end
 end

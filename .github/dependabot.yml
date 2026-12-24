@@ -1,10 +1,30 @@
 version: 2
 updates:
+- package-ecosystem: github-actions
+  directory: "/"
+  schedule:
+    interval: quarterly
 - package-ecosystem: bundler
   directory: "/"
   schedule:
     interval: monthly
     time: "10:00"
+  groups:
+    rails:
+      patterns:
+        - "rails"
+        - "railties"
+        - "actioncable"
+        - "actionmailbox"
+        - "actionmailer"
+        - "actionpack"
+        - "actiontext"
+        - "actionview"
+        - "activejob"
+        - "activemodel"
+        - "activerecord"
+        - "activestorage"
+        - "activesupport"
 - package-ecosystem: npm
   directory: "/"
   schedule:
@@ -14,6 +34,9 @@ updates:
   - dependency-name: react-table
     versions:
     - "> 6.9.2"
+  - dependency-name: cropperjs
+    update-types:
+    - "version-update:semver-major"
   groups:
     babel:
       patterns:
@@ -21,6 +44,10 @@ updates:
     fortawesome:
       patterns:
         - "@fortawesome*"
+    jest:
+      patterns:
+        - "jest"
+        - "jest-environment-jsdom"
     rails:
       patterns:
         - "@rails*"

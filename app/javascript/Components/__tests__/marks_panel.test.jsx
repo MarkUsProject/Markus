@@ -1,12 +1,11 @@
-import {render, screen} from "@testing-library/react";
+import {render, screen, waitFor, fireEvent} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
-import {
-  MarksPanel,
-  CheckboxCriterionInput,
-  FlexibleCriterionInput,
-  RubricCriterionInput,
-} from "../Result/marks_panel";
+import {MarksPanel} from "../Result/marks_panel";
+
+import CheckboxCriterionInput from "../Result/checkbox_criterion_input";
+import FlexibleCriterionInput from "../Result/flexible_criterion_input";
+import RubricCriterionInput from "../Result/rubric_criterion_input";
 
 const convertToKebabCase = {
   CheckboxCriterion: "checkbox_criterion",
@@ -68,6 +67,258 @@ describe("MarksPanel", () => {
       expect(
         container.querySelector(`#${convertToKebabCase[mark.criterion_type]}_${mark.id}`)
       ).toBeTruthy();
+    });
+  });
+
+  it("does not set an active criterion if marks is empty", () => {
+    const {container} = render(<MarksPanel {...basicProps} />);
+
+    // No criterion should be marked active
+    const active = container.querySelector(".active-criterion");
+    expect(active).toBeNull();
+  });
+
+  it("sets the first criterion as active on mount if marks exists", () => {
+    const props = {
+      ...basicProps,
+      assigned_criteria: null,
+      marks: [
+        {
+          criterion_type: "CheckboxCriterion",
+          id: 67,
+          name: "Criterion 1",
+          mark: 0,
+          max_mark: 1,
+          description: "testing",
+        },
+        {
+          criterion_type: "FlexibleCriterion",
+          id: 66,
+          name: "Criterion 2",
+          mark: 0,
+          max_mark: 2,
+          description: "testing",
+        },
+      ],
+      old_marks: {67: {}, 66: {}},
+    };
+
+    render(<MarksPanel {...props} />);
+
+    const firstCriterion = document.querySelector("#checkbox_criterion_67");
+    expect(firstCriterion).toHaveClass("active-criterion");
+    expect(firstCriterion).toHaveClass("expanded");
+  });
+
+  it("collapses and expands criteria when their names are clicked, whether or not they are active", () => {
+    const props = {
+      ...basicProps,
+      assigned_criteria: null,
+      marks: [
+        {
+          criterion_type: "CheckboxCriterion",
+          id: 67,
+          name: "Criterion 1",
+          mark: 0,
+          max_mark: 1,
+          description: "testing",
+        },
+        {
+          criterion_type: "FlexibleCriterion",
+          id: 66,
+          name: "Criterion 2",
+          mark: 0,
+          max_mark: 2,
+          description: "testing",
+        },
+      ],
+      old_marks: {67: {}, 66: {}},
+    };
+
+    render(<MarksPanel {...props} />);
+
+    const firstCriterion = document.querySelector("#checkbox_criterion_67");
+    const secondCriterion = document.querySelector("#flexible_criterion_66");
+    expect(firstCriterion).toHaveClass("expanded");
+    expect(secondCriterion).toHaveClass("collapsed");
+
+    // Expand the second (inactive) criterion, which also makes it active
+    fireEvent.click(screen.getByText("Criterion 2"));
+    expect(secondCriterion).toHaveClass("active-criterion");
+    expect(secondCriterion).toHaveClass("expanded");
+
+    // Collapse the first criterion while it is not active
+    fireEvent.click(screen.getByText("Criterion 1"));
+    expect(firstCriterion).toHaveClass("active-criterion");
+    expect(firstCriterion).toHaveClass("collapsed");
+
+    // Collapse the first criterion again after expanding it while it is active
+    fireEvent.click(screen.getByText("Criterion 1"));
+    expect(firstCriterion).toHaveClass("expanded");
+    fireEvent.click(screen.getByText("Criterion 1"));
+    expect(firstCriterion).toHaveClass("collapsed");
+  });
+
+  it("collapses the active criterion when Collapse All is clicked", () => {
+    const props = {
+      ...basicProps,
+      assigned_criteria: null,
+      marks: [
+        {
+          criterion_type: "CheckboxCriterion",
+          id: 67,
+          name: "Criterion 1",
+          mark: 0,
+          max_mark: 1,
+          description: "testing",
+        },
+      ],
+      old_marks: {67: {}},
+    };
+
+    render(<MarksPanel {...props} />);
+
+    const firstCriterion = document.querySelector("#checkbox_criterion_67");
+    expect(firstCriterion).toHaveClass("active-criterion");
+    expect(firstCriterion).toHaveClass("expanded");
+
+    fireEvent.click(screen.getByText(I18n.t("results.collapse_all")));
+    expect(firstCriterion).toHaveClass("collapsed");
+  });
+
+  it("changes active criterion when clicked", () => {
+    const props = {
+      ...basicProps,
+      assigned_criteria: null,
+      marks: [
+        {
+          criterion_type: "CheckboxCriterion",
+          id: 67,
+          name: "Criterion 1",
+          mark: 0,
+          max_mark: 1,
+          description: "testing",
+        },
+        {
+          criterion_type: "FlexibleCriterion",
+          id: 66,
+          name: "Criterion 2",
+          mark: 0,
+          max_mark: 2,
+          description: "testing",
+        },
+      ],
+      old_marks: {67: {}, 66: {}},
+    };
+
+    render(<MarksPanel {...props} />);
+
+    const firstCriterion = document.querySelector("#checkbox_criterion_67");
+    const secondCriterion = document.querySelector("#flexible_criterion_66");
+
+    expect(firstCriterion).toHaveClass("active-criterion");
+    expect(secondCriterion).not.toHaveClass("active-criterion");
+
+    // Click on second criterion
+    fireEvent.click(secondCriterion);
+
+    expect(firstCriterion).not.toHaveClass("active-criterion");
+    expect(secondCriterion).toHaveClass("active-criterion");
+  });
+
+  it("navigates to next criterion using shift+down keybinding", async () => {
+    const props = {
+      ...basicProps,
+      assigned_criteria: null,
+      marks: [
+        {
+          criterion_type: "CheckboxCriterion",
+          id: 67,
+          name: "Criterion 1",
+          mark: 0,
+          max_mark: 1,
+          description: "testing",
+        },
+        {
+          criterion_type: "FlexibleCriterion",
+          id: 66,
+          name: "Criterion 2",
+          mark: 0,
+          max_mark: 2,
+          description: "testing",
+        },
+      ],
+      old_marks: {67: {}, 66: {}},
+    };
+
+    render(<MarksPanel {...props} />);
+
+    const firstCriterion = document.querySelector("#checkbox_criterion_67");
+    const secondCriterion = document.querySelector("#flexible_criterion_66");
+
+    expect(firstCriterion).toHaveClass("active-criterion");
+    expect(secondCriterion).toHaveClass("collapsed");
+
+    // Dispatch to the focused input (radio button auto-focused by CheckboxCriterionInput).
+    // This goes through Mousetrap's stopCallback, which must be patched (via jest_after_env_setup.js)
+    // to allow shift+down through form inputs, otherwise the handler is silently blocked.
+    fireEvent.keyDown(document.activeElement || document, {
+      shiftKey: true,
+      key: "ArrowDown",
+      keyCode: 40,
+      which: 40,
+    });
+
+    await waitFor(() => {
+      expect(firstCriterion).not.toHaveClass("active-criterion");
+      expect(secondCriterion).toHaveClass("active-criterion");
+      // Navigating to a criterion with the keyboard expands it
+      expect(secondCriterion).toHaveClass("expanded");
+    });
+  });
+
+  it("navigates to previous criterion using shift+up keybinding", async () => {
+    const props = {
+      ...basicProps,
+      assigned_criteria: null,
+      marks: [
+        {
+          criterion_type: "CheckboxCriterion",
+          id: 67,
+          name: "Criterion 1",
+          mark: 0,
+          max_mark: 1,
+          description: "testing",
+        },
+        {
+          criterion_type: "FlexibleCriterion",
+          id: 66,
+          name: "Criterion 2",
+          mark: 0,
+          max_mark: 2,
+          description: "testing",
+        },
+      ],
+      old_marks: {67: {}, 66: {}},
+    };
+
+    render(<MarksPanel {...props} />);
+
+    const firstCriterion = document.querySelector("#checkbox_criterion_67");
+    const secondCriterion = document.querySelector("#flexible_criterion_66");
+
+    expect(firstCriterion).toHaveClass("active-criterion");
+
+    fireEvent.keyDown(document.activeElement || document, {
+      shiftKey: true,
+      key: "ArrowUp",
+      keyCode: 38,
+      which: 38,
+    });
+
+    await waitFor(() => {
+      expect(firstCriterion).not.toHaveClass("active-criterion");
+      expect(secondCriterion).toHaveClass("active-criterion");
     });
   });
 });
@@ -153,6 +404,77 @@ describe("CheckboxCriterionInput", () => {
 
     expect(screen.queryByText(`(${I18n.t("results.remark.old_mark")}: 1)`)).toBeTruthy();
   });
+
+  it("renders CheckboxCriterionInput with radio buttons", () => {
+    render(<CheckboxCriterionInput {...basicProps} />);
+
+    // Check at least 1 criterion label renders
+    expect(screen.getAllByText(/criterion/i).length).toBeGreaterThan(0);
+
+    // Check at least 1 radio button pair render (yes/no)
+    const radios = screen.getAllByRole("radio");
+    expect(radios.length).toBeGreaterThanOrEqual(2);
+  });
+
+  it("shows Delete Mark link when mark exists and not released", () => {
+    render(<CheckboxCriterionInput {...basicProps} mark={1} />);
+
+    // Check at least one delete link renders
+    const deleteLinks = screen.getAllByText(/delete mark/i);
+    expect(deleteLinks.length).toBeGreaterThan(0);
+  });
+
+  it("does not expand itself when it becomes active", () => {
+    const {rerender} = render(<CheckboxCriterionInput {...basicProps} active={false} />);
+
+    rerender(<CheckboxCriterionInput {...basicProps} active={true} />);
+    expect(basicProps.toggleExpanded).not.toHaveBeenCalled();
+  });
+
+  it("does not re-expand when collapsed while active", () => {
+    const {rerender} = render(
+      <CheckboxCriterionInput {...basicProps} active={true} expanded={true} />
+    );
+    basicProps.toggleExpanded.mockClear();
+
+    // Collapse while still active (e.g., after selecting a mark or clicking "Collapse All")
+    rerender(<CheckboxCriterionInput {...basicProps} active={true} expanded={false} />);
+    expect(basicProps.toggleExpanded).not.toHaveBeenCalled();
+  });
+  it("focuses the checked input when active or the first input if none checked", () => {
+    // Case 1: First input (Yes) checked
+    basicProps.mark = 1;
+    basicProps.active = false;
+    rerender(<CheckboxCriterionInput {...basicProps} />);
+
+    const yesInput = document.querySelector(`.check_correct_${basicProps.id} input`);
+    const noInput = document.querySelector(`.check_no_${basicProps.id} input`);
+
+    basicProps.active = true;
+    rerender(<CheckboxCriterionInput {...basicProps} />);
+
+    expect(document.activeElement).toBe(yesInput);
+
+    // Case 2: Second input (No) checked
+    basicProps.mark = 0;
+    basicProps.active = false;
+    rerender(<CheckboxCriterionInput {...basicProps} />);
+
+    basicProps.active = true;
+    rerender(<CheckboxCriterionInput {...basicProps} />);
+
+    expect(document.activeElement).toBe(noInput);
+
+    // Case 3: No input checked (mark is null) - should focus first input
+    basicProps.mark = null;
+    basicProps.active = false;
+    rerender(<CheckboxCriterionInput {...basicProps} />);
+
+    basicProps.active = true;
+    rerender(<CheckboxCriterionInput {...basicProps} />);
+
+    expect(document.activeElement).toBe(yesInput);
+  });
 });
 
 describe("FlexibleCriterionInput", () => {
@@ -207,7 +529,7 @@ describe("FlexibleCriterionInput", () => {
     const bonusText = await screen.findByText(I18n.t("activerecord.attributes.criterion.bonus"), {
       exact: false,
     });
-    expect(bonusText).toBeTruthy;
+    expect(bonusText).toBeTruthy();
   });
 
   it("should show list deductions correctly when there is a deduction", async () => {
@@ -303,7 +625,9 @@ describe("FlexibleCriterionInput", () => {
     await userEvent.clear(input);
     await userEvent.type(input, "Hi Prof Liu");
     expect(input.value).toEqual("Hi Prof Liu");
-    expect(input.classList.contains("invalid")).toBeTruthy();
+    await waitFor(() => {
+      expect(input.classList.contains("invalid")).toBeTruthy();
+    });
   });
 
   it("should set the mark as valid if it has a decimal", async () => {
@@ -354,6 +678,92 @@ describe("FlexibleCriterionInput", () => {
     basicProps.released_to_students = true;
     render(<FlexibleCriterionInput {...basicProps} />);
     expect(screen.queryAllByRole("textbox")).toEqual([]);
+  });
+
+  it("renders FlexibleCriterionInput with input field", () => {
+    render(<FlexibleCriterionInput {...basicProps} />);
+
+    // Check input box for marks renders
+    const input = screen.getByRole("textbox");
+    expect(input).toBeInTheDocument();
+  });
+
+  it("updates input value when mark prop changes", () => {
+    const {rerender} = render(<FlexibleCriterionInput {...basicProps} mark={2} />);
+
+    const input = screen.getByRole("textbox");
+    expect(input.value).toBe("2");
+
+    // Re-render with new mark
+    rerender(<FlexibleCriterionInput {...basicProps} mark={5} />);
+    expect(input.value).toBe("5");
+
+    // Re-render with null mark (should clear it)
+    rerender(<FlexibleCriterionInput {...basicProps} mark={null} />);
+    expect(input.value).toBe("");
+  });
+
+  it("does not expand itself when it becomes active", () => {
+    const props = {...basicProps, expanded: false, active: false};
+    const {rerender} = render(<FlexibleCriterionInput {...props} />);
+
+    rerender(<FlexibleCriterionInput {...{...props, active: true}} />);
+    expect(basicProps.toggleExpanded).not.toHaveBeenCalled();
+  });
+
+  it("does not re-expand when collapsed while active", () => {
+    const {rerender} = render(
+      <FlexibleCriterionInput {...basicProps} active={true} expanded={true} />
+    );
+
+    // Collapse while still active (e.g., after entering a mark or clicking "Collapse All")
+    rerender(<FlexibleCriterionInput {...basicProps} active={true} expanded={false} />);
+    expect(basicProps.toggleExpanded).not.toHaveBeenCalled();
+  });
+
+  it("does not focus input when active but not expanded", () => {
+    const props = {...basicProps, expanded: false, active: false};
+    const {rerender} = render(<FlexibleCriterionInput {...props} />);
+
+    const input = screen.getByRole("textbox");
+
+    // Make component active
+    rerender(<FlexibleCriterionInput {...{...props, active: true}} />);
+
+    // Input shouldn't be focused yet because expanded is still false in this render
+    expect(document.activeElement).not.toBe(input);
+  });
+
+  it("does not focus input when expanded but not active", () => {
+    const props = {...basicProps, expanded: true, active: false};
+    render(<FlexibleCriterionInput {...props} />);
+
+    const input = screen.getByRole("textbox");
+    expect(document.activeElement).not.toBe(input);
+  });
+
+  it("focuses input when active and expanded", () => {
+    const props = {...basicProps, expanded: true};
+    const {rerender} = render(<FlexibleCriterionInput {...props} active={false} />);
+
+    const input = screen.getByRole("textbox");
+    expect(input).toBeInTheDocument();
+
+    // Make component active
+    rerender(<FlexibleCriterionInput {...props} active={true} />);
+    expect(document.activeElement).toBe(input);
+  });
+
+  it("places cursor at the end of input when focused", () => {
+    const props = {...basicProps, mark: 1.5, expanded: true};
+    const {rerender} = render(<FlexibleCriterionInput {...props} active={false} />);
+    const input = screen.getByRole("textbox");
+
+    rerender(<FlexibleCriterionInput {...props} active={true} />);
+
+    expect(document.activeElement).toBe(input);
+    expect(input.selectionStart).toBe(3); // '1.5' has length 3
+    expect(input.selectionEnd).toBe(3);
   });
 });
 
@@ -469,5 +879,159 @@ describe("RubricCriterionInput", () => {
     render(<RubricCriterionInput {...basicProps} />);
 
     expect(screen.queryAllByRole("link")).toEqual([]);
+  });
+
+  it("renders RubricCriterionInput with rubric levels", () => {
+    render(<RubricCriterionInput {...basicProps} />);
+
+    // Check criterion label renders
+    expect(screen.getByText(/criterion/i)).toBeInTheDocument();
+
+    // Check rubric levels render
+    expect(screen.getByText(/level 1/i)).toBeInTheDocument();
+    expect(screen.getByText(/level 2/i)).toBeInTheDocument();
+
+    // Check rubric description renders
+    const descriptions = screen.getAllByText(/description/i);
+    expect(descriptions).toHaveLength(2);
+  });
+
+  it("does not expand itself when it becomes active", () => {
+    const {rerender} = render(<RubricCriterionInput {...basicProps} active={false} />);
+
+    rerender(<RubricCriterionInput {...basicProps} active={true} />);
+    expect(basicProps.toggleExpanded).not.toHaveBeenCalled();
+  });
+
+  it("does not re-expand when collapsed while active", () => {
+    const {rerender} = render(
+      <RubricCriterionInput {...basicProps} active={true} expanded={true} />
+    );
+
+    // Collapse while still active (e.g., after selecting a level or clicking "Collapse All")
+    rerender(<RubricCriterionInput {...basicProps} active={true} expanded={false} />);
+    expect(basicProps.toggleExpanded).not.toHaveBeenCalled();
+  });
+
+  it("highlights the selected rubric level based on mark", () => {
+    // Select the one with mark = 2
+    const props = {...basicProps, mark: 2};
+
+    render(<RubricCriterionInput {...props} />);
+
+    const selectedRow = screen.getByText("level 2").closest("tr");
+    expect(selectedRow).toHaveClass("selected");
+
+    const unselectedRow = screen.getByText("level 1").closest("tr");
+    expect(unselectedRow).not.toHaveClass("selected");
+  });
+
+  it("adds active-rubric class to selected level when active", () => {
+    const props = {...basicProps, mark: 2, active: true};
+    render(<RubricCriterionInput {...props} />);
+
+    const selectedRow = screen.getByText("level 2").closest("tr");
+    expect(selectedRow).toHaveClass("selected");
+    expect(selectedRow).toHaveClass("active-rubric");
+
+    const unselectedRow = screen.getByText("level 1").closest("tr");
+    expect(unselectedRow).not.toHaveClass("active-rubric");
+  });
+
+  it("adds active-rubric class to first level when active and no level selected", () => {
+    const props = {...basicProps, mark: null, active: true};
+    render(<RubricCriterionInput {...props} />);
+
+    const firstRow = screen.getByText("level 1").closest("tr");
+    expect(firstRow).toHaveClass("active-rubric");
+    expect(firstRow).not.toHaveClass("selected");
+
+    const secondRow = screen.getByText("level 2").closest("tr");
+    expect(secondRow).not.toHaveClass("active-rubric");
+  });
+
+  it("does not add active-rubric class when not active", () => {
+    const props = {...basicProps, mark: 2, active: false};
+    render(<RubricCriterionInput {...props} />);
+
+    const selectedRow = screen.getByText("level 2").closest("tr");
+    expect(selectedRow).toHaveClass("selected");
+    expect(selectedRow).not.toHaveClass("active-rubric");
+  });
+
+  it("navigates to next rubric level with down keybinding when active", async () => {
+    const props = {...basicProps, active: true, mark: 1};
+    render(<RubricCriterionInput {...props} />);
+
+    const level1Row = screen.getByText("level 1").closest("tr");
+    const level2Row = screen.getByText("level 2").closest("tr");
+    expect(level1Row).toHaveClass("active-rubric");
+
+    fireEvent.keyDown(document.activeElement || document, {
+      key: "ArrowDown",
+      keyCode: 40,
+      which: 40,
+    });
+
+    await waitFor(() => {
+      expect(level1Row).not.toHaveClass("active-rubric");
+      expect(level2Row).toHaveClass("active-rubric");
+    });
+  });
+
+  it("wraps to the last level when pressing up from the first level", async () => {
+    const props = {...basicProps, active: true, mark: 1};
+    render(<RubricCriterionInput {...props} />);
+
+    const level1Row = screen.getByText("level 1").closest("tr");
+    const level2Row = screen.getByText("level 2").closest("tr");
+    expect(level1Row).toHaveClass("active-rubric");
+
+    fireEvent.keyDown(document.activeElement || document, {key: "ArrowUp", keyCode: 38, which: 38});
+
+    await waitFor(() => {
+      expect(level1Row).not.toHaveClass("active-rubric");
+      expect(level2Row).toHaveClass("active-rubric");
+    });
+  });
+
+  it("selects the hovered level on enter keybinding when active", async () => {
+    const props = {...basicProps, active: true, mark: null};
+    render(<RubricCriterionInput {...props} />);
+
+    // First level is initially hovered; move down to second level
+    fireEvent.keyDown(document.activeElement || document, {
+      key: "ArrowDown",
+      keyCode: 40,
+      which: 40,
+    });
+    await waitFor(() => {
+      expect(screen.getByText("level 2").closest("tr")).toHaveClass("active-rubric");
+    });
+
+    fireEvent.keyDown(document.activeElement || document, {key: "Enter", keyCode: 13, which: 13});
+
+    await waitFor(() => {
+      expect(basicProps.updateMark).toHaveBeenCalledWith(basicProps.id, 2);
+    });
+  });
+
+  it("does not navigate rubric levels when criterion is unassigned", async () => {
+    const props = {...basicProps, active: true, unassigned: true, mark: 1};
+    render(<RubricCriterionInput {...props} />);
+
+    const level1Row = screen.getByText("level 1").closest("tr");
+    const level2Row = screen.getByText("level 2").closest("tr");
+    expect(level1Row).toHaveClass("active-rubric");
+
+    fireEvent.keyDown(document.activeElement || document, {
+      key: "ArrowDown",
+      keyCode: 40,
+      which: 40,
+    });
+
+    // No keybinding is registered for unassigned criteria
+    expect(level1Row).toHaveClass("active-rubric");
+    expect(level2Row).not.toHaveClass("active-rubric");
   });
 });

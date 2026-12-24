@@ -1,22 +1,23 @@
 class LtiDeploymentsController < ApplicationController
-  skip_verify_authorized except: [:choose_course]
-  skip_forgery_protection except: [:choose_course]
+  skip_verify_authorized except: [:choose_course, :create_course]
+  skip_forgery_protection except: [:choose_course, :create_course]
 
   before_action :authenticate, :check_course_switch, :check_record,
                 except: [:get_config, :launch, :public_jwk, :redirect_login]
   before_action(except: [:get_config, :launch, :public_jwk, :redirect_login]) { authorize! }
   before_action :check_host, only: [:launch, :redirect_login]
+  before_action :check_lti_launch_role, only: [:choose_course, :create_course]
 
   USE_SECURE_COOKIES = !Rails.env.local?
 
   def launch
     if params[:client_id].blank? || params[:login_hint].blank? ||
-      params[:target_link_uri].blank? || params[:lti_message_hint].blank?
-      head :unprocessable_entity
+      params[:target_link_uri].blank? || params[:lti_message_hint].blank? || params[:iss].blank?
+      head :unprocessable_content
       return
     end
-    nonce = rand(10 ** 30).to_s.rjust(30, '0')
-    session_nonce = rand(10 ** 30).to_s.rjust(30, '0')
+    nonce = SecureRandom.hex(32)
+    session_nonce = SecureRandom.hex(32)
     lti_launch_data = {}
     lti_launch_data[:client_id] = params[:client_id]
     lti_launch_data[:iss] = params[:iss]
@@ -44,7 +45,12 @@ class LtiDeploymentsController < ApplicationController
     req.set_form_data(auth_params)
 
     res = http.request(req)
-    location = URI(res['location'])
+    location = URI(res['location'].to_s)
+    unless location.is_a?(URI::HTTP) && known_lti_host?(location.host)
+      render 'shared/http_status', locals: { code: '422', message: I18n.t('lti.config_error') },
+                                   status: :unprocessable_content, layout: false
+      return
+    end
     location.query = auth_params.to_query
     redirect_to location.to_s, allow_other_host: true
   end
@@ -53,7 +59,8 @@ class LtiDeploymentsController < ApplicationController
     if request.post?
       lti_launch_data = JSON.parse(cookies.encrypted[:lti_launch_data]).symbolize_keys
 
-      if params[:id_token].blank? || params[:state] != lti_launch_data[:state]
+      # JWT.decode skips the issuer check when the expected issuer is nil
+      if params[:id_token].blank? || params[:state] != lti_launch_data[:state] || lti_launch_data[:iss].blank?
         render 'shared/http_status', locals: { code: '422', message: I18n.t('lti.config_error') },
                                      layout: false
         return
@@ -90,8 +97,15 @@ class LtiDeploymentsController < ApplicationController
                    client_id: lti_launch_data[:client_id],
                    deployment_id: lti_params[LtiDeployment::LTI_CLAIMS[:deployment_id]],
                    lms_course_name: lti_params[LtiDeployment::LTI_CLAIMS[:context]]['title'],
+                   lms_term_name: lti_params[LtiDeployment::LTI_CLAIMS[:custom]]['term_name'],
                    lms_course_label: lti_params[LtiDeployment::LTI_CLAIMS[:context]]['label'],
-                   lms_course_id: lti_params[LtiDeployment::LTI_CLAIMS[:custom]]['course_id'] }
+                   lms_course_id: lti_params[LtiDeployment::LTI_CLAIMS[:custom]]['course_id'],
+                   lms_course_sourcedid: lti_params[LtiDeployment::LTI_CLAIMS[:lis]]&.[]('course_offering_sourcedid'),
+                   user_roles: lti_params[LtiDeployment::LTI_CLAIMS[:roles]] }
+      if lti_params.key?(LtiDeployment::LTI_CLAIMS[:rlid])
+        rlid = lti_params[LtiDeployment::LTI_CLAIMS[:rlid]]['id']
+        lti_data[:resource_link_id] = rlid
+      end
       if lti_params.key?(LtiDeployment::LTI_CLAIMS[:names_role])
         name_and_roles_endpoint = lti_params[LtiDeployment::LTI_CLAIMS[:names_role]]['context_memberships_url']
         lti_data[:names_role_service] = name_and_roles_endpoint
@@ -122,7 +136,12 @@ class LtiDeploymentsController < ApplicationController
     lti_deployment = LtiDeployment.find_or_initialize_by(lti_client: lti_client,
                                                          external_deployment_id: lti_data[:deployment_id],
                                                          lms_course_id: lti_data[:lms_course_id])
-    lti_deployment.update!(lms_course_name: lti_data[:lms_course_name])
+    lti_deployment.update!(
+      lms_course_name: lti_data[:lms_course_name],
+      lms_course_sourcedid: lti_data[:lms_course_sourcedid],
+      lms_term_name: lti_data[:lms_term_name],
+      resource_link_id: lti_data[:resource_link_id]
+    )
     session[:lti_course_label] = lti_data[:lms_course_label]
     if lti_data.key?(:names_role_service)
       names_service = LtiService.find_or_initialize_by(lti_deployment: lti_deployment, service_type: 'namesrole')
@@ -135,9 +154,17 @@ class LtiDeploymentsController < ApplicationController
     LtiUser.find_or_create_by(user: @real_user, lti_client: lti_client,
                               lti_user_id: lti_data[:lti_user_id])
     if lti_deployment.course.nil?
-      # Redirect to course picker page
-      redirect_to choose_course_lti_deployment_path(lti_deployment)
+      # Check if the user has any of the privileged roles
+      has_privileged_role = lti_data[:user_roles].intersect?(LtiDeployment::LTI_PRIVILEGED_ROLES)
+      has_ta_role = lti_data[:user_roles].include?(LtiDeployment::LTI_ROLES[:ta])
+      if has_privileged_role && !has_ta_role
+        session[:lti_privileged_deployments] = Array(session[:lti_privileged_deployments]) | [lti_deployment.id]
+        redirect_to choose_course_lti_deployment_path(lti_deployment)
+      else
+        redirect_to course_not_set_up_lti_deployment_path(lti_deployment)
+      end
     else
+      # Course is linked, proceed to the course path
       redirect_to course_path(lti_deployment.course)
     end
   ensure
@@ -145,9 +172,12 @@ class LtiDeploymentsController < ApplicationController
   end
 
   def public_jwk
-    key = OpenSSL::PKey::RSA.new File.read(LtiClient::KEY_PATH)
-    jwk = JWT::JWK.new(key)
-    render json: { keys: [jwk.export] }
+    response.set_header('Cache-Control', 'public, max-age=300')
+    render json: LtiKeyStore.public_jwks
+  end
+
+  def course_not_set_up
+    render 'course_not_set_up', status: :not_found
   end
 
   def choose_course
@@ -161,6 +191,7 @@ class LtiDeploymentsController < ApplicationController
           return
         end
         @lti_deployment.update!(course: course)
+        clear_lti_launch_grant
       rescue StandardError
         flash_message(:error, t('lti.course_link_error'))
         render 'choose_course'
@@ -171,34 +202,42 @@ class LtiDeploymentsController < ApplicationController
     end
   end
 
+  # The LMS signing keys come from this host, so it must use https unless lti.allow_http is true
   def check_host
-    known_lti_hosts = Settings.lti.domains
-    known_lti_hosts << URI(root_url).host
-    if known_lti_hosts.exclude?(URI(request.referer).host)
+    referer = URI(request.referer)
+    if !known_lti_host?(referer.host) || !(referer.is_a?(URI::HTTPS) || Settings.lti.allow_http)
       render 'shared/http_status', locals: { code: '422', message: I18n.t('lti.config_error') },
-                                   status: :unprocessable_entity, layout: false
+                                   status: :unprocessable_content, layout: false
       nil
     end
   end
 
+  def known_lti_host?(host)
+    (Settings.lti.domains + [URI(root_url).host]).include?(host)
+  end
+
   def create_course
     if LtiConfig.respond_to?(:allowed_to_create_course?) && !LtiConfig.allowed_to_create_course?(record)
-      render 'shared/http_status',
-             locals: { code: '422',
-                       message: format(Settings.lti.unpermitted_new_course_message,
-                                       course_name: record.lms_course_name) },
-             status: :unprocessable_entity, layout: false
+      @title = I18n.t('lti.course_creation_denied')
+      @message = format(
+        Settings.lti.unpermitted_new_course_message,
+        course_name: record.lms_course_name
+      )
+      render 'message', status: :forbidden
       return
     end
 
-    name = params['name'].gsub(/[^a-zA-Z0-9\-_]/, '-')  # Sanitize name to comply with Course name validation
-    new_course = Course.find_or_initialize_by(name: name)
+    course_code = params['name'].gsub(/[^a-zA-Z0-9\-_]/, '-') # Sanitize name to comply with Course name validation
+    full_name = LtiConfig.get_course_name(record, course_code)
+    new_course = Course.find_or_initialize_by(name: full_name)
     unless new_course.new_record?
       flash_message(:error, I18n.t('lti.course_exists'))
       redirect_to choose_course_lti_deployment_path
       return
     end
-    new_course.update!(display_name: params['display_name'], is_hidden: true)
+    start_at, end_at = LtiConfig.respond_to?(:get_course_dates) ? LtiConfig.get_course_dates(record) : nil
+    new_course.update!(display_name: params['display_name'], is_hidden: true,
+                       start_at: start_at, end_at: end_at)
     if current_user.admin_user?
       AdminRole.find_or_create_by(user: current_user, course: new_course)
     else
@@ -206,12 +245,25 @@ class LtiDeploymentsController < ApplicationController
     end
     lti_deployment = record
     lti_deployment.update!(course: new_course)
+    clear_lti_launch_grant
+    if Settings.autotest.default_url.present?
+      current_job = AutotestResetUrlJob.perform_later(new_course, Settings.autotest.default_url,
+                                                      request.protocol + request.host_with_port)
+      session[:job_id] = current_job.job_id if current_job
+    end
     redirect_to edit_course_path(new_course)
   end
 
   def get_config
     raise NotImplementedError
   end
+
+  # Define default URL options to not include locale
+  def default_url_options(_options = {})
+    {}
+  end
+
+  private
 
   # Takes a string and returns a URI corresponding to the redirect
   # endpoint for the lms
@@ -223,8 +275,19 @@ class LtiDeploymentsController < ApplicationController
     URI("#{referer_host}#{endpoint}")
   end
 
-  # Define default URL options to not include locale
-  def default_url_options(_options = {})
-    {}
+  # Only allow linking or creating a course for LTI deployments that the current
+  # user launched from the LMS with a privileged (non-TA) role. The launch role
+  # is recorded in the session by #redirect_login.
+  def check_lti_launch_role
+    return if Array(session[:lti_privileged_deployments]).include?(record&.id)
+
+    @title = I18n.t('lti.launch_required_title')
+    @message = I18n.t('lti.launch_required')
+    render 'message', status: :forbidden
+  end
+
+  # A launch grant is used up once its deployment is linked to a course
+  def clear_lti_launch_grant
+    session[:lti_privileged_deployments] = Array(session[:lti_privileged_deployments]) - [record.id]
   end
 end

@@ -84,7 +84,7 @@ describe("For the TATable's display of TAs", () => {
   });
 
   describe("when no TAs are fetched", () => {
-    beforeAll(() => {
+    beforeAll(async () => {
       tas_sample = [];
       // Mocking the response returned by fetch, used in TATable fetchData
       fetch.mockReset();
@@ -96,10 +96,11 @@ describe("For the TATable's display of TAs", () => {
         }),
       });
       render(<TATable course_id={1} />);
+      await screen.findByText(I18n.t("tas.empty_table"));
     });
 
-    it("No rows found is shown", async () => {
-      await screen.findByText(I18n.t("tas.empty_table"));
+    it("No rows found is shown", () => {
+      expect(screen.getByText(I18n.t("tas.empty_table"))).toBeInTheDocument();
     });
   });
 
@@ -150,6 +151,27 @@ describe("For the TATable's display of TAs", () => {
           })
         );
       });
+    });
+  });
+});
+
+describe("For each TATable's loading status", () => {
+  let mock_course_id = 1;
+
+  beforeEach(() => {
+    jest.spyOn(global, "fetch").mockImplementation(() => new Promise(() => {}));
+  });
+
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
+  describe("TATable Spinner", () => {
+    it("shows loading spinner when data is being fetched", async () => {
+      render(<TATable course_id={mock_course_id} />);
+
+      const spinner = await screen.findByLabelText(I18n.t("working"), {}, {timeout: 3000});
+      expect(spinner).toBeInTheDocument();
     });
   });
 });

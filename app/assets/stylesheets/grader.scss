@@ -1,4 +1,5 @@
-@import 'common/core';
+@use 'common/constants' as *;
+@use 'common/mixins';
 
 /* Peer Review Styles */
 
@@ -133,10 +134,19 @@
   font-weight: bold;
   padding-bottom: 5px;
 
-  .arrow-down,
-  .arrow-up {
+  .chevron-expandable {
+    float: left;
     margin-right: 5px;
+    margin-top: 2px;
   }
+}
+
+.last-updated-by {
+  color: $line;
+  font-style: italic;
+  margin-top: 0.2em;
+  opacity: 0.65;
+  padding-left: 20px;
 }
 
 .criterion-description {
@@ -200,23 +210,21 @@
   display: flex;
   flex-grow: 1;
   margin-top: 0.5em;
+  min-height: 0;
   width: 100%;
 
   #panes {
-    display: flex;
     width: 100%;
 
-    @include breakpoint(small) {
-      display: block;
+    @include mixins.breakpoint(small) {
+      display: block !important;
+      overflow: auto !important;
     }
   }
 
-  #left-pane,
-  #drag,
-  #right-pane {
+  .result-pane {
     display: flex;
     flex-direction: column;
-    flex-grow: 1;
     margin: 0;
     padding: 0;
     vertical-align: top;
@@ -224,30 +232,30 @@
 
   #left-pane,
   #right-pane {
-    overflow: auto;
+    min-width: 0;
 
-    @include breakpoint(small) {
+    @include mixins.breakpoint(small) {
       display: block;
       float: none;
       width: 100% !important;
     }
   }
 
-  #left-pane {
+  #left-pane .result-pane {
     margin-right: 3px;
-    width: 70%;
 
-    @include breakpoint(small) {
+    @include mixins.breakpoint(small) {
       margin-bottom: 1em;
+      margin-right: 0;
       padding-right: 0;
     }
   }
 
-  #right-pane {
+  #right-pane .result-pane {
     margin-left: 3px;
-    width: 29.5%;
 
-    @include breakpoint(small) {
+    @include mixins.breakpoint(small) {
+      margin-left: 0;
       padding-left: 0;
     }
   }
@@ -255,11 +263,10 @@
   #drag {
     background: #ccc;
     cursor: col-resize;
-    position: inherit;
     width: 4px;
 
-    @include breakpoint(small) {
-      display: none;
+    @include mixins.breakpoint(small) {
+      display: none !important;
     }
   }
 }

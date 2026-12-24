@@ -3,7 +3,8 @@ module Api
   # Uses Rails' RESTful routes (check 'rake routes' for the configured routes)
   class TagsController < MainApiController
     def index
-      assignment = Assignment.find_by(id: params[:assignment_id])
+      assignment = current_course.assignments.find_by(id: params[:assignment_id])
+      return page_not_found if params[:assignment_id] && assignment.nil?
 
       respond_to do |format|
         parent = assignment || current_course
@@ -36,7 +37,7 @@ module Api
         grouping.tags << new_tag
       end
     rescue StandardError => e
-      render 'shared/http_status', locals: { code: '422', message: e.to_s }, status: :unprocessable_entity
+      render 'shared/http_status', locals: { code: '422', message: e.to_s }, status: :unprocessable_content
     else
       render 'shared/http_status',
              locals: { code: '201', message: HttpStatusHelper::ERROR_CODE['message']['201'] }, status: :created
@@ -50,7 +51,7 @@ module Api
         begin
           tag.update!(**self.tag_params)
         rescue StandardError => e
-          render 'shared/http_status', locals: { code: '422', message: e.to_s }, status: :unprocessable_entity
+          render 'shared/http_status', locals: { code: '422', message: e.to_s }, status: :unprocessable_content
         else
           render 'shared/http_status',
                  locals: { code: '200', message: HttpStatusHelper::ERROR_CODE['message']['200'] }, status: :ok

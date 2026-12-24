@@ -53,6 +53,12 @@ Config.setup do |config|
         required(:eager_load).filled(:bool)
         required(:consider_all_requests_local).filled(:bool)
         optional(:hosts).array(:string)
+        required(:active_record_encryption).hash do
+          optional(:primary_key).maybe(:string)
+          optional(:deterministic_key).maybe(:string)
+          optional(:key_derivation_salt).maybe(:string)
+          required(:support_unencrypted_data).filled(:bool)
+        end
         required(:force_ssl).filled(:bool)
         required(:log_level).filled(included_in?: %w[debug info warn error fatal unknown])
         required(:active_support).hash do
@@ -63,6 +69,7 @@ Config.setup do |config|
           optional(:default_url_options).hash
         end
         optional(:cache_store).filled(:string)
+        required(:cache_namespace).filled(:string)
         required(:active_record).hash do
           required(:verbose_query_logs).filled(:bool)
         end
@@ -78,8 +85,8 @@ Config.setup do |config|
             optional(:key).filled(:string)
             optional(:path).filled(:string)
             optional(:expire_after).value(:integer, gt?: 0)
-            optional(:secure).filled(:bool)
-            optional(:same_site).filled(:string)
+            required(:secure).filled(:bool)
+            required(:same_site).filled(:string)
             optional(:secret).filled(:string)
           end
         end
@@ -105,6 +112,7 @@ Config.setup do |config|
       end
       required(:jupyter_server).hash do
         required(:hosts).array(:string)
+        required(:allow_http).filled(:bool)
       end
       required(:queues).hash do
         required(:default).filled(:string)
@@ -133,6 +141,7 @@ Config.setup do |config|
       optional(:remote_auth_login_url).filled(:string)
       optional(:remote_auth_login_name).filled(:string)
       optional(:local_auth_login_name).filled(:string)
+      optional(:local_auth_login_secondary).filled(:bool)
       required(:logout_redirect).filled(:string)
       optional(:student_csv_order).array(
         included_in?: %w[user_name last_name first_name section_name id_number email]
@@ -141,6 +150,9 @@ Config.setup do |config|
         included_in?: %w[user_name last_name first_name id_number email]
       )
       required(:rmd_convert_enabled).filled(:bool)
+      required(:nbconvert_enabled).filled(:bool)
+      required(:max_zip_file_entries).value(:integer, gt?: -1)
+      required(:max_zip_total_size).value(:integer, gt?: -1)
       required(:repository).hash do
         required(:url).filled(:string)
         optional(:ssh_url).filled(:string)
@@ -149,30 +161,32 @@ Config.setup do |config|
       required(:session_timeout).value(:integer, gt?: 0)
       required(:enable_key_storage).filled(:bool)
       required(:logging).hash do
-        required(:enabled).filled(:bool)
-        required(:rotate_by_interval).filled(:bool)
-        optional(:rotate_interval).filled(included_in?: %w[daily weekly monthly])
-        required(:size_threshold).filled(:integer, gt?: 0)
-        required(:old_files).filled(:integer, gt?: 0)
         required(:log_file).filled(:string)
-        required(:error_file).filled(:string)
+        required(:format).filled(included_in?: %w[json default color])
         required(:tag_with_usernames).filled(:bool)
       end
       required(:scanned_exams).hash do
-        required(:enable).filled(:bool)
+        required(:enabled).filled(:bool)
       end
       required(:i18n).hash do
         required(:available_locales).array(:string)
         required(:default_locale).filled(:string)
       end
       required(:autotest).hash do
+        required(:allow_http).filled(:bool)
         required(:student_test_buffer_minutes).value(:integer, gt?: 0)
         required(:max_batch_size).value(:integer, gt?: 0)
+        optional(:default_url).maybe(:string)
+        required(:domains).array(:string)
       end
       optional(:python).filled(:string)
       required(:rails_performance).hash do
         required(:enabled).filled(:bool)
         optional(:duration).value(:integer, gt?: 0)
+      end
+      required(:telemetry).hash do
+        required(:enabled).filled(:bool)
+        required(:endpoint).filled(:string)
       end
       required(:exception_notification).hash do
         required(:enabled).filled(:bool)
@@ -189,13 +203,26 @@ Config.setup do |config|
         optional(:lti).filled(:string)
         optional(:repos).filled(:string)
       end
+      optional(:docs_url).filled(:string)
       optional(:lti).hash do
+        required(:allow_http).filled(:bool)
         optional(:course_filter_file).filled(:string)
         required(:domains).array(:str?)
         required(:token_endpoint).filled(:string)
         optional(:unpermitted_new_course_message).filled(:string)
         required(:sync_schedule).filled(:string)
+        optional(:rotation).hash do
+          required(:enabled).filled(:bool)
+          required(:max_age_days).value(:integer, gt?: 0)
+          required(:overlap_days).value(:integer, gt?: 0)
+          optional(:key_dir).filled(:string)
+          optional(:current_key).filled(:string)
+        end
       end
     end
+
+    # Loaded by path: this file runs before the app's classes can autoload
+    require_relative '../settings_contract'
+    config.validation_contract = SettingsContract.new
   end
 end

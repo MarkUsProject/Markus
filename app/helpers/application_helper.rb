@@ -1,5 +1,10 @@
 # Methods added to this helper will be available to all templates in the application.
 module ApplicationHelper
+  # Maximum number of characters in a flash message's text; longer messages are truncated.
+  # Flash messages are stored in the session cookie (limited to 4KB) or sent in response headers,
+  # so long messages can cause a CookieOverflow error or an oversized response.
+  MAX_FLASH_MESSAGE_LENGTH = 1000
+
   # A more robust flash method. Easier to add multiple messages of each type:
   # :error, :success, :warning and :notice
   def flash_message(type, text = '', flash_type = flash, **kwargs)
@@ -12,9 +17,21 @@ module ApplicationHelper
     type = :notice unless available_types.include?(type)
     # If a flash with that type doesn't exist, create a new array
     flash_type[type] ||= []
-    content = kwargs.empty? ? "<p>#{text.to_s.gsub("\n", '<br/>')}</p>" : render_to_string(**kwargs).split("\n").join
+    content = if kwargs.empty?
+                "<p>#{flash_html(text)}</p>"
+              else
+                render_to_string(**kwargs).split("\n").join
+              end
     # If the message doesn't already exist, add it
     flash_type[type].push(content) unless flash_type[type].include?(content)
+  end
+
+  # Returns the text of a flash message as HTML. Text marked html_safe (such as a translation of a key
+  # ending in _html) is kept as it is. Any other text is truncated, then escaped.
+  def flash_html(text)
+    text = text.to_s
+    text = ERB::Util.html_escape(text.truncate(MAX_FLASH_MESSAGE_LENGTH)) unless text.html_safe?
+    text.to_str.gsub("\n", '<br/>')
   end
 
   # A version of flash_message using flash.now instead. This makes the flash
@@ -56,5 +73,12 @@ module ApplicationHelper
 
   def yield_content!(content_key)
     view_flow.content.delete(content_key)
+  end
+
+  def inline_svg_data_uris(html)
+    html.to_s.gsub(%r{<img\b[^>]*?\bsrc=(["'])data:image/svg\+xml;base64,([^"']+)\1[^>]*?>}i) do
+      svg = Base64.decode64(Regexp.last_match(2)).force_encoding('UTF-8')
+      svg.sub(/\A.*?(?=<svg)/m, '')   # drop the <?xml?> prolog / DOCTYPE / comments
+    end
   end
 end

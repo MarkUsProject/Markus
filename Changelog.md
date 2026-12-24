@@ -2,19 +2,583 @@
 
 ## [unreleased]
 
+### 🛡️ Security
+- Stopped returning the details of failed Jupyter requests to the client, and logged them instead (#8385)
+- Generated the LTI launch nonce and state with a cryptographically secure random generator (#8363)
+- Closed the published Rails and Redis ports in `compose-prod.yaml`, so requests go through the `httpd` service (#8386)
+- Limited the assignment lookup when matching scanned exams to students to assignments in the current course (#8362)
+- Turned off unused browser features with a `Permissions-Policy` header, and added `frame-ancestors` to the content security policy (#8397)
+- Limited the note type on note creation to grouping, student, and assignment notes (#8361)
+- Required the autotest URL to be an http or https address with a host (#8365)
+- Logged remote authentication sign-ins once per session, and unknown remote users as warnings (#8355)
+- Compared result view tokens in constant time (#8390)
+- Started a new session when a user logs in, so a session from before login is never reused after it (#8347)
+- Limited the reviewer group on the marks page to groups in the peer review assignment (#8387)
+- Escaped HTML in flash messages, and changed the flash message response headers to hold the messages with no separator (#8356)
+- Required an admin login for the Resque dashboard when the scheduler is not initialized (#8364)
+- Limited fixing of scanned exam errors to the split PDF logs and pages of the current exam template (#8345)
+- Chose the list shown on the new note form in the controller, rather than from the request (#8391)
+- Logged a warning each time a user is denied access, naming the user, the page, and the permission rule (#8351)
+- Encrypted autotester API keys in the database when `rails.active_record_encryption` keys are set, and added the `markus:encrypt_autotest_keys` task for keys saved before (#8414)
+- Made the admin check that runs before the admin course and user rules deny users who are not admins (#8388)
+- Added `rack-attack` dependency to throttle login requests (#8306)
+- Escaped the autotest URL when the course form is updated after a URL change (#8366)
+- Limited tag creation to groupings in the current course, and limited the API tag list to assignments in the current course (#8319)
+- Escaped assignment short identifiers in page titles instead of sanitizing them (#8392)
+- Limited LTI roster and grade sync requests to hosts in the `lti.domains` setting (#8286)
+- Fixed the names of the delete and list rules in the API tag policy (#8389)
+- Restricted graders to downloading submission files from the groups they grade, and limited downloads to the current assignment (#8268)
+- Stored the job class name, rather than the class, in the job status cache and looked it up among job classes (#8368)
+- Stored Rails cache entries as plain MessagePack under the namespace in the `rails.cache_namespace` setting, so that data read from Redis never reaches `Marshal.load` (#8418)
+- Limited LTI roster sync to roster pages on the LMS host, and stopped it after 1000 pages (#8285)
+- Ignored the `id` parameter when an admin creates a user (#8393)
+- Restricted graders to setting the marking state of the groups they grade, and limited peer review marking states to the current assignment (#8267)
+- Filtered the `credentials` parameter from the logs (#8394)
+- Restricted graders to running tests on the groups they grade (#8266)
+- Restricted the LTI key folder and existing LTI key files to the owner, and made the daily key check repair loose permissions (#8367)
+- Limited new autotester urls to the hosts in the `autotest.domains` setting; an empty list allows every host (#8412)
+- Limited reused annotation texts to the categories of the current assignment and the grader's own one-time texts (#8304)
+- Required an issuer for LTI launches, so that the issuer check is never skipped (#8395)
+- Added CSV cell sanitization to prevent formula injection in CSV exports (#8280)
+- Ended the session on logout when `logout_redirect` is `NONE` (#8396)
+- Ignored the remote authentication header when remote authentication is not configured (#8269)
+- Logged role creation, deletion, and changes, and changes to TA permissions (#8370)
+- Restricted grader access to annotations to the groups they grade, and limited annotation results to the current course (#8264)
+- Limited the LTI launch redirect to hosts in the `lti.domains` setting (#8398)
+- Limited LTI deployment deletes, roster syncs, and grade columns to the current course (#8241)
+
 ### 🚨 Breaking changes
+- Replaced `MarkusLogger` and the default Rails logger with Semantic Logger (`rails_semantic_logger`). All log entries, including audit events, are now written as structured entries to a single log file, in JSON format by default in production. The `logging.enabled`, `logging.rotate_by_interval`, `logging.rotate_interval`, `logging.size_threshold`, `logging.old_files`, and `logging.error_file` settings have been removed, and a `logging.format` setting has been added (#8204)
+- Turned on `rails.force_ssl` and secure session cookies by default; a server that runs over http sets both to false in its own settings (#8406)
+- Scanned exams and Jupyter notebook rendering are now controlled by the `scanned_exams.enabled` (renamed from `scanned_exams.enable`) and `nbconvert_enabled` settings (both enabled by default) (#8208)
+- Required https for new autotester urls, Jupyter hosts, the LTI token endpoint and LMS calls; set `autotest.allow_http`, `jupyter_server.allow_http` or `lti.allow_http` to true to allow http for that service (#8411)
 
 ### ✨ New features and improvements
 - Added more download options to automated test result summaries (#7599)
+- Reduced the size of the inlined Open Sans fonts by using `@fontsource-variable/open-sans` and including only its Latin and Latin Extended subsets (#8377)
+- Made precompiled CSS independent of the relative URL root, by inlining CSS images and fonts (#8371)
+- Added start and end date fields as columns in the admin course list (#8327)
+- Added a `local_auth_login_secondary` setting that makes remote authentication the primary action on the login page and moves local login to a collapsed option below it (#8325)
+- Named row selection checkboxes after their row's header cell, e.g. "Select row c5bennet", for screen readers (#8308)
+- Named tables for screen readers and started their loading and row count announcements with the table's name (#8307)
+- Announced table loading and the number of rows shown to screen readers (#8290)
+- Gave table filters and row selection checkboxes accessible names for screen readers (#8289)
+- Made the toggles that expand table rows keyboard accessible (#8288)
+- Made sortable table columns keyboard accessible and announced their sort order to screen readers (#8287)
+- Improved loading of large tables by rendering rows as they come into view (#8261)
+- Added a new toggle to display assignment averages to students when viewing their grade summary (#8243)
+- Implemented new model, `GroupingsTags`, and added corresponding tests (#8233)
+- Added optional OpenTelemetry tracing of requests and background jobs, controlled by the new `telemetry` settings, and a `telemetry` Docker Compose profile that runs a local Grafana for viewing traces in development (#8223)
+- Courses created through the API (`POST /api/courses`) are now connected to the autotester given by the `autotest.default_url` setting, unless the request includes its own `autotest_url` parameter (#8222)
+- Pre-filled the autotester url field on the admin course creation form with the `autotest.default_url` setting, so courses created by an admin are connected to the default autotester unless the field is changed (#8221)
+- Added JupyterLab integration course and assignment data endpoings (#8170)
+- Expanded the `markus:check` rake task to check that the dependencies of enabled features (scanned exams, Jupyter notebook rendering and RMarkdown conversion) are installed (#8208)
+- Expanded the `markus:check` rake task to check that the database has run exactly the migrations in the code (#8226)
+- Added JupyterHub session tokens in `jupyter/create_session` route (#8135)
+- Added experimental support for JupyterHub integration for assignment submission (#7986)
+- Allowed instructors assigned as graders to switch between all submissions and only their assigned submissions in the submissions, summary, and grading views (#8083)
+- Added support for assigning instructors as graders through the assignment Graders tab and CSV imports (#8060)
+- Added an assignment summary table filter that lets graders with manage submissions permission view either all submissions or only their assigned submissions (#8052)
+- Added a submissions table filter option that lets graders with manage submissions permission view either all submissions or only their assigned submissions (#8047)
+- Added a submission scope filter to the grading view so TAs with manage submissions permission can navigate either all submissions or only their assigned submissions (#8046)
+- Added additional details to the account settings and renamed the Settings dropdown to Account (#8207)
 
 ### 🐛 Bug fixes
+- Stopped repeating the name of a group's only member in the submissions table when the group has that name (#8384)
+- Fixed a Content Security Policy violation when dragging to reorder criteria, annotation categories and annotation texts (#8383)
+- Fixed autocomplete menus (e.g. page numbers when fixing scan errors) stretching wider than their input (#8382)
+- Fixed some groups' tests being run twice when the autotester's rate limit was reached partway through sending a large batch of tests (#8331)
+- Matched required file names exactly in the server-side git hook (#8399)
+- Fixed the collection of autotest results stopping while tests were still running, after the autotester's rate limit was reached, after a few autotester errors, or when tests were started during a collection (#8330)
+- Fixed test results being lost when one of their feedback files could not be fetched from the autotester (#8329)
+- Fixed a failed autotester request for one assignment stopping the collection of test results for every course (#8328)
+- Removed form elements from rendered Jupyter notebooks and RMarkdown files (#8400)
+- Fixed PDF annotation boxes going away after a grader resizes the file pane (#8321)
+- Disabled editing and deleting annotation texts on the annotations page once they have been used in a released result or a submission with a remark request (#8320)
+- Fixed git repository files being left open during bulk operations over many groups, which could exceed the open file limit (#8318)
+- Limited the groups listed in the new note form to assignments in the current course (#8405)
+- Fixed a cookie overflow error when uploading a CSV file with long invalid rows, by limiting the length of flash messages (#8317)
+- Fixed inline help icons not appearing in the Graders tab and starter file settings (#8316)
+- Fixed graders not being assigned to groups whose submissions have not been collected when skipping groups with empty submissions (#8315)
+- Added permission rules for linking and creating a course from an LTI launch, and ended the launch grant once the course is linked (#8407)
+- Fixed an error when changing an annotation's deduction on a result with no mark yet for the annotation category's criterion (#8313)
+- Fixed active marking criteria re-expanding immediately after being collapsed (#8309)
+- Fixed validations not matching schema length limit by adding a schema limit for exam template names and tag names (#8272)
+- Fixed denied JSON requests returning an HTML page in place of a JSON 403 response (#8265)
+- Fixed edited grades in the marks spreadsheet reverting to their previous value after being saved (#8260)
+- Fixed `extensions_controller.rb` to only create extensions for groupings within the current course (#8258)
+- Fixed `add_tag` and `remove_tag` in `results_controller.rb` to search tags within the current course (#8234)
+- Fixed a file download error (404) when switching between submissions in the grading view (#8230)
+- Fixed annotation markers being placed on the wrong page in printed PDFs when a submission has multiple PDF files (#8227)
+- Fixed a blank PDF in the grading view that stayed blank until the window was resized (#8231)
+- Fixed ActionCable processes permanently losing their Redis pub/sub subscriptions after a Redis restart, by configuring reconnection retries in `config/cable.yml` (#8244)
+- Fixed rake tasks such as `assets:precompile` and `db:migrate` failing with a `LoadError` for `factory_bot_rails` on installations without the `test` gem group (#8226)
+
+### 📚 Documentation changes
+- Added a `logrotate` example to the Logging page of the administrator documentation (#8369)
+- Added a section on alerts for errors and security events to the logging documentation (#8409)
+- Updated `README.md` links to point to the new documentation website (#8181)
+- Added a Logging page to the administrator documentation (#8204)
+
+### 🔧 Internal changes
+- Removed unused `core-js`, `regenerator-runtime` and `tslib` dependencies and their Babel polyfill plugins (#8419)
+- Replaced `react-keyed-file-browser` with a file browser built on the `Table` component (#8416)
+- Migrated the submissions table to `@tanstack/react-table` v8 (#8384)
+- Bundled only the jQuery UI widgets that are used (autocomplete, menu and sortable) (#8381)
+- Fixed stylelint errors in `_reset.scss` by replacing vendor-prefixed properties with standard ones (#8380)
+- Stopped transpiling application JavaScript to ES5, reducing the bundle size (#8379)
+- Kept the development server on this computer in `compose.yaml`, limited the `better_errors` page to local and Docker addresses, and added a `BETTER_ERRORS_ALLOW_IP` environment variable to allow others (#8401)
+- Fixed the i18n-js pattern that excludes faker translations from `translations.json` (#8378)
+- Fixed flaky `Api::GroupsController` `test_runs` spec by not depending on the order of test group results (#8376)
+- Fixed flaky `bulk_access` spec by counting only the open files of its own git repositories (#8375)
+- Commented out the production block in `config/database.yml.postgresql` (#8402)
+- Merged the `application_webpack` stylesheet into `application.scss` (#8373)
+- Fixed flaky `next_grouping` submission date specs by setting explicit submission timestamps (#8372)
+- Improved the speed of collecting submissions by creating each new result's blank marks with one insert instead of one save per criterion (#8324)
+- Pinned the `cache-apt-pkgs-action` GitHub action to a commit (#8403)
+- Improved the speed of the grades summary CSV and API by loading all students' users, groups, results and marks together instead of one student at a time (#8323)
+- Cleared browser data between system tests in a way Chrome 158 accepts (#8326)
+- Migrated the annotation table on the result page to `@tanstack/react-table` v8 (#8311)
+- Configured Jest tests to fail on console output, and fixed the tests and components that produced warnings (#8314)
+- Required a `SECRET_KEY_BASE` environment variable in `compose-prod.yaml` (#8404)
+- Updated `AdminCourseList` to use `@tanstack/react-table` v8 (#8303)
+- Updated Rails to 8.1.4.1, and grouped Rails gems in Dependabot updates (#8292)
+- Re-enabled skipped specs and added job status error-reporting tests to each job spec (#8263)
+- Migrated the three scanned exam log tables to `@tanstack/react-table` v8 (#8262)
+- Added the passing `active_record_doctor` checks to the pre-commit hooks and CI (#8259)
+- Added indexes on the 22 foreign key columns reported by `rails active_record_doctor:unindexed_foreign_keys` (#8245)
+- Converted `CreateTagModal`, `EditTagModal`, `CreateGroupModal`, and `RenameGroupModal` to functional React components (#8232)
+- Moved the RuboCop, erb_lint and i18n-tasks dependencies into the Gemfile and run them in pre-commit hooks using the `rails` Docker Compose service (#8224)
+- Moved the Prettier and stylelint dependencies into `package.json` and run them in pre-commit hooks using the `rails` Docker Compose service (#8225)
+- Converted `AssignmentSummary`, `AssessmentChart`, `CoreStatistics`, and `FractionStat` to functional React components (#8220)
+- Refreshed apt package lists before installing system dependencies in CI (#8212)
+- Refactored calculating the remaining grace credits when displaying the Students table (#8216)
+- Suppressed CodeQL scanning false positives (#8101)
+- Refactored Action Cable channel authorization into `Channel` superclass (#8054)
+- Removed dead code in repository files (#8065)
+- Added tests for `MarksGradersController` to achieve full test coverage for `randomly_assign` (#7947)
+- Refactored `AuthenticationHelper#sign_in` to set session values directly instead of going through `MainController#login` (#7962)
+- Updated `MainController` specs to dispatch `post :login` directly in tests that assert on login's response, instead of relying on `sign_in`'s internal request (#7962)
+- Added variable to enable simplecov in `spec_helper.rb` if and only if COVERAGE=true (#7960)
+- Added missing foreign keys in seed data (#8006)
+- Added tests for `AnnotationCategory` to cover an error when uploading a CSV for `add_by_row` (#8177)
+- Added tests for timed and untimed extensions returned by `GroupsController#index` (#8180)
+- Added tests for `StudentsController#download` to test downloading a CSV or YAML of students (#8183)
+- Added tests for `ExamTemplatesController#show_cover` for existing and missing cover pages (#8185)
+- Removed unused LTI line item code from the assignment create and update actions, and unused `@lti_deployments` assignments from the assignment and course controllers (#8242)
+
+## [v2.10.5]
+
+### 🛡️ Security
+- Restricted the peer review table to instructors and graders (#8182)
+- Restricted submission repo files to instructors, assigned graders, and graders who manage submissions (#8211)
+
+### ✨ New features and improvements
+- Added HTML file previewing functionality to the `TextViewer` component (#8210)
+- Added the ability to reorder reusable annotations within an annotation category from the assignment Annotations tab (#8184)
+- Added `autotest.default_url` setting to automatically connect courses created through LTI to an autotester (#8186)
+- Added a Markdown Preview button to the `TextViewer` component, shown only for Markdown files, allowing users to toggle between source and rendered Markdown views (#8178)
+- Added annotations as sticky notes to PDF submission files downloaded with annotations included (#8179)
+- Added a submission collection option that assigns a grade of 0 and marks the result complete for collected submissions that contain no files (#8168)
+- Add multi-key JWKS rotation for LTI 1.3 signing keys (#8056)
+- Added `refresh_autotest_schema` API route so a course's autotester schema can be refreshed without the admin UI (#8172)
+
+### 🐛 Bug fixes
+- Fixed the Results tab appearing for students when a result was unreleased and no remark request had been submitted (#8215)
+- Fixed the `markus:check` rake task crashing instead of reporting configuration errors; it now reports the result of every check and resolves relative paths from the MarkUs root (#8206)
+- Fixed `rails_performance.enabled: false` not disabling rails_performance request tracking and resource monitoring (#8205)
+- Fixed groups sharing one git repository when a new or working-alone group reused a taken repository name (#8187)
+- Fixed changing a course's autotester url cancelling in-progress test runs in every course (#8202)
+- Updated LTI documentation to use correct name for the MarkUs launch link (#8171)
+- Fixed pdfjs wasm URL for scanned exam PDF displays (#8201)
+- Fixed API user and course endpoints ignoring the optional `field`s parameter (#8102)
+
+### 🔧 Internal changes
+- Updated Rails and `@rails/actioncable` to v8.1.4 (#8200)
+
+## [v2.10.4]
+
+### 🐛 Bug fixes
+- Fixed marks spreadsheet release emails being sent to students of other grade entry forms (#8174)
+- Fixed releasing and unreleasing marks spreadsheet grades failing with a `NOT NULL` violation on `grade_entry_students.assessment_id`, and limited marks release emails to successful releases (#8173)
+
+## [v2.10.3]
+
+### ✨ New features and improvements
+- Updated POST and PUT assignment API routes to allow for multiple submission rule periods (#8128)
+
+### 🐛 Bug fixes
+- Fixed scanned exam PDFs rendering as blank pages by pointing pdf.js at its wasm image decoders (#8164)
+- Fixed production webpack builds compiling JSX in development mode (#8150)
+- Enforce privileged LTI launch role for course linking and creation (#8130)
+
+## [v2.10.2]
+
+### 🛡️ Security
+- Replaced weak MD5 hashing used for API key generation with SHA-256 hashing (#8104)
+
+### ✨ New features and improvements
+- Enforced restriction on grouping deletion when submissions exist (#8134)
+- Improved table selection column styling, fixed table overflow in containers, and hid unused scrollbars (#8133)
+- Displayed who last updated a mark to TAs and instructors in the grading view (#8131)
+- Automatically populate course start and end dates from the term when a course is created via Canvas LTI (#8057)
+- Added support for inviting students to groups by email (case-insensitive), in addition to user name (#8106)
+- Added row numbers to the course summaries table (#8108)
+- Added an option to rotate sideways scanned exam pages by 90 degrees when fixing scan errors (#8103)
+- Added row numbers to tables using React Table v8, allowing users to identify row positions after sorting and filtering (#8089)
+- Improved Session Timeout Logic: `check_timeout` polling paused when user is not focused on the MarkUs tab and polling stops after user session has timed out (#8074)
+- Migrated Groups Manager students and groups tables to use `react-table` v8 (#8068)
+- Decreased size of QR codes on scanned assessments and ignored whitespace in OCR of page labels (#8076)
+- Added automatic collection of scanned exam submissions once a paper's pages are all present and error-free (#8069)
+- Improved the Assign Scans page: OCR suggestions now appear above the manual entry form and clicking one assigns the student directly, "Skip group" is now a button instead of a checkbox, the Members list is hidden when empty, and the progress bar shows "x of y assigned" (#8059)
+- Added a table showing incomplete papers and their missing page numbers when uploading exam scans (#8051)
+- Updated links to refer to new documentation website (#8049)
+- Forward the test batch id to the autotester so AI grading telemetry can attribute mass-grading runs (#7991)
+- Removed Graders Subcomponent and added a Graders column in the Assignment Grades tab (#7967)
+- Added GET /test_runs API route (#8055)
+
+### 🐛 Bug fixes
+- Fixed bulk grouping deletion assignment scoping (#8134)
+- Ensured random grader assignment excludes ineligible roles and recalculates weights using eligible graders (#8073)
+- Prevented grader assignment and unassignment operations from modifying groupings belonging to other assignments (#8072)
+- Fixed the "Fix" link being clipped off the screen for long QR-scan error messages on the exam scan log table (#8070)
+- Fixed Assign Scans returning a raw 404 instead of redirecting back to the Groups page once all groups have been assigned (#8059)
+- Allow new instructors without existing courses to create a course via LTI launch (#8061)
+- Fixed spurious unsaved-changes navigation warning on the autotest manager and starter files manager pages (#7968)
+
+### 📚 Documentation changes
+- Fixed typos and icons in documentation (#8088)
+- Made documentation site table-of-contents/section listings consistent (#8062)
+- Updated images: moved externally-hosted images into repository, ensured images are vertically centred and displayed as new paragraphs, and cropped images to remove blank space (#8053)
+
+### 🔧 Internal changes
+- Refactored annotation routes to respond with JSON rather than Javascript (#8127)
+- Removed `:blob` CSP exception for `img_src` for `groups_controller.rb` and `exam_templates_controller.rb` (#8109)
+- Replaced `jcrop` with `cropperjs` for the exam template cover page crop selector (#8114)
+- Migrated `image_viewer.jsx` file to use `heic-convert` instead of `heic2any`; Updated CSP exceptions for controllers depending on `image_viewer.jsx` (#8100)
+- Modified release scripts to use only plain Ruby (#8086)
+- Migrated `AnnotationUsagePanel` component to use `react-table` v8 (#8021)
+- Migrated `SummaryPanel` component to React Table V8 (#8019)
+- Resolved/ignored Brakeman warnings and added Brakeman to CI checks (#8066)
+- Upgraded to React v19.2.7 (#8044)
+- Switched JSX compilation to the automatic runtime and removed now-unnecessary `import React from "react"` statements (#8042)
+- Upgraded Babel to v8 (#8041)
+- Added a Jekyll-based documentation site under `docs/`, with a Docker Compose service and a `markus:docs` rake task for production builds (#8022)
+- Upgraded to Rails v8.1.3 (#8015)
+- Replaced the grading view's custom jQuery pane resizing logic with `react-resizable-panels` (#8000)
+- Refactored `Result#generate_print_pdf` to use Dir.mktmpdir instead of `Fileutils.mkdir_p` (#7964)
+- Migrated asset pipeline from Sprockets to Propshaft (#7970)
+- Updated to Rails v8.1.3.1 (#8113)
+- Bumped `pdfjs-dist` from 5.6.205 to 6.2.108 (#8111)
+- Bumped `brace-expansion` from 1.1.14 to 1.1.18 and from 2.1.0 to 2.1.4 (#8132)
+- Bumped `resque-scheduler` from 4.11.0 to 5.0.0 (#8124)
+- Bumped `brakeman` from 8.0.4 to 8.0.5 (#8125)
+- Bumped `mime` from 4.0.7 to 4.1.0 (#8123)
+- Bumped `autoprefixer` from 10.5.0 to 10.5.4 (#8121)
+- Bumped `@rails/actioncable` from 8.1.300 to 8.1.301 (#8120)
+- Bumped `bootsnap` from 1.24.0 to 1.24.6 (#8115)
+- Bumped `csv` from 3.3.5 to 3.3.6 (#8122)
+- Bumped `webmock` from 3.26.1 to 3.26.2 (#8119)
+- Bumped `dompurify` from 3.4.12 to 3.4.13 (#8112)
+- Bumped `@rjsf/core` and `@rjsf/validator-ajv8` from 6.6.2 to 6.7.1 (#8097)
+- Bumped `fast-uri` from 3.1.4 to 3.1.5 (#8107)
+- Bumped `react` and `react-dom` from 19.2.7 to 19.2.8 (#8096)
+- Bumped `@fortawesome` packages from 7.2.0 to 7.3.1 and `@fortawesome/react-fontawesome` from 3.3.1 to 3.5.0 (#8094)
+- Bumped `rubyzip` from 3.2.2 to 3.4.1 (#8092)
+- Bumped `i18n` from 1.14.8 to 1.15.2 (#8093)
+- Bumped `selenium-webdriver` from 4.35.0 to 4.46.0 (#8095)
+- Bumped `postcss` from 8.5.23 to 8.5.24 (#8099)
+- Bumped `msgpack` from 1.8.0 to 1.8.2 (#8091)
+- Bumped `postcss` from 8.5.15 to 8.5.23 (#8087)
+- Bumped `json` from 2.19.8 to 2.19.9 (#8084)
+- Bumped `rmagick` from 6.2.0 to 7.0.5 (#8028)
+- Bumped `rails-html-sanitizer` from 1.6.2 to 1.7.1 (#8079)
+- Bumped `immutable` from 5.1.5 to 5.1.9 (#8080)
+- Bumped `fast-uri` from 3.1.2 to 3.1.4 (#8082)
+- Bumped `dompurify` from 3.4.11 to 3.4.12 (#8081)
+- Bumped `websocket-driver` from 0.8.1 to 0.8.2 (#8078)
+- Bumped `loofah` from 2.25.1 to 2.25.2 (#8077)
+- Bumped `playwright` from 1.60.0 to 1.61.0 (#8029)
+- Bumped `@rjsf/core` and `@rjsf/validator-ajv8` from 6.6.1 to 6.6.2 (#8035)
+- Bumped `marcel` from 1.1.0 to 1.2.1 (#8033)
+- Bumped `timecop` from 0.9.10 to 0.9.11 (#8031)
+- Bumped `bullet` from 8.1.0 to 8.1.3 (#8027)
+- Bumped `i18n-tasks` from 1.0.15 to 1.1.2 (#8030)
+- Bumped `nanasess/setup-chromedriver` GitHub Action from 2 to 3 (#8025)
+- Bumped `actions/checkout` GitHub Action from 6 to 7 (#8024)
+- Bumped `actions/cache` GitHub Action from 4 to 6 (#8026)
+- Bumped `@rjsf/core` and `@rjsf/validator-ajv8` from 6.5.2 to 6.6.1 (#7981)
+- Bumped `playwright` from 1.59.0 to 1.60.0 (#7980)
+- Bumped `action_policy` from 0.7.5 to 0.7.6 (#7976)
+- Bumped `dayjs` from 1.11.13 to 1.11.21 (#7982)
+- Bumped `json` from 2.19.2 to 2.19.8 (#7978)
+- Bumped `@babel` packages (`core`, `runtime`, `plugin-transform-runtime`, `preset-env`, `preset-react`) to 7.29.7 (#7979)
+- Bumped `js-routes` from 2.3.6 to 2.3.7 (#7977)
+
+## [v2.10.1]
+
+### 🛡️ Security
+- Fixed escaping of HTML annotation `start_node` and `end_node` attributes (#8064)
+
+### ✨ New features and improvements
+- Added CSV upload support for criterion marks in the assignment Grades tab (#8008)
+- Added a confirm dialog when a student tries to submit work after the deadline has passed (#8003)
+- Added a confirm dialog to the Upload Scans form that appears when no template divisions are assigned to the selected exam template (#7993)
+- Preserved PDF scroll position when switching between submissions while grading scanned exams (#8004)
+- Added GET and PATCH /overall_comment API routes (#7963)
+- Add case-sensitive search toggle to group name filters in graders, groups, submissions, and annotation usage tables (#7938)
+- Add pagination to Admin Users table for performance (#7997)
+- Added support for all annotation types for POST /add_annotations (#8007)
+
+### 🐛 Bug fixes
+- Fixed Assignments Index page dropdown menu not redirecting users to the selected assignment (#8043)
+- Fixed broken checkbox in the header of the selection column for tables with row selection enabled. (#8037)
+- Fixed bug where clicking a file link in the annotations tab would show a blank or oversized error for PDF files (#8017)
+- Fixed bug where clicking MarkUs logo in navbar on mobile would open the sidebar instead of redirecting to courses page (#7990)
+- Fixed bug where merge commits were incorrectly flagged as making a new assignment submission when no assignment files were changed (#7988)
+- Fixed shift+up/shift+down keybinding being suppressed when a criterion input had focus; active criterion now scrolls into view when navigated to via keyboard (#7989)
+- Fixed autotester spec upload when spec contains non-existent criterion (#7998)
+- Fix SVG rendering by converting base64 SVG data URIs to inline <svg> (#8001)
+
+### 🔧 Internal changes
+- Migrated `graders_manager.jsx` file's `GradersTable`, `GroupsTable`, `CriteriaTable` to use `react-table` v8 (#8014)
+- Migrated `MarkingSchemesTable` component to React Table V8 (#7985)
+- Added missing `created_at`/`updated_at` timestamp columns flagged by `active_record_doctor:table_without_timestamps` (#8040)
+- Added missing foreign key constraints flagged by `active_record_doctor:missing_foreign_keys` (#8040)
+- Refactored `GroupsController#create_groups_when_students_work_alone` and `GroupsController#upload` to use ActionCable websockets instead of polling to report `CreateGroupsJob` status. (#8020)
+- Added unique database indexes to enforce uniqueness constraints already validated at the model layer, and removed 17 single-column indexes made redundant by composite indexes (#8018)
+- Replaced `upload_button_control.js` with native HTML `required` validation on file upload inputs (#8016)
+- Reorganized locale strings from `config/locales/en.yml` into subdirectory files (#8012)
+- Added release automation scripts (#7914)
+- Refactored the `SummaryPanel` marks chart modal to use `react-modal` instead of `ModalMarkus`, with test coverage for opening and closing the modal (#7996)
+- Moved rubric criterion keyboard navigation (up/down/enter) from a global jQuery-based keybinding into `RubricCriterionInput`, replacing DOM class mutation with React state (`hoveredLevelIndex`); moved criterion navigation (shift+up/shift+down) into `MarksPanel`, eliminating the `window.marksPanel` global (#7989)
+- Refactored `Group` creation to reserve the next id from `groups_id_seq` in a `before_validation` callback that populates `id`, `group_name`, and `repo_name` before validation (#7975)
+- Added `NOT NULL` constraint on `groups.group_name` (#7975)
+- Added `NOT NULL` constraints and presence/inclusion validators flagged by `active_record_doctor` checks `missing_non_null_constraint` and `missing_presence_validation` (#7965)
+- Refactored `SubmissionFilePanel` subcomponents to React functional components (#7969)
+- Simplified Chart.js usage: removed the `DataChart` wrapper component, converted `chart_config.js` to an ES module, and replaced `registerables` with a minimal set of Chart.js components (#7987)
+- Bump jwt from 2.10.3 to 3.2.0 (#8039)
+
+## [v2.10.0]
+
+### ✨ New features and improvements
+- Improve admin user list loading time by replacing ActiveRecord instantiation with direct column extraction (#7897)
+- Provide suggestions for partial student matching scans (#7760)
+- Allow inactive students to join groups (#7757)
+- Update autotest settings form UI (#7777)
+- Split courses into Current and Past sections for all users (#7801)
+- Add an administrator action on the course settings page to refresh autotest schema (#7828)
+- Add JS autotester example (#7866)
+- Return structured JSON from grade entry forms API show endpoint with optional student filter and CSV export (#7886)
+- Added term-based suffixes to course names created via LTI to ensure uniqueness across academic years (#7881)
+- Added `db:populate_course_dates` rake task to backfill `start_at`/`end_at` for existing courses, and permit those fields when creating courses through the admin UI (#7925)
+- Sync due date when creating or updating LTI gradebook line items, and re-sync automatically when an assessment is edited (#7872)
+
+### 🐛 Bug fixes
+- Prevent "No rows found" message from displaying in tables when data is loading (#7790)
+- Fixed course card link behavior on the dashboard (#7887)
+- Fixed reserved interpolation key `%{format}` in `download_errors.unrecognized_format` locale string, renamed to `%{file_format}` (#7894)
+- Fix version mismatch between container client and database server (#7916)
+- Fixed filter Canvas Test Student from roster sync (#7926)
+- Fix: include original total mark in JSON response for remark requests (#7945)
+- Fixed `(hidden)` assignment labeling for assignments with `visible_on` and/or `visible_until` set (#7944)
+- Fixed spurious navigation warnings on autotest manager and starter file manager pages (#7968)
+
+### 🔧 Internal changes
+- Parallelized RSpec tests via the `parallel_tests` gem to reduce CI test suite runtime (#7972)
+- Fixed flaky test `can bulk assign duplicated TAs to grade entry students` in `/spec/models/grade_entry_student_spec.rb` (#7958)
+- Added tests for `GroupsController` to fully cover `global_actions` (#7955)
+- Added tests for `graders_controller` to fully cover `grader_criteria_mapping` function (#7949)
+- Added tests for `GradersController` to fully cover `grader_groupers_mapping` (#7946)
+- Added seed task to assign TAs to A1 groupings and criteria (#7867)
+- Updated autotest seed files to ensure settings follow tester JSON schema (#7775)
+- Refactored grade entry form helper logic into `GradeEntryFormsController` and removed the newly-unused helper file. (#7789)
+- Added tests for `GradeEntryFormsController` to fully cover `update_grade_entry_form_params` (#7789)
+- Updated the grade breakdown summary table to use `@tanstack/react-table` v8 (#7800)
+- Internationalized custom model validation error messages by replacing hardcoded English strings with i18n symbol keys (#7805)
+- Changed model validation errors to use built-in error key resolution instead of inline `I18n.t` calls (#7806)
+- Upgraded to Rails v8.1 (#7815)
+- Updated the student table to use `@tanstack/react-table` v8 (#7826)
+- Added `active_record_doctor` development gem (#7861)
+- Added `annotaterb` development gem and added model and route annotations (#7861)
+- Added `pghero` gem and added PgHero admin dashboard (#7861)
+- Add nullable last_updated_by foreign key (to roles) to marks and grades tables to track who assigned which grade (#7878)
+- Updates ResultsController#update_mark to set the last_updated_by field when marks are modified (#7885)
+- Added pre-commit hook to run `i18n-tasks health` when locale files are changed (#7894)
+- Refactored tables to avoid recreating column definitions on every render (#7910)
+- Updated Docker configuration to use Ubuntu 24.04, Ruby 3.4.9, Bundler 4.0.10, Node 24, and Postgres 17 (#7911)
+- Update Dockerfile to include the python3.13-dev package which allows building c++ extensions from source (#7912)
+- Improved performance of `Table` component (#7919)
+- Updated GitHub Actions dependencies and added Dependabot config for quarterly GitHub Actions updates (#7920)
+- Updated `pdfjs-dist` to v5.6.205 (#7942)
+- Switched SCSS files to use `@use` instead of `@import` to reduce bundle size (#7943)
+- Fixed flaky git-hooks tests (#7950)
+- Replaced custom `HTMLElement` class methods with native versions and removed `application.js` (#7951)
+- Moved annotation-related Javascript to be bundled with webpack (#7953)
+- Upgraded `react-jsonschema-form` to v6.5.2 (#7954)
+- Fixed CSP warnings and updated CSP config. Switched webpack development source map to `eval-source-map`. (#7956)
+- Move all CSS builds into webpack pipeline (#7957)
+
+## [v2.9.6]
+
+### ✨ New features and improvements
+- Improve assignment list loading time (#7868)
+- Update user info during roster sync (#7865)
+- Improve assignment summary loading time (#7899)
+
+### 🐛 Bug fixes
+- Fixed missing translation for "in progress" status on the batch test runs table by removing redundant double-translation of the status value (#7869)
+- Fixed search box in the grades view being unresponsive to user input (#7880)
+- Fixed searching by grader name in the grades view crashing due to calling `.toLowerCase()` on an array (#7880)
+
+## [v2.9.5]
+
+### 🛡️ Security
+- Escape raw HTML syntax in RMarkdown conversion to HTML (#7841)
+- Sanitize content when rendering submission files as HTML (#7841)
+- Added iframe `sandbox` attribute to `HTMLViewer` component (#7841)
+- Removed `allow-scripts` from `sandbox` attribute to `HTMLViewer` component (#7848)
+
+### ✨ New features and improvements
+- Store start and end date for courses (#7783)
+
+### 🐛 Bug fixes
+- Add index to `results` - `submission_id` column (#7851)
+
+### 🔧 Internal changes
+- Replaced MathJax with KaTeX (#7848)
+- Refactored TA membership queries to leverage existing `role_id` index on `memberships` table (#7858)
+- Bumped dompurify from 3.2.6 to 3.3.2 (#7857)
+- Bumped immutable from 5.0.3 to 5.1.5 (#7856)
+- Bumped minimatch from 3.1.2 to 3.1.5 (#7840)
+
+## [v2.9.4]
+
+### 🛡️ Security
+- Added limit to uploaded YML file size and number of nodes
+- Added configuration settings for zip extraction limits
+
+### ✨ New features and improvements
+- Enable test results downloads through the API (#7754)
+- Improve assignment loading time on grading page (#7836)
+
+### 🐛 Bug fixes
+- Trigger repository permissions update after LTI roster sync (#7831)
+
+### 🔧 Internal changes
+- Bumped nokogiri from 1.19.0 to 1.19.1 (#7834)
+- Bumped rack from 3.2.4 to 3.2.5 (#7832)
+- Bumped ajv from 8.17.1 to 8.18.0 (#7835)
+
+
+## [v2.9.3]
+
+### ✨ New features and improvements
+- Allow administrators to remove instructors from a course (#7808)
+- Batch the calculation of TA grading statistics on assignments index page (#7787)
+- Improve git repo access time, by reducing db queries (#7791)
+- Updated to `markus_exam_matcher` v0.4.0, which corrects upside down scanned pages and improves OCR (#7823)
+
+### 🐛 Bug fixes
+- Prevent ZIP files from being previewed in the assignment file viewer (#7802)
+- Display descriptive error message when scanned exam template name exceeds the 20-character limit (#7796)
+- Made repository URL not a link for student assignment view when version control is enabled (#7807)
+
+### 🔧 Internal changes
+- Updated development environment to use Python 3.13 (#7823)
+- Switched development environment to install CPU-only version of pytorch (#7823)
+
+## [v2.9.2]
+
+### 🐛 Bug fixes
+- Fixed display of inline images in notebook HTML rendering (#7816)
+
+## [v2.9.1]
+
+### 🛡️ Security
+- Removed insecure html_content route
+- Verify zip entry names in assignment configuration zip upload
+
+### ✨ New features and improvements
+- Prevent adding duplicate grader group mappings on CSV upload (#7786)
+- Update batch test runs table UI (#7790)
+
+### 🐛 Bug fixes
+- Fixed assignment YML export to correctly nest assignment property attributes under `assignment_properties_attributes` (#7792)
+- Hide deactivated/missing students and restore re-enrolled students during roster sync (#7799)
+- Fixed the editing form of marking schemes to include newly added assessments (#7788)
+
+## [v2.9.0]
+
+### ✨ New features and improvements
+- Added touch event support for PDF and image annotations in grading view (#7736)
+- Added datetime-based visibility scheduling for assessments with `visible_on` and `visible_until` columns (#7697)
+- Added frontend UI for assignment visibility scheduling with three visibility options and section-specific overrides (#7717)
+- Added new loading spinner icon for tables (#7602)
+- Added functionality to apply bonuses and penalties as a percentage of the student's earned marks to ExtraMark model (#7702)
+- Switched to consistent Font Awesome chevrons for expander icons (#7713)
+- Install Ruby-LSP to allow development inside different IDEs such as VSCode (#7718)
+- Ensure only instructors and admins can link course, as LMS launch MarkUs button made available for all users (#7714)
+- Include student number in roster sync from Canvas (#7731)
+- Add API endpoint `add_test_run` that allows independent user submissions of test executions to MarkUs (#7730)
+- Display timeout status for autotest runs in the Test Results table. (#7734)
+- Assign extra marks in test definition. (Currently limited to pytest files) (#7728)
+- Enable zip downloads of test results (#7733)
+- Create rake task to remove orphaned end users (#7741)
+- Enable scanned assignments the ability to add inactive students (#7737)
+
+### 🐛 Bug fixes
+- Fix name column search in graders table (#7693)
+- Check against mtime instead of atime for clean up of git repo directories in tmp folder (#7706)
+- Update Model: Fix level validation checks through use of a custom validator (#7696)
+- Fixed test group results table to display `extra_info` field from all test groups (#7710)
+- Fixed syncing grades with Canvas to not include inactive students (#7759)
+
+### 🔧 Internal changes
+- Updated Github Actions CI to use cache-apt-pkgs to speed up workflow runs (#7645)
+- Converted "Create Group" functionality to React modal (#7663)
+- Added tests to improve coverage for `AnnotationCategory`'s `self.to_json` method
+- Added tests to the Criteria Controller class to achieve full test coverage
+- Refactored Criterion subclasses to remove redundant code
+- Converted "Rename Group" functionality to React modal (#7673)
+- Fixed Rack deprecation warnings by updating HTTP status code symbols (#7675)
+- Refactored "Reuse Groups" functionality to use React modal and relocated button to action box row (#7688)
+- Updated pre-commit `rubocop-rails` version to 2.33.4 (#7691)
+- Refactored MarksPanel child components and converted the components into hook-based function components
+- Refactored jQuery active marks panel component tracking logic into React
+- Updated the course summary table to use `@tanstack/react-table` v8 (#7732)
+- Refactored `test_run_table.jsx` by extracting nested components into separate files (#7739)
+
+## [v2.8.2]
+
+### ✨ New features and improvements
+- Update message and page displaying cannot create new course via external LTI tool (#7669)
+- Provide file viewer the option to render Microsoft files (#7676)
+- Display late submission selection and add accompanying filter (#7689)
+
+### 🐛 Bug fixes
+- Fixed N+1 query problem in StudentsController by eager loading user association (#7678)
+- Resque Host Authorization, removing env condition as this is for all environments (#7671)
+- Fixed ordering of assignments in the Assignment dropdown menu and Assignment index page (#7642)
+- Updated Section model associations with appropriate dependent options to handle cascade deletion while preventing deletion when students exist (#7681)
+- Prevent grade change in the grades table for a Marks Spreadsheet, when scrolling up or down with mouse or keys (#7680)
+- Fixed ordering of sections in the Timed Assessment assignments section-specific settings table (#7690)
+- Reattach, accidentally removed due date extension modifier (#7703)
+
+## [v2.8.1]
+
+### 🐛 Bug fixes
+- Fixed group member filtering in assignment summary table (#7644)
+- Fixed spacing issue for the remote authentication login button (#7646)
+- Fixed API bug when creating binary submission files (#7647)
+- Fixed preview of URL submissions (#7661)
+- Fixed autogeneration of URL alias in URL submission form (#7661)
 
 ### 🔧 Internal changes
 - Updated the assignment summary table to use `@tanstack/react-table` v8 (#7630)
+- Updated Github Actions CI to use cache-apt-pkgs to speed up workflow runs (#7645)
 
 ## [v2.8.0]
-
-### 🚨 Breaking changes
 
 ### ✨ New features and improvements
 - Improved layout and labeling in the assignment settings form for both standard and timed assessments. (#7531)

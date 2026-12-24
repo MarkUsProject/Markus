@@ -3,7 +3,7 @@ class SubmissionPolicy < ApplicationPolicy
   alias_rule :manually_collect_and_begin_grading?, :collect_submissions?, :update_submissions?, to: :manage?
   alias_rule :index?, :browse?, :set_result_marking_state?, :revisions?, :repo_browser?,
              :zip_groupings_files?, :download_zipped_file?, :download_summary?, to: :manage_files?
-  alias_rule :download?, :downloads?, :populate_file_manager?, :update_files?, :html_content?, to: :view_files?
+  alias_rule :download?, :downloads?, :populate_file_manager?, :update_files?, to: :view_files?
   alias_rule :download_file_zip?, to: :download_file?
   alias_rule :update_remark_request?, :cancel_remark_request?, to: :change_remark_status?
 
@@ -47,8 +47,8 @@ class SubmissionPolicy < ApplicationPolicy
 
   # This is a separate policy function because it reports a specific error message on failure
   def view_with_result_token?
-    check?(:member?,
-           record.current_result.grouping) && record.current_result.view_token == view_token &&
+    check?(:member?, record.current_result.grouping) &&
+      ActiveSupport::SecurityUtils.secure_compare(record.current_result.view_token, view_token.to_s) &&
       !record.current_result.view_token_expired?
   end
 

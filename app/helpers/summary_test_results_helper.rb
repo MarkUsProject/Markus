@@ -70,21 +70,17 @@ module SummaryTestResultsHelper
       end
       headers = headers.sort
 
-      CSV.generate do |csv|
-        csv << [nil, *headers]
+      MarkusCsv.generate(results.sort_by(&:first), [[nil, *headers]]) do |(group_name, _test_group)|
+        row = [group_name]
 
-        results.sort_by(&:first).each do |(group_name, _test_group)|
-          row = [group_name]
-
-          headers.each do |header|
-            if results[group_name].key?(header)
-              row << results[group_name][header]
-            else
-              row << nil
-            end
+        headers.each do |header|
+          if results[group_name].key?(header)
+            row << results[group_name][header]
+          else
+            row << nil
           end
-          csv << row
         end
+        row
       end
     end
 

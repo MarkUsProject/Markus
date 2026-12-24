@@ -1,6 +1,7 @@
 import React from "react";
 import {getMarkingStates, selectFilter} from "./Helpers/table_helpers";
 
+import AssignmentGradesUploadModal from "./Modals/assignment_grades_upload_modal";
 import DownloadTestResultsModal from "./Modals/download_test_results_modal";
 import LtiGradeModal from "./Modals/send_lti_grades_modal";
 import {createColumnHelper} from "@tanstack/react-table";
@@ -20,10 +21,18 @@ export class AssignmentSummaryTable extends React.Component {
       marking_states: markingStates,
       markingStateFilter: "all",
       showDownloadTestsModal: false,
+      showGradesUploadModal: false,
       showLtiGradeModal: false,
       lti_deployments: [],
-      columnFilters: [{id: "inactive", value: false}],
+      columnFilters: [
+        {id: "inactive", value: false},
+        ...(props.initial_show_assigned_submissions_only ? [{id: "assigned", value: true}] : []),
+      ],
       inactiveGroupsCount: 0,
+      assignedSubmissionsCount: 0,
+      showInactiveGroups: false,
+      showAssignedSubmissionsOnly: props.initial_show_assigned_submissions_only,
+      columns: this.getColumns([], markingStates, "all"),
     };
   }
 
@@ -31,12 +40,15 @@ export class AssignmentSummaryTable extends React.Component {
     this.fetchData();
   }
 
-  getColumns = () => {
+  getColumns = (criteriaColumns, marking_states, markingStateFilter) => {
     const columnHelper = createColumnHelper();
 
     const fixedColumns = [
       columnHelper.accessor("inactive", {
         id: "inactive",
+      }),
+      columnHelper.accessor("assigned", {
+        id: "assigned",
       }),
       columnHelper.accessor("group_name", {
         id: "group_name",
@@ -66,22 +78,18 @@ export class AssignmentSummaryTable extends React.Component {
         },
         filterFn: (row, columnId, filterValue) => {
           if (filterValue) {
+            filterValue = filterValue.toLowerCase();
             // Check group name
-            if (row.original.group_name.includes(filterValue)) {
+            if (row.original.group_name.toLowerCase().includes(filterValue)) {
               return true;
             }
 
-            // Check member names
+            // Check member names (first three values of each "member" array)
             const member_matches = row.original.members.some(member =>
-              member.some(name => name.includes(filterValue))
+              member.slice(0, 3).some(name => name.toLowerCase().includes(filterValue))
             );
 
-            if (member_matches) {
-              return true;
-            }
-
-            // Check grader user names
-            return row.original.graders.some(grader => grader.includes(filterValue));
+            return member_matches;
           } else {
             return true;
           }
@@ -99,56 +107,56 @@ export class AssignmentSummaryTable extends React.Component {
         },
         filterAllOptionText:
           I18n.t("all") +
-          (this.state.markingStateFilter === "all"
-            ? ` (${Object.values(this.state.marking_states).reduce((a, b) => a + b)})`
+          (markingStateFilter === "all"
+            ? ` (${Object.values(marking_states).reduce((a, b) => a + b)})`
             : ""),
         filterOptions: [
           {
             value: "before_due_date",
             text:
               I18n.t("submissions.state.before_due_date") +
-              (["before_due_date", "all"].includes(this.state.markingStateFilter)
-                ? ` (${this.state.marking_states["before_due_date"]})`
+              (["before_due_date", "all"].includes(markingStateFilter)
+                ? ` (${marking_states["before_due_date"]})`
                 : ""),
           },
           {
             value: "not_collected",
             text:
               I18n.t("submissions.state.not_collected") +
-              (["not_collected", "all"].includes(this.state.markingStateFilter)
-                ? ` (${this.state.marking_states["not_collected"]})`
+              (["not_collected", "all"].includes(markingStateFilter)
+                ? ` (${marking_states["not_collected"]})`
                 : ""),
           },
           {
             value: "incomplete",
             text:
               I18n.t("submissions.state.in_progress") +
-              (["incomplete", "all"].includes(this.state.markingStateFilter)
-                ? ` (${this.state.marking_states["incomplete"]})`
+              (["incomplete", "all"].includes(markingStateFilter)
+                ? ` (${marking_states["incomplete"]})`
                 : ""),
           },
           {
             value: "complete",
             text:
               I18n.t("submissions.state.complete") +
-              (["complete", "all"].includes(this.state.markingStateFilter)
-                ? ` (${this.state.marking_states["complete"]})`
+              (["complete", "all"].includes(markingStateFilter)
+                ? ` (${marking_states["complete"]})`
                 : ""),
           },
           {
             value: "released",
             text:
               I18n.t("submissions.state.released") +
-              (["released", "all"].includes(this.state.markingStateFilter)
-                ? ` (${this.state.marking_states["released"]})`
+              (["released", "all"].includes(markingStateFilter)
+                ? ` (${marking_states["released"]})`
                 : ""),
           },
           {
             value: "remark",
             text:
               I18n.t("submissions.state.remark_requested") +
-              (["remark", "all"].includes(this.state.markingStateFilter)
-                ? ` (${this.state.marking_states["remark"]})`
+              (["remark", "all"].includes(markingStateFilter)
+                ? ` (${marking_states["remark"]})`
                 : ""),
           },
         ],
@@ -196,7 +204,7 @@ export class AssignmentSummaryTable extends React.Component {
       }),
     ];
 
-    const criteriaColumns = this.state.criteriaColumns.map(col =>
+    const criteriaColumnDefs = criteriaColumns.map(col =>
       columnHelper.accessor(col.accessor, {
         id: col.id,
         header: () => col.Header,
@@ -219,17 +227,66 @@ export class AssignmentSummaryTable extends React.Component {
       sortDescFirst: true,
     });
 
-    return [...fixedColumns, ...criteriaColumns, bonusColumn];
+    const gradersColumn = columnHelper.accessor("graders", {
+      id: "graders",
+      header: () => I18n.t("activerecord.models.ta.other"),
+      size: 200,
+      enableResizing: true,
+      cell: props => {
+        const graders = props.row.original.graders;
+        return this.graderDisplay(graders);
+      },
+      filterFn: (row, columnId, filterValue) => {
+        if (filterValue) {
+          filterValue = filterValue.toLowerCase();
+          // Check grader usernames, first names, or last names
+          return row.original.graders.some(grader =>
+            grader.some(name => name.toLowerCase().includes(filterValue))
+          );
+        } else {
+          return true;
+        }
+      },
+    });
+
+    return [...fixedColumns, ...criteriaColumnDefs, bonusColumn, gradersColumn];
+  };
+
+  visibilityFilters = (columnFilters, showInactiveGroups, showAssignedSubmissionsOnly) => {
+    const updated = columnFilters.filter(
+      filter => filter.id !== "inactive" && filter.id !== "assigned"
+    );
+
+    if (!showInactiveGroups) {
+      updated.push({id: "inactive", value: false});
+    }
+    if (showAssignedSubmissionsOnly) {
+      updated.push({id: "assigned", value: true});
+    }
+
+    return updated;
   };
 
   toggleShowInactiveGroups = showInactiveGroups => {
-    let columnFilters = this.state.columnFilters.filter(group => group.id !== "inactive");
+    this.setState(state => ({
+      showInactiveGroups,
+      columnFilters: this.visibilityFilters(
+        state.columnFilters,
+        showInactiveGroups,
+        state.showAssignedSubmissionsOnly
+      ),
+    }));
+  };
 
-    if (!showInactiveGroups) {
-      columnFilters.push({id: "inactive", value: false});
-    }
-
-    this.setState({columnFilters});
+  toggleShowAssignedSubmissionsOnly = showAssignedSubmissionsOnly => {
+    this.setState(state => ({
+      showAssignedSubmissionsOnly,
+      columnFilters: this.visibilityFilters(
+        state.columnFilters,
+        state.showInactiveGroups,
+        showAssignedSubmissionsOnly
+      ),
+    }));
   };
 
   memberDisplay = (group_name, members) => {
@@ -244,6 +301,18 @@ export class AssignmentSummaryTable extends React.Component {
         ")"
       );
     }
+  };
+
+  graderDisplay = graders => {
+    return graders.map((grader, index) => (
+      <span key={index}>
+        {grader[0]}{" "}
+        <span title={grader[1] + " " + grader[2]}>
+          <i className="fa-solid fa-circle-info" />
+        </span>
+        {index < graders.length - 1 ? ", " : ""}
+      </span>
+    ));
   };
 
   fetchData = () => {
@@ -267,6 +336,7 @@ export class AssignmentSummaryTable extends React.Component {
         });
 
         let inactive_groups_count = 0;
+        let assigned_submissions_count = 0;
         res.data.forEach(group => {
           if (group.members.length && group.members.every(member => member[3])) {
             group.inactive = true;
@@ -274,11 +344,14 @@ export class AssignmentSummaryTable extends React.Component {
           } else {
             group.inactive = false;
           }
+          if (group.assigned) {
+            assigned_submissions_count++;
+          }
         });
 
         const processedData = this.processData(res.data);
         const markingStates = getMarkingStates(processedData);
-        this.setState({
+        this.setState(state => ({
           data: processedData,
           criteriaColumns: res.criteriaColumns,
           num_assigned: res.numAssigned,
@@ -288,7 +361,14 @@ export class AssignmentSummaryTable extends React.Component {
           marking_states: markingStates,
           lti_deployments: res.ltiDeployments,
           inactiveGroupsCount: inactive_groups_count,
-        });
+          assignedSubmissionsCount: assigned_submissions_count,
+          columnFilters: this.visibilityFilters(
+            state.columnFilters,
+            state.showInactiveGroups,
+            state.showAssignedSubmissionsOnly
+          ),
+          columns: this.getColumns(res.criteriaColumns, markingStates, state.markingStateFilter),
+        }));
       });
   };
 
@@ -321,19 +401,12 @@ export class AssignmentSummaryTable extends React.Component {
     return data;
   }
 
-  onFilteredChange = (filtered, column) => {
-    const summaryTable = this.wrappedInstance;
-    if (column.id != "marking_state") {
-      const markingStates = getMarkingStates(summaryTable.state.sortedData);
-      this.setState({marking_states: markingStates});
-    } else {
-      const markingStateFilter = filtered.find(filter => filter.id == "marking_state").value;
-      this.setState({markingStateFilter: markingStateFilter});
-    }
-  };
-
   onDownloadTestsModal = () => {
     this.setState({showDownloadTestsModal: true});
+  };
+
+  onGradesUploadModal = () => {
+    this.setState({showGradesUploadModal: true});
   };
 
   onLtiGradeModal = () => {
@@ -352,10 +425,16 @@ export class AssignmentSummaryTable extends React.Component {
     }
 
     let displayInactiveGroupsTooltip = "";
+    let displayAssignedSubmissionsTooltip = "";
 
     if (this.state.inactiveGroupsCount !== null) {
       displayInactiveGroupsTooltip = `${I18n.t("activerecord.attributes.grouping.inactive_groups", {
         count: this.state.inactiveGroupsCount,
+      })}`;
+    }
+    if (this.state.assignedSubmissionsCount !== null) {
+      displayAssignedSubmissionsTooltip = `${I18n.t("submissions.groups.assigned_submissions", {
+        count: this.state.assignedSubmissionsCount,
       })}`;
     }
 
@@ -382,6 +461,7 @@ export class AssignmentSummaryTable extends React.Component {
             id="show_inactive_groups"
             name="show_inactive_groups"
             type="checkbox"
+            checked={this.state.showInactiveGroups}
             onChange={e => this.toggleShowInactiveGroups(e.target.checked)}
             className={"hide-user-checkbox"}
             data-testid={"show_inactive_groups"}
@@ -393,6 +473,26 @@ export class AssignmentSummaryTable extends React.Component {
           >
             {I18n.t("submissions.groups.display_inactive")}
           </label>
+          {this.props.can_view_assigned_submissions_only && (
+            <>
+              <input
+                id="show_assigned_submissions_only"
+                name="show_assigned_submissions_only"
+                type="checkbox"
+                checked={this.state.showAssignedSubmissionsOnly}
+                onChange={e => this.toggleShowAssignedSubmissionsOnly(e.target.checked)}
+                className={"hide-user-checkbox"}
+                data-testid={"show_assigned_submissions_only"}
+              />
+              <label
+                title={displayAssignedSubmissionsTooltip}
+                htmlFor="show_assigned_submissions_only"
+                data-testid={"show_assigned_submissions_only_tooltip"}
+              >
+                {I18n.t("submissions.groups.display_assigned_only")}
+              </label>
+            </>
+          )}
           {this.props.is_instructor && (
             <>
               <form
@@ -408,6 +508,10 @@ export class AssignmentSummaryTable extends React.Component {
                   {I18n.t("download")}
                 </button>
               </form>
+              <button type="button" name="upload" onClick={this.onGradesUploadModal}>
+                <i className="fa-solid fa-upload" aria-hidden="true" />
+                {I18n.t("upload")}
+              </button>
               {this.state.enable_test && (
                 <button type="submit" name="download_tests" onClick={this.onDownloadTestsModal}>
                   {I18n.t("download_the", {
@@ -420,15 +524,32 @@ export class AssignmentSummaryTable extends React.Component {
           )}
         </div>
         <Table
+          label={I18n.t("assignments.grades")}
           data={data}
-          columns={this.getColumns()}
+          columns={this.state.columns}
           initialState={{
             sorting: [{id: "group_name"}],
+            columnVisibility: {assigned: false},
           }}
           columnFilters={this.state.columnFilters}
-          getRowCanExpand={() => true}
-          renderSubComponent={renderSubComponent}
+          onColumnFiltersChange={updaterOrValue => {
+            this.setState(prevState => {
+              const newFilters =
+                typeof updaterOrValue === "function"
+                  ? updaterOrValue(prevState.columnFilters)
+                  : updaterOrValue;
+              return {columnFilters: newFilters};
+            });
+          }}
           loading={this.state.loading}
+          showRowNumbers
+        />
+        <AssignmentGradesUploadModal
+          course_id={this.props.course_id}
+          assignment_id={this.props.assignment_id}
+          encodings={this.props.encodings || []}
+          isOpen={this.state.showGradesUploadModal}
+          onRequestClose={() => this.setState({showGradesUploadModal: false})}
         />
         <DownloadTestResultsModal
           course_id={this.props.course_id}
@@ -449,19 +570,7 @@ export class AssignmentSummaryTable extends React.Component {
   }
 }
 
-const renderSubComponent = ({row}) => {
-  return (
-    <div>
-      <h4>{I18n.t("activerecord.models.ta", {count: row.original.graders.length})}</h4>
-      <ul>
-        {row.original.graders.map(grader => {
-          return (
-            <li key={grader[0]}>
-              ({grader[0]}) {grader[1]} {grader[2]}
-            </li>
-          );
-        })}
-      </ul>
-    </div>
-  );
+AssignmentSummaryTable.defaultProps = {
+  can_view_assigned_submissions_only: false,
+  initial_show_assigned_submissions_only: false,
 };

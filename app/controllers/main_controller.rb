@@ -62,8 +62,6 @@ class MainController < ApplicationController
       return
     end
 
-    session[:auth_type] = 'local'
-
     found_user = User.find_by(user_name: params[:user_login])
     if found_user.nil? || !(found_user.admin_user? || found_user.end_user?)
       flash_now(:error, Settings.validate_user_not_allowed_message || I18n.t('main.login_failed'))
@@ -71,10 +69,11 @@ class MainController < ApplicationController
       return
     end
 
-    self.real_user = found_user
-
+    # Start a new session so that a session id set before login is never reused after it
     uri = session[:redirect_uri]
-    session[:redirect_uri] = nil
+    reset_session
+    session[:auth_type] = 'local'
+    self.real_user = found_user
     refresh_timeout
     # redirect to last visited page or to main page
     if cookies.encrypted[:lti_data].present?
@@ -91,20 +90,22 @@ class MainController < ApplicationController
   end
 
   def login_remote_auth
+    return page_not_found if Settings.remote_auth_login_url.blank?
+
+    reset_session
     session[:auth_type] = 'remote'
     redirect_to Settings.remote_auth_login_url, allow_other_host: true
   end
 
   # Clear the sesssion for current user and redirect to login page
   def logout
+    logger.info(Logging::Messages::USER_LOGGED_OUT, user_id: real_user.id)
+    clear_session
     logout_redirect = Settings.logout_redirect
     if logout_redirect == 'NONE'
-      page_not_found
-      return
-    end
-    MarkusLogger.instance.log("User '#{real_user.user_name}' logged out.")
-    clear_session
-    if logout_redirect == 'DEFAULT'
+      render 'shared/http_status', locals: { code: '404', message: HttpStatusHelper::ERROR_CODE['message']['404'] },
+                                   status: :not_found, layout: false
+    elsif logout_redirect == 'DEFAULT'
       redirect_to action: 'login'
     else
       redirect_to logout_redirect
@@ -118,12 +119,16 @@ class MainController < ApplicationController
 
   # Render 404 error (page not found) if no other route matches.
   # See config/routes.rb
-  def page_not_found # rubocop:disable Lint/UselessMethodDefinition
+  def page_not_found
     super
   end
 
   def check_timeout
-    head :ok unless check_imminent_expiry
+    if session_expired?
+      head :unauthorized
+    else
+      render json: { time_remaining: session_time_remaining }
+    end
   end
 
   def refresh_session

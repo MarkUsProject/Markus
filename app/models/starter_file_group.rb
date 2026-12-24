@@ -1,4 +1,26 @@
 # Class describing a group of starter files
+# rubocop:disable Layout/LineLength, Lint/RedundantCopDisableDirective
+# == Schema Information
+#
+# Table name: starter_file_groups
+#
+#  id            :bigint           not null, primary key
+#  entry_rename  :string           default(""), not null
+#  name          :string           not null
+#  use_rename    :boolean          default(FALSE), not null
+#  created_at    :datetime
+#  updated_at    :datetime
+#  assessment_id :bigint           not null
+#
+# Indexes
+#
+#  index_starter_file_groups_on_assessment_id_and_name  (assessment_id,name) UNIQUE
+#
+# Foreign Keys
+#
+#  fk_rails_...  (assessment_id => assessments.id)
+#
+# rubocop:enable Layout/LineLength, Lint/RedundantCopDisableDirective
 class StarterFileGroup < ApplicationRecord
   belongs_to :assignment, foreign_key: :assessment_id, inverse_of: :starter_file_groups
   has_many :section_starter_file_groups, dependent: :destroy
@@ -19,6 +41,7 @@ class StarterFileGroup < ApplicationRecord
 
   validates :entry_rename, exclusion: { in: %w[.. .] }
   validates :entry_rename, presence: { if: -> { self.use_rename } }
+  validates :use_rename, inclusion: { in: [true, false] }
 
   def path
     Pathname.new(assignment.starter_file_path) + id.to_s

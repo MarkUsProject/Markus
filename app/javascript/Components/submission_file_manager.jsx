@@ -1,6 +1,6 @@
 import React from "react";
 import {createRoot} from "react-dom/client";
-import FileManager from "./markus_file_manager";
+import FileManager from "./file_manager/file_manager";
 import SubmissionFileUploadModal from "./Modals/submission_file_upload_modal";
 import SubmitUrlUploadModal from "./Modals/submission_url_submit_modal";
 import {FileViewer} from "./Result/file_viewer";
@@ -77,7 +77,36 @@ class SubmissionFileManager extends React.Component {
     }
   }
 
+  confirmWhenLate = () => {
+    if (this.props.show_late_submit_confirmation) {
+      switch (this.props.submission_rule) {
+        case "GracePeriodSubmissionRule":
+          return confirm(
+            I18n.t(
+              "activerecord.attributes.grace_period_submission_rule.upload_late_confirmation_dialog"
+            )
+          );
+        case "PenaltyDecayPeriodSubmissionRule":
+          return confirm(
+            I18n.t(
+              "activerecord.attributes.penalty_decay_period_submission_rule.upload_late_confirmation_dialog"
+            )
+          );
+        case "PenaltyPeriodSubmissionRule":
+          return confirm(
+            I18n.t(
+              "activerecord.attributes.penalty_period_submission_rule.upload_late_confirmation_dialog"
+            )
+          );
+      }
+    }
+    return true;
+  };
+
   handleCreateUrl = (url, url_text) => {
+    if (!this.confirmWhenLate()) {
+      return;
+    }
     this.setState({showURLModal: false});
     const data_to_upload = {
       new_url: url,
@@ -99,6 +128,10 @@ class SubmissionFileManager extends React.Component {
   };
 
   handleCreateFiles = (files, path, unzip, renameTo = "") => {
+    if (!this.confirmWhenLate()) {
+      return;
+    }
+
     if (
       !this.props.starterFileChanged ||
       confirm(I18n.t("assignments.starter_file.upload_confirmation"))
@@ -306,8 +339,10 @@ class SubmissionFileManager extends React.Component {
           <h2>{I18n.t("activerecord.attributes.assignment.assignment_files")}</h2>
           <p>
             {this.state.numberOfMissingFiles === 0
-              ? I18n.t("student.submission.all_files_submitted")
-              : I18n.t("student.submission.missing_files", {file: this.state.numberOfMissingFiles})}
+              ? I18n.t("submissions.student.all_files_submitted")
+              : I18n.t("submissions.student.missing_files", {
+                  file: this.state.numberOfMissingFiles,
+                })}
           </p>
           {this.state.requiredFiles.map(filename => {
             return (
@@ -364,16 +399,10 @@ class SubmissionFileManager extends React.Component {
           onDeleteFile={this.props.readOnly ? undefined : this.handleDeleteFile}
           onCreateFiles={this.props.readOnly ? undefined : this.handleCreateFiles}
           onCreateFolder={this.props.readOnly ? undefined : this.handleCreateFolder}
-          onRenameFolder={
-            !this.props.readOnly && typeof this.handleCreateFolder === "function"
-              ? () => {}
-              : undefined
-          }
           onDeleteFolder={this.props.readOnly ? undefined : this.handleDeleteFolder}
           downloadAllURL={this.getDownloadAllURL()}
           onActionBarAddFileClick={this.props.readOnly ? undefined : this.openUploadModal}
           disableActions={{
-            rename: true,
             addFolder: !this.props.enableSubdirs,
             deleteFolder: !this.props.enableSubdirs,
           }}

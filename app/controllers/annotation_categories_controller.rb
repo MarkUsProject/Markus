@@ -7,12 +7,6 @@ class AnnotationCategoriesController < ApplicationController
 
   responders :flash
 
-  content_security_policy only: :index do |p|
-    # required because MathJax dynamically changes
-    # style. # TODO: remove this when possible
-    p.style_src :self, "'unsafe-inline'"
-  end
-
   def index
     @assignment = Assignment.find(params[:assignment_id])
     @annotation_categories = AnnotationCategory.visible_categories(@assignment, current_role)
@@ -161,6 +155,19 @@ class AnnotationCategoriesController < ApplicationController
     head :ok
   end
 
+  # This method handles the drag/drop sorting of the annotation texts within an annotation category.
+  # The ids of all of the category's annotation texts must be given exactly once, in their new order.
+  def update_annotation_text_positions
+    text_ids = Array(params[:annotation_text]).map(&:to_i)
+    if text_ids.sort == record.annotation_texts.ids.sort
+      record.update_annotation_text_positions(text_ids)
+      head :ok
+    else
+      flash_message(:error, t('.error'))
+      head :bad_request
+    end
+  end
+
   def download
     @assignment = Assignment.find(params[:assignment_id])
     @annotation_categories = @assignment.annotation_categories
@@ -175,8 +182,7 @@ class AnnotationCategoriesController < ApplicationController
                 filename: "#{@assignment.short_identifier}_annotations.yml",
                 disposition: 'attachment'
     else
-      flash[:error] = t('download_errors.unrecognized_format',
-                        format: params[:format])
+      flash_message(:error, t('download_errors.unrecognized_format', file_format: params[:format]))
       redirect_to action: 'index',
                   id: params[:id]
     end
@@ -242,6 +248,7 @@ class AnnotationCategoriesController < ApplicationController
                                            *shared_values)
     else
       text_data = base_query.left_outer_joins(annotation_category: :flexible_criterion)
+                            .reorder(:position, :id)
                             .pluck_to_hash('annotation_categories.assessment_id AS assignment_id',
                                            'annotation_texts.deduction AS deduction',
                                            'annotation_texts.annotation_category_id AS annotation_category',
@@ -251,13 +258,10 @@ class AnnotationCategoriesController < ApplicationController
                                  .where('annotation_texts.annotation_category_id': category)
                                  .group('annotation_texts.id')
                                  .count('annotations.id')
-      text_released = AnnotationText.left_outer_joins(annotations: :result)
-                                    .where('annotation_texts.annotation_category_id': category)
-                                    .group('annotation_texts.id')
-                                    .count('results.released_to_students OR NULL')
+      released_ids = AnnotationText.released_ids(AnnotationText.where(annotation_category_id: category)).to_set
       text_data.each do |text|
         text['num_uses'] = text_usage[text[:id]]
-        text['released'] = text_released[text[:id]]
+        text['released'] = released_ids.include?(text[:id])
       end
     end
     text_data

@@ -6,6 +6,10 @@ en:
         status: Status
         type: Submission time
         user: Run by
+    errors:
+      models:
+        test_run:
+          invalid_test_id: autotest_test_id must be unique scoped to autotest settings
     models:
       test_run:
         one: Test Run

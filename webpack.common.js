@@ -1,14 +1,22 @@
 const path = require("path");
 const webpack = require("webpack");
 const MiniCssExtractPlugin = require("mini-css-extract-plugin");
+const CopyWebpackPlugin = require("copy-webpack-plugin");
 
 module.exports = {
   entry: {
     application_webpack: "./app/javascript/application_webpack.js",
     dark_theme: "./app/javascript/dark_theme.js",
     light_theme: "./app/javascript/light_theme.js",
-    markus_notebook: "./app/javascript/markus_notebook.js",
     "pdf.worker": "pdfjs-dist/build/pdf.worker.mjs",
+    application: "./app/assets/stylesheets/entrypoints/application.scss",
+    fonts: "./app/assets/stylesheets/entrypoints/fonts.scss",
+    katex: "./app/assets/stylesheets/entrypoints/katex.scss",
+    notebook_common: "./app/assets/stylesheets/entrypoints/notebook_common.scss",
+    notebook_dark: "./app/assets/stylesheets/entrypoints/notebook_dark.scss",
+    notebook_light: "./app/assets/stylesheets/entrypoints/notebook_light.scss",
+    rmd: "./app/assets/stylesheets/entrypoints/rmd.scss",
+    rmd_dark: "./app/assets/stylesheets/entrypoints/rmd_dark.scss",
   },
   module: {
     rules: [
@@ -19,11 +27,36 @@ module.exports = {
       },
       {
         test: /\.(sass|scss|css)$/i,
-        use: [MiniCssExtractPlugin.loader, "css-loader", "sass-loader"],
+        use: [
+          MiniCssExtractPlugin.loader,
+          {
+            loader: "css-loader",
+            options: {
+              // Load one loader (postcss-loader) after css-loader.
+              // This ensures imported library CSS gets autoprefixer without Sass reprocessing it.
+              importLoaders: 1,
+            },
+          },
+          {loader: "postcss-loader"},
+          {
+            loader: "sass-loader",
+            options: {
+              sassOptions: {
+                // Mirror the --load-path flags previously used by the standalone sass watcher,
+                // so @use paths in SCSS entrypoints resolve the same way.
+                loadPaths: [
+                  path.resolve(__dirname, "node_modules"),
+                  path.resolve(__dirname, "app/assets/stylesheets"),
+                  path.resolve(__dirname, "vendor/assets/stylesheets"),
+                ],
+              },
+            },
+          },
+        ],
       },
       {
         test: /\.(png|jpe?g|gif|eot|woff2|woff|ttf|svg|ico)$/i,
-        type: "asset/resource",
+        type: "asset/inline",
       },
     ],
   },
@@ -35,6 +68,16 @@ module.exports = {
       maxChunks: 1,
     }),
     new MiniCssExtractPlugin(),
+    new CopyWebpackPlugin({
+      patterns: [
+        // pdf.js >= 6 ships its image decoders (JBIG2, JPEG 2000) and colour management
+        // as separate wasm modules that it fetches at runtime, appending the file name
+        // itself to the `wasmUrl` passed to getDocument(). Propshaft only serves
+        // digest-stamped paths, so these go to public/ (served as-is under the relative
+        // URL root) instead of app/assets/builds. See Components/Result/pdf_viewer.jsx.
+        {from: "node_modules/pdfjs-dist/wasm", to: path.resolve(__dirname, "public/wasm")},
+      ],
+    }),
     new webpack.ProvidePlugin({
       $: "jquery",
       jQuery: "jquery",
