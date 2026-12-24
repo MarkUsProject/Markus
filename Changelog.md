@@ -121,7 +121,7 @@
 - Added a Logging page to the administrator documentation (#8204)
 
 ### 🔧 Internal changes
-- Fixed the example Apache configuration for `compose-prod.yaml` to serve compiled assets itself and to pass websocket connections through to Rails
+- Fixed the example Apache configuration for `compose-prod.yaml` to serve compiled assets itself and to pass websocket connections through to Rails (#8421)
 - Removed unused `core-js`, `regenerator-runtime` and `tslib` dependencies and their Babel polyfill plugins (#8419)
 - Replaced `react-keyed-file-browser` with a file browser built on the `Table` component (#8416)
 - Migrated the submissions table to `@tanstack/react-table` v8 (#8384)
