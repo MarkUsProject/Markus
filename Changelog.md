@@ -52,6 +52,7 @@
 - Turned on `rails.force_ssl` and secure session cookies by default; a server that runs over http sets both to false in its own settings (#8406)
 - Scanned exams and Jupyter notebook rendering are now controlled by the `scanned_exams.enabled` (renamed from `scanned_exams.enable`) and `nbconvert_enabled` settings (both enabled by default) (#8208)
 - Required https for new autotester urls, Jupyter hosts, the LTI token endpoint and LMS calls; set `autotest.allow_http`, `jupyter_server.allow_http` or `lti.allow_http` to true to allow http for that service (#8411)
+- Removed the `localhost:3000` defaults for `rails.action_mailer.default_url_options`, `rails.action_mailer.asset_host` and `rails.action_controller.default_url_options`; a server that sends emails or uses LTI sets these to its own address in its settings, and the Rails Performance dashboard links now always use the request's host (#8420)
 
 ### ✨ New features and improvements
 - Reduced the size of the inlined Open Sans fonts by using `@fontsource-variable/open-sans` and including only its Latin and Latin Extended subsets (#8377)

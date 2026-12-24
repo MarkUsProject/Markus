@@ -21,6 +21,9 @@ rails:
     verbose_query_logs: true
   action_mailer:
     perform_deliveries: true
+    default_url_options:
+      host: 'localhost:3000'
+    asset_host: 'http://localhost:3000'
   action_controller:
     default_url_options:
       host: 'host.docker.internal'
