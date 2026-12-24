@@ -4,17 +4,30 @@ import PropTypes from "prop-types";
 import safe_marked from "../common/safe_marked";
 import {renderMathInElement} from "../common/math_helper";
 
-export default class MarkdownPreview extends React.Component {
+export default class MarkdownPreview extends React.PureComponent {
+  static defaultProps = {
+    id: "annotation-preview",
+    className: "preview",
+  };
+
+  preview = React.createRef();
+
   componentDidMount = () => {
-    const target_id = "annotation-preview";
-    renderMathInElement(document.getElementById(target_id));
+    renderMathInElement(this.preview.current);
+  };
+
+  componentDidUpdate = prevProps => {
+    if (prevProps.content !== this.props.content) {
+      renderMathInElement(this.preview.current);
+    }
   };
 
   render() {
     return (
       <div
-        id="annotation-preview"
-        className="preview"
+        id={this.props.id}
+        ref={this.preview}
+        className={this.props.className}
         dangerouslySetInnerHTML={{__html: safe_marked(this.props.content)}}
       ></div>
     );
@@ -23,5 +36,7 @@ export default class MarkdownPreview extends React.Component {
 
 MarkdownPreview.propTypes = {
   content: PropTypes.string.isRequired,
+  id: PropTypes.string,
+  className: PropTypes.string,
   updateAnnotationCompletion: PropTypes.func,
 };

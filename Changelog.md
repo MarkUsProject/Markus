@@ -136,6 +136,7 @@
 - Pinned the `cache-apt-pkgs-action` GitHub action to a commit (#8403)
 - Improved the speed of the grades summary CSV and API by loading all students' users, groups, results and marks together instead of one student at a time (#8323)
 - Cleared browser data between system tests in a way Chrome 158 accepts (#8326)
+- Migrated the annotation table on the result page to `@tanstack/react-table` v8 (#8311)
 - Configured Jest tests to fail on console output, and fixed the tests and components that produced warnings (#8314)
 - Required a `SECRET_KEY_BASE` environment variable in `compose-prod.yaml` (#8404)
 - Updated `AdminCourseList` to use `@tanstack/react-table` v8 (#8303)
