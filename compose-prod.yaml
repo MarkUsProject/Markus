@@ -1,5 +1,6 @@
 # A demo of a production layout. Replace the passwords, the settings, and the httpd configuration before using it for
 # a real deployment. It needs a SECRET_KEY_BASE environment variable: run "openssl rand -hex 64" to make a value.
+name: markus-prod # Keeps this separate from the development containers and volumes (project "markus")
 services:
   app: &app
     build:
