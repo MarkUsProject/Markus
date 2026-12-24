@@ -133,7 +133,10 @@ COPY --chown=${USER}:${USER} .dockerfiles/database.yml.postgresql /app/config/da
 COPY --chown=${USER}:${USER} .dockerfiles/git-ssh.rc /home/${USER}/.ssh/rc
 
 # Install bundler
-RUN gem install bundler -v $BUNDLER_VERSION && bundle config set --local without 'development test offline production_test telemetry'
+# (deployment is saved to the config so that later bundle commands, including in containers, find the installed gems)
+RUN gem install bundler -v $BUNDLER_VERSION && \
+    bundle config set --local without 'development test offline production_test telemetry' && \
+    bundle config set --local deployment true
 
 USER $USER
 
@@ -144,7 +147,7 @@ ENV RAILS_ENV=production
 ENV NODE_ENV=production
 
 # Install gems
-RUN SECRET_KEY_BASE=1 BUNDLE_DEPLOYMENT=1 bundle install
+RUN SECRET_KEY_BASE=1 bundle install
 
 # Precompile assets
 RUN SECRET_KEY_BASE=1 NO_SCHEMA_VALIDATE=true NO_INIT_SCHEDULER=true PGDATABASE=dummy bundle exec rails assets:precompile

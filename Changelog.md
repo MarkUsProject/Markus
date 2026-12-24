@@ -123,6 +123,7 @@
 ### 🔧 Internal changes
 - Fixed the example Apache configuration for `compose-prod.yaml` to serve compiled assets itself and to pass websocket connections through to Rails (#8421)
 - Named the `compose-prod.yaml` project `markus-prod`, so its containers and volumes are separate from the development ones (#8421)
+- Fixed the production Docker image build failing at `assets:precompile`, by saving Bundler's `deployment` setting so that later commands find the installed gems (#8421)
 - Removed unused `core-js`, `regenerator-runtime` and `tslib` dependencies and their Babel polyfill plugins (#8419)
 - Replaced `react-keyed-file-browser` with a file browser built on the `Table` component (#8416)
 - Migrated the submissions table to `@tanstack/react-table` v8 (#8384)
