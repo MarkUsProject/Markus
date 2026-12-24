@@ -11,7 +11,6 @@
 @use 'flatpickr/dist/flatpickr.min';
 @use 'react-table/react-table';
 @use 'react-tabs/style/react-tabs';
-@use 'react-keyed-file-browser/dist/react-keyed-file-browser';
 
 // We create a copy of the vendored assets in the cookies_eu gem due to limitation of cssbundling-rails.
 // See https://github.com/rails/cssbundling-rails/issues/81.

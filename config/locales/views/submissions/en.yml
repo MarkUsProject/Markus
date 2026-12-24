@@ -94,6 +94,9 @@ en:
       client_time: 'commit:'
       collected: collected
       confirm_deletion: Confirm Deletion
+      files: Files
+      folder_name: Folder name
+      new_folder: New folder
       repository: Repository
       repository_name: 'Repository: %{repository}'
       revised_by: Revised By

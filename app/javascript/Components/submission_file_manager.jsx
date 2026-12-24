@@ -1,6 +1,6 @@
 import React from "react";
 import {createRoot} from "react-dom/client";
-import FileManager from "./markus_file_manager";
+import FileManager from "./file_manager/file_manager";
 import SubmissionFileUploadModal from "./Modals/submission_file_upload_modal";
 import SubmitUrlUploadModal from "./Modals/submission_url_submit_modal";
 import {FileViewer} from "./Result/file_viewer";
@@ -399,16 +399,10 @@ class SubmissionFileManager extends React.Component {
           onDeleteFile={this.props.readOnly ? undefined : this.handleDeleteFile}
           onCreateFiles={this.props.readOnly ? undefined : this.handleCreateFiles}
           onCreateFolder={this.props.readOnly ? undefined : this.handleCreateFolder}
-          onRenameFolder={
-            !this.props.readOnly && typeof this.handleCreateFolder === "function"
-              ? () => {}
-              : undefined
-          }
           onDeleteFolder={this.props.readOnly ? undefined : this.handleDeleteFolder}
           downloadAllURL={this.getDownloadAllURL()}
           onActionBarAddFileClick={this.props.readOnly ? undefined : this.openUploadModal}
           disableActions={{
-            rename: true,
             addFolder: !this.props.enableSubdirs,
             deleteFolder: !this.props.enableSubdirs,
           }}

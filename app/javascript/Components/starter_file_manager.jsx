@@ -1,6 +1,6 @@
 import React, {Fragment} from "react";
 import {createRoot} from "react-dom/client";
-import FileManager from "./markus_file_manager";
+import FileManager from "./file_manager/file_manager";
 import FileUploadModal from "./Modals/file_upload_modal";
 import ReactTable from "react-table";
 import {FontAwesomeIcon} from "@fortawesome/react-fontawesome";
@@ -240,17 +240,12 @@ class StarterFileManager extends React.Component {
                 onCreateFiles={this.handleCreateFiles}
                 onDeleteFile={this.handleDeleteFile}
                 onCreateFolder={this.handleCreateFolder}
-                onRenameFolder={
-                  typeof this.handleCreateFolder === "function" ? () => {} : undefined
-                }
                 onDeleteFolder={this.handleDeleteFolder}
                 onActionBarAddFileClick={this.openUploadModal}
                 downloadAllURL={Routes.download_files_course_starter_file_group_path(
                   this.props.course_id,
                   id
                 )}
-                disableActions={{rename: true}}
-                canFilter={false}
               />
               <button
                 aria-label={I18n.t("assignments.starter_file.aria_labels.action_button")}
@@ -643,19 +638,25 @@ class StarterFileFileUploadModal extends React.Component {
 }
 
 class StarterFileFileManager extends React.Component {
-  overridenProps = () => {
-    return {
-      onDeleteFile: (...args) => this.props.onDeleteFile(this.props.groupUploadTarget, ...args),
-      onCreateFolder: (...args) => this.props.onCreateFolder(this.props.groupUploadTarget, ...args),
-      onDeleteFolder: (...args) => this.props.onDeleteFolder(this.props.groupUploadTarget, ...args),
-      onCreateFiles: (...args) => this.props.onCreateFiles(this.props.groupUploadTarget, ...args),
-      onActionBarAddFileClick: (...args) =>
-        this.props.onActionBarAddFileClick(this.props.groupUploadTarget, ...args),
-    };
-  };
+  // Defined once per instance, so that FileManager gets the same functions on every render
+  onDeleteFile = (...args) => this.props.onDeleteFile(this.props.groupUploadTarget, ...args);
+  onCreateFolder = (...args) => this.props.onCreateFolder(this.props.groupUploadTarget, ...args);
+  onDeleteFolder = (...args) => this.props.onDeleteFolder(this.props.groupUploadTarget, ...args);
+  onCreateFiles = (...args) => this.props.onCreateFiles(this.props.groupUploadTarget, ...args);
+  onActionBarAddFileClick = (...args) =>
+    this.props.onActionBarAddFileClick(this.props.groupUploadTarget, ...args);
 
   render() {
-    return <FileManager {...{...this.props, ...this.overridenProps()}} />;
+    return (
+      <FileManager
+        {...this.props}
+        onDeleteFile={this.onDeleteFile}
+        onCreateFolder={this.onCreateFolder}
+        onDeleteFolder={this.onDeleteFolder}
+        onCreateFiles={this.onCreateFiles}
+        onActionBarAddFileClick={this.onActionBarAddFileClick}
+      />
+    );
   }
 }
 
