@@ -32,7 +32,7 @@ services:
       - app_data:/app/data/production
       - repos:/app/data/production/repos
       - log:/app/log
-      - assets:/app/public
+      - public:/app/public
     secrets:
       - source: markus.settings
         target: /app/config/settings.local.yml
@@ -89,7 +89,7 @@ services:
     ports:
       - '8080:80'
     volumes:
-      - assets:/assets/
+      - public:/public/
       - repos:/repos/
     depends_on:
       - rails
@@ -101,7 +101,7 @@ volumes:
   app_data:
   repos:
   log:
-  assets:
+  public:
   postgres:
   redis:
 
