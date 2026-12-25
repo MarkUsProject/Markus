@@ -784,12 +784,13 @@ class Assignment < Assessment
     end.to_json
   end
 
-  # Generate a CSV summary of the test results associated with an assignment, with one row per group.
-  # Takes the same keyword options as summary_test_results.
-  def summary_test_result_csv(**options)
+  # Generate a CSV summary of the latest test results associated with an assignment, with one row per group.
+  # Always uses the latest test run for each group, since each row can only hold one test run.
+  # Takes the student_run and instructor_run options of summary_test_results.
+  def summary_test_result_csv(student_run: false, instructor_run: true)
     results = {}
     headers = Set.new
-    summary_test_results = self.summary_test_results(**options).as_json
+    summary_test_results = self.summary_test_results(latest: true, student_run:, instructor_run:).as_json
 
     summary_test_results.each do |test_result|
       header = "#{test_result['name']}:#{test_result['test_result_name']}"

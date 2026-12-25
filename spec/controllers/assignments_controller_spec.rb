@@ -205,6 +205,17 @@ describe AssignmentsController do
       end
     end
 
+    context 'when latest is false and file_format is csv' do
+      before { download(file_format: 'csv', latest: 'false') }
+
+      it_behaves_like 'a zip file download'
+
+      it 'contains the test results of the latest test runs' do
+        expect(zip_entries["#{basename}.csv"])
+          .to eq assignment.summary_test_result_csv(**model_options.except(:latest))
+      end
+    end
+
     context 'when file_format is csv' do
       let(:csv_results) { CSV.parse(zip_entries["#{basename}.csv"], headers: true) }
 

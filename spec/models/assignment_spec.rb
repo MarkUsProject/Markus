@@ -2699,6 +2699,14 @@ describe Assignment do
 
       expect(csv).to eq([[nil, 'test:case'], [' @group', ' -statusvalue']])
     end
+
+    it 'always uses the latest test runs, with the given run by options' do
+      expect(assignment).to receive(:summary_test_results)
+        .with(latest: true, student_run: true, instructor_run: false)
+        .and_return([])
+
+      assignment.summary_test_result_csv(student_run: true, instructor_run: false)
+    end
   end
 
   describe '#import_marks_from_csv' do

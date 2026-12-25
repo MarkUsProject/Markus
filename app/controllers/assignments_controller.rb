@@ -289,10 +289,9 @@ class AssignmentsController < ApplicationController
       instructor_run: params[:instructor_run] == 'true'
     }
 
-    # The results are always sent in a zip file; file_format only chooses the format of the file inside it.
     file_format = params[:file_format] == 'csv' ? 'csv' : 'json'
     data = if file_format == 'csv'
-             @assignment.summary_test_result_csv(**options)
+             @assignment.summary_test_result_csv(**options.except(:latest))
            else
              @assignment.summary_test_result_json(**options)
            end
