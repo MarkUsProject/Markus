@@ -42,6 +42,10 @@ module.exports = {
             loader: "sass-loader",
             options: {
               sassOptions: {
+                // Never emit a byte-order mark (or @charset). In compressed (production) output, Sass starts files
+                // with non-ASCII characters with a byte-order mark, and css-loader places plain CSS imports before
+                // the Sass output, so the mark lands mid-file and invalidates the rule that follows it.
+                charset: false,
                 // Mirror the --load-path flags previously used by the standalone sass watcher,
                 // so @use paths in SCSS entrypoints resolve the same way.
                 loadPaths: [
