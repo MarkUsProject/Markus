@@ -1,4 +1,4 @@
-import {render, screen, waitFor} from "@testing-library/react";
+import {act, createEvent, fireEvent, render, screen, waitFor} from "@testing-library/react";
 import {TextViewer} from "../Result/text_viewer";
 import fetchMock from "jest-fetch-mock";
 import userEvent from "@testing-library/user-event";
@@ -83,6 +83,22 @@ describe("TextViewer", () => {
         expect(iframe).toHaveAttribute("srcdoc", "<html><p>HTML</p></html>");
       });
     });
+  });
+
+  it("should not follow the toolbar links, which would scroll the page to the top", async () => {
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: {writeText: jest.fn().mockResolvedValue()},
+    });
+    render(<TextViewer {...props} content="copied" />);
+
+    for (const label of [I18n.t("results.copy_text"), "+A", "-A"]) {
+      const link = screen.getByText(label);
+      const click = createEvent.click(link);
+      await act(async () => fireEvent(link, click));
+      expect(click.defaultPrevented).toBe(true);
+    }
+    expect(navigator.clipboard.writeText).toHaveBeenCalledWith("copied");
   });
 
   it("should save font size to localStorage when font size change", async () => {

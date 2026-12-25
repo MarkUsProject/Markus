@@ -246,7 +246,8 @@ export class TextViewer extends React.PureComponent {
     );
   };
 
-  change_font_size = delta => {
+  change_font_size = (event, delta) => {
+    event.preventDefault();
     let font_size = Math.max(this.state.font_size + delta, 0.25);
     this.setState({font_size: font_size});
     localStorage.setItem("text_viewer_font_size", font_size);
@@ -301,7 +302,8 @@ export class TextViewer extends React.PureComponent {
     }
   };
 
-  copyToClipboard = () => {
+  copyToClipboard = event => {
+    event.preventDefault();
     const content = this.getContent();
 
     // Prevents from copying `null` or `undefined` to the clipboard. An empty string is ok to copy.
@@ -335,10 +337,10 @@ export class TextViewer extends React.PureComponent {
                   {this.state.copy_success ? "✔ " : ""}
                   {I18n.t("results.copy_text")}
                 </a>
-                <a href="#" onClick={() => this.change_font_size(0.25)}>
+                <a href="#" onClick={event => this.change_font_size(event, 0.25)}>
                   +A
                 </a>
-                <a href="#" onClick={() => this.change_font_size(-0.25)}>
+                <a href="#" onClick={event => this.change_font_size(event, -0.25)}>
                   -A
                 </a>
               </React.Fragment>
