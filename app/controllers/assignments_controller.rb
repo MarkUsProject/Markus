@@ -283,16 +283,19 @@ class AssignmentsController < ApplicationController
   def download_test_results
     @assignment = record
 
-    test_results = SummaryTestResultsHelper::SummaryTestResults.fetch(
-      test_groups: @assignment.test_groups,
+    options = {
       latest: params[:latest] == 'true',
       student_run: params[:student_run] == 'true',
       instructor_run: params[:instructor_run] == 'true'
-    )
+    }
 
     # The results are always sent in a zip file; file_format only chooses the format of the file inside it.
     file_format = params[:file_format] == 'csv' ? 'csv' : 'json'
-    data = file_format == 'csv' ? test_results.as_csv : test_results.as_json
+    data = if file_format == 'csv'
+             @assignment.summary_test_result_csv(**options)
+           else
+             @assignment.summary_test_result_json(**options)
+           end
     basename = "#{@assignment.short_identifier}_test_results"
 
     zip_data = Zip::OutputStream.write_buffer do |zip|

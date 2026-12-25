@@ -107,7 +107,8 @@ describe AssignmentsController do
   describe '#download_test_results' do
     let(:user) { create(:instructor) }
     let(:assignment) { create(:assignment_with_criteria_and_test_results) }
-    let(:options) { { latest: 'true', student_run: 'true', instructor_run: 'false' } }
+    let(:options) { { latest: 'true', student_run: 'false', instructor_run: 'true' } }
+    let(:model_options) { { latest: true, student_run: false, instructor_run: true } }
     let(:basename) { "#{assignment.short_identifier}_test_results" }
 
     # Returns a hash mapping each file name in the downloaded zip file to its contents
@@ -125,12 +126,6 @@ describe AssignmentsController do
       params = { course_id: user.course.id, id: assignment.id, **options, **extra }
       params[:file_format] = file_format unless file_format.nil?
       get_as user, :download_test_results, params: params, format: format
-    end
-
-    def expected_results(latest: true, student_run: true, instructor_run: false)
-      SummaryTestResultsHelper::SummaryTestResults.fetch(
-        test_groups: assignment.test_groups, latest:, student_run:, instructor_run:
-      )
     end
 
     shared_examples 'a zip file download' do
@@ -162,7 +157,8 @@ describe AssignmentsController do
       end
 
       it 'contains the test results for the selected options' do
-        expect(JSON.parse(zip_entries["#{basename}.json"])).to eq JSON.parse(expected_results.as_json)
+        expected = JSON.parse(assignment.summary_test_result_json(**model_options))
+        expect(JSON.parse(zip_entries["#{basename}.json"])).to eq expected
       end
 
       it 'contains each test result with its group name, test name and status' do
@@ -205,7 +201,7 @@ describe AssignmentsController do
 
       it 'contains the test results of all test runs' do
         expect(JSON.parse(zip_entries["#{basename}.json"]))
-          .to eq JSON.parse(expected_results(latest: false).as_json)
+          .to eq JSON.parse(assignment.summary_test_result_json(**model_options, latest: false))
       end
     end
 
@@ -227,7 +223,7 @@ describe AssignmentsController do
 
       it 'returns the correct csv headers' do
         headers = Set.new(csv_results.headers.drop(1)).sort
-        expected_results.instance_variable_get(:@test_results).each do |result|
+        assignment.summary_test_results(**model_options).each do |result|
           expect(headers.include?("#{result['name']}:#{result['test_result_name']}")).to be true
         end
       end
