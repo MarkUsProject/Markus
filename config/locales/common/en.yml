@@ -18,9 +18,14 @@ en:
     invalid_path: Invalid path provided.
     invalid_zip_entry: 'Invalid zip entry name: %{entry_name}'
   file: File
+  file_format: File format
   filter_by: Filter by %{name}
   forbidden: Forbidden
+  format:
+    csv: CSV
+    json: JSON
   help: Help
+  latest: Latest
   lti:
     config_error: Error configuring LTI.
     course_creation_denied: Course Creation Not Allowed

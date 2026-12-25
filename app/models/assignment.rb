@@ -734,50 +734,69 @@ class Assignment < Assessment
       ltiDeployments: lti_deployments }
   end
 
-  # Generates the summary of the most test results associated with an assignment.
-  def summary_test_results(group_names = nil)
-    latest_test_run_by_grouping = TestRun.group('grouping_id').select('MAX(created_at) as test_runs_created_at',
-                                                                      'grouping_id')
-                                         .where.not(submission_id: nil)
-                                         .to_sql
+  # Generates the summary of the test results associated with an assignment.
+  #
+  # group_names: if present, only the test results of groups with these names are included.
+  # latest: if true, only the latest of the selected test runs for each grouping is included.
+  # student_run, instructor_run: whether to include test runs by students and by instructors/TAs.
+  #   If both or neither are true, test runs by anyone are included.
+  def summary_test_results(group_names = nil, latest: true, student_run: false, instructor_run: true)
+    test_runs = TestRun.all
+    test_runs = test_runs.student_run if student_run && !instructor_run
+    test_runs = test_runs.instructor_run if instructor_run && !student_run
 
-    latest_test_runs = TestRun
-                       .joins(grouping: :group)
-                       .joins("INNER JOIN (#{latest_test_run_by_grouping}) latest_test_run_by_grouping \
+    if latest
+      latest_test_run_by_grouping = test_runs.group('test_runs.grouping_id')
+                                             .select('MAX(test_runs.created_at) as test_runs_created_at',
+                                                     'test_runs.grouping_id')
+                                             .to_sql
+      test_runs = test_runs.joins("INNER JOIN (#{latest_test_run_by_grouping}) latest_test_run_by_grouping \
             ON latest_test_run_by_grouping.grouping_id = test_runs.grouping_id \
             AND latest_test_run_by_grouping.test_runs_created_at = test_runs.created_at")
-                       .select('id', 'test_runs.grouping_id', 'groups.group_name')
-                       .to_sql
+    end
+
+    selected_test_runs = test_runs.joins(grouping: :group)
+                                  .select('test_runs.id', 'test_runs.created_at', 'test_runs.grouping_id',
+                                          'groups.group_name')
+                                  .to_sql
 
     query = self.test_groups.joins(test_group_results: :test_results)
-                .joins("INNER JOIN (#{latest_test_runs}) latest_test_runs \
-              ON test_group_results.test_run_id = latest_test_runs.id")
+                .joins("INNER JOIN (#{selected_test_runs}) selected_test_runs \
+              ON test_group_results.test_run_id = selected_test_runs.id")
 
     # Optionally - filters specific groups if provided
-    query = query.where('latest_test_runs.group_name': group_names) if group_names.present?
+    query = query.where('selected_test_runs.group_name': group_names) if group_names.present?
 
     query.select('test_groups.name',
                  'test_groups.id as test_groups_id',
-                 'latest_test_runs.group_name',
+                 'selected_test_runs.group_name',
+                 'selected_test_runs.id as test_run_id',
+                 'selected_test_runs.created_at as test_run_created_at',
                  'test_results.name as test_result_name',
                  'test_results.status',
                  'test_results.marks_earned',
                  'test_results.marks_total',
                  :output, :extra_info, :error_type)
+         .order('selected_test_runs.group_name', 'test_groups.name', 'selected_test_runs.created_at',
+                'selected_test_runs.id', 'test_results.position')
   end
 
-  # Generate a JSON summary of the most recent test results associated with an assignment.
-  def summary_test_result_json
-    self.summary_test_results.group_by(&:group_name).transform_values do |grouping|
+  # Generate a JSON summary of the test results associated with an assignment.
+  # Takes the same keyword options as summary_test_results.
+  def summary_test_result_json(**options)
+    self.summary_test_results(**options).group_by(&:group_name).transform_values do |grouping|
       grouping.group_by(&:name)
     end.to_json
   end
 
-  # Generate a CSV summary of the most recent test results associated with an assignment.
-  def summary_test_result_csv
+  # Generate a CSV summary of the latest test results associated with an assignment, with one row per group.
+  # Always uses the latest test run for each group, since each row can only hold one test run.
+  # Takes the student_run and instructor_run options of summary_test_results.
+  def summary_test_result_csv(student_run: false, instructor_run: true)
     results = {}
+    test_runs = {}
     headers = Set.new
-    summary_test_results = self.summary_test_results.as_json
+    summary_test_results = self.summary_test_results(latest: true, student_run:, instructor_run:).as_json
 
     summary_test_results.each do |test_result|
       header = "#{test_result['name']}:#{test_result['test_result_name']}"
@@ -787,13 +806,15 @@ class Assignment < Assessment
       else
         results[test_result['group_name']] = { header => test_result['status'] }
       end
+      test_runs[test_result['group_name']] = [test_result['test_run_id'], test_result['test_run_created_at']]
 
       headers << header
     end
     headers = headers.sort
 
-    MarkusCsv.generate(results.sort_by(&:first), [[nil, *headers]]) do |(group_name, _test_group)|
-      row = [group_name]
+    MarkusCsv.generate(results.sort_by(&:first),
+                       [[nil, 'test_run_id', 'test_run_created_at', *headers]]) do |(group_name, _test_group)|
+      row = [group_name, *test_runs[group_name]]
 
       headers.each do |header|
         if results[group_name].key?(header)

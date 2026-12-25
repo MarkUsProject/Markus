@@ -2248,6 +2248,8 @@ describe Assignment do
                            test_result_name
                            test_groups_id
                            group_name
+                           test_run_id
+                           test_run_created_at
                            status
                            extra_info
                            error_type
@@ -2272,6 +2274,73 @@ describe Assignment do
         summary_test_results = JSON.parse(assignment.summary_test_result_json)
         summary_test_results.map do |_group_name, group|
           expect(group.count).to eq 1
+        end
+      end
+
+      it 'returns results from more than one test group for each group when latest is false' do
+        summary_test_results = JSON.parse(assignment.summary_test_result_json(latest: false))
+        expect(summary_test_results.size).to eq 3
+        summary_test_results.map do |_group_name, group|
+          expect(group.count).to be > 1
+        end
+      end
+
+      it 'identifies the test run of each result, in the order the test runs were created, when latest is false' do
+        summary_test_results = JSON.parse(assignment.summary_test_result_json(latest: false))
+        summary_test_results.each_value do |group|
+          group.each_value do |test_group|
+            expect(test_group.pluck('test_run_id').uniq.size).to eq 5
+            created_at = test_group.map { |test_result| Time.zone.parse(test_result['test_run_created_at']) }
+            expect(created_at).to eq created_at.sort
+          end
+        end
+      end
+
+      it 'returns only the results of the given groups' do
+        group_name = assignment.groupings.first.group.group_name
+        expect(assignment.summary_test_results([group_name]).map(&:group_name).uniq).to eq [group_name]
+      end
+
+      context 'when a student has run tests after the instructor test runs' do
+        let(:grouping) { assignment.groupings.first }
+        let(:group_name) { grouping.group.group_name }
+
+        before do
+          test_run = create(:student_test_run, grouping: grouping, role: grouping.inviter, submission: nil)
+          test_group_result = create(:test_group_result, test_run: test_run, test_group: assignment.test_groups.first)
+          create(:test_result, test_group_result: test_group_result, name: 'student test')
+        end
+
+        def test_result_names(**options)
+          assignment.summary_test_results([group_name], **options).map(&:test_result_name)
+        end
+
+        it 'excludes the student test run by default' do
+          expect(test_result_names).not_to include 'student test'
+        end
+
+        it 'returns only the latest student test run when student_run is true' do
+          expect(test_result_names(student_run: true, instructor_run: false)).to eq ['student test']
+        end
+
+        it 'returns the latest test run by anyone when both student_run and instructor_run are true' do
+          expect(test_result_names(student_run: true, instructor_run: true)).to eq ['student test']
+        end
+
+        it 'returns the latest test run by anyone when neither student_run nor instructor_run is true' do
+          expect(test_result_names(student_run: false, instructor_run: false)).to eq ['student test']
+        end
+
+        it 'returns all instructor test runs when latest is false' do
+          names = test_result_names(latest: false)
+          expect(names).not_to include 'student test'
+          expect(names.size).to eq 15
+        end
+
+        it 'returns all test runs by anyone when latest is false and both are true' do
+          names = test_result_names(latest: false, student_run: true, instructor_run: true)
+          expect(names).to include 'student test'
+          expect(names.size).to eq 16
         end
       end
     end
@@ -2651,7 +2720,16 @@ describe Assignment do
 
       csv = CSV.parse(assignment.summary_test_result_csv)
 
-      expect(csv).to eq([[nil, 'test:case'], [' @group', ' -statusvalue']])
+      expect(csv).to eq([[nil, 'test_run_id', 'test_run_created_at', 'test:case'],
+                         [' @group', nil, nil, ' -statusvalue']])
+    end
+
+    it 'always uses the latest test runs, with the given run by options' do
+      expect(assignment).to receive(:summary_test_results)
+        .with(latest: true, student_run: true, instructor_run: false)
+        .and_return([])
+
+      assignment.summary_test_result_csv(student_run: true, instructor_run: false)
     end
   end
 
