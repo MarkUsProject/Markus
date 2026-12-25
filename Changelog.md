@@ -84,6 +84,7 @@
 - Added additional details to the account settings and renamed the Settings dropdown to Account (#8207)
 
 ### 🐛 Bug fixes
+- Fixed the page scrolling to the top when copying a file's text or changing its font size in the text viewer (#8425)
 - Fixed MarkUs theme colours and fonts not applying in production builds, caused by a byte-order mark in the middle of the compiled `application.css` (#8423)
 - Stopped repeating the name of a group's only member in the submissions table when the group has that name (#8384)
 - Fixed a Content Security Policy violation when dragging to reorder criteria, annotation categories and annotation texts (#8383)
