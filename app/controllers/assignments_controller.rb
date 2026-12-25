@@ -283,10 +283,11 @@ class AssignmentsController < ApplicationController
   def download_test_results
     @assignment = record
 
+    # Defaults match the download test results modal: the latest instructor test runs
     options = {
-      latest: params[:latest] == 'true',
-      student_run: params[:student_run] == 'true',
-      instructor_run: params[:instructor_run] == 'true'
+      latest: params.fetch(:latest, 'true') == 'true',
+      student_run: params.fetch(:student_run, 'false') == 'true',
+      instructor_run: params.fetch(:instructor_run, 'true') == 'true'
     }
 
     file_format = params[:file_format] == 'csv' ? 'csv' : 'json'

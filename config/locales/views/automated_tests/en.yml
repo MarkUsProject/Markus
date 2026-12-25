@@ -15,7 +15,7 @@ en:
       instructors_and_student_tests: Only display test output to students for student-run tests
       instructors_and_students: Always display test output to students
     display_output_title: Display test output to students?
-    download_test_results_description: Download the results of this assignment's automated tests. You may select whether to download instructor-run or student-run tests, whether to include every test run or only the latest run per submission, and the file format.
+    download_test_results_description: Download the results of this assignment's automated tests. You may select whether to download instructor-run or student-run tests, whether to include every test run or only the latest run per student/group, and the file format.
     errors:
       settings_invalid: There is an error in your autotest configuration. Please check the settings below carefully.
     files: Test Files

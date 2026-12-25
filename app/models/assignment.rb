@@ -756,7 +756,8 @@ class Assignment < Assessment
     end
 
     selected_test_runs = test_runs.joins(grouping: :group)
-                                  .select('test_runs.id', 'test_runs.grouping_id', 'groups.group_name')
+                                  .select('test_runs.id', 'test_runs.created_at', 'test_runs.grouping_id',
+                                          'groups.group_name')
                                   .to_sql
 
     query = self.test_groups.joins(test_group_results: :test_results)
@@ -769,11 +770,15 @@ class Assignment < Assessment
     query.select('test_groups.name',
                  'test_groups.id as test_groups_id',
                  'selected_test_runs.group_name',
+                 'selected_test_runs.id as test_run_id',
+                 'selected_test_runs.created_at as test_run_created_at',
                  'test_results.name as test_result_name',
                  'test_results.status',
                  'test_results.marks_earned',
                  'test_results.marks_total',
                  :output, :extra_info, :error_type)
+         .order('selected_test_runs.group_name', 'test_groups.name', 'selected_test_runs.created_at',
+                'selected_test_runs.id', 'test_results.position')
   end
 
   # Generate a JSON summary of the test results associated with an assignment.
@@ -789,6 +794,7 @@ class Assignment < Assessment
   # Takes the student_run and instructor_run options of summary_test_results.
   def summary_test_result_csv(student_run: false, instructor_run: true)
     results = {}
+    test_runs = {}
     headers = Set.new
     summary_test_results = self.summary_test_results(latest: true, student_run:, instructor_run:).as_json
 
@@ -800,13 +806,15 @@ class Assignment < Assessment
       else
         results[test_result['group_name']] = { header => test_result['status'] }
       end
+      test_runs[test_result['group_name']] = [test_result['test_run_id'], test_result['test_run_created_at']]
 
       headers << header
     end
     headers = headers.sort
 
-    MarkusCsv.generate(results.sort_by(&:first), [[nil, *headers]]) do |(group_name, _test_group)|
-      row = [group_name]
+    MarkusCsv.generate(results.sort_by(&:first),
+                       [[nil, 'test_run_id', 'test_run_created_at', *headers]]) do |(group_name, _test_group)|
+      row = [group_name, *test_runs[group_name]]
 
       headers.each do |header|
         if results[group_name].key?(header)

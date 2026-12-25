@@ -194,6 +194,19 @@ describe AssignmentsController do
       end
     end
 
+    context 'when the test run options are not given' do
+      before do
+        get_as user, :download_test_results, params: { course_id: user.course.id, id: assignment.id }, format: 'zip'
+      end
+
+      it_behaves_like 'a zip file download'
+
+      it 'contains the latest instructor test results, as the modal does by default' do
+        expected = JSON.parse(assignment.summary_test_result_json(**model_options))
+        expect(JSON.parse(zip_entries["#{basename}.json"])).to eq expected
+      end
+    end
+
     context 'when latest is false' do
       before { download(file_format: 'json', latest: 'false') }
 
@@ -229,7 +242,15 @@ describe AssignmentsController do
 
       it 'returns the most recent test results of the correct size' do
         expect(csv_results.to_a.size).to eq 4
-        expect(csv_results.headers.length).to eq 4
+        expect(csv_results.headers.length).to eq 6
+      end
+
+      it 'contains the latest test run of each group' do
+        expected = assignment.summary_test_results(**model_options).to_h do |result|
+          [result.group_name, [result.test_run_id.to_s, result.test_run_created_at.as_json]]
+        end
+        actual = csv_results.to_h { |row| [row[0], [row['test_run_id'], row['test_run_created_at']]] }
+        expect(actual).to eq expected
       end
 
       it 'returns the correct csv headers' do
@@ -240,7 +261,7 @@ describe AssignmentsController do
       end
 
       it 'returns the correct csv headers in the correct order' do
-        headers = csv_results.headers.drop(1)
+        headers = csv_results.headers.drop(3)
         expect(headers).to eq headers.sort
       end
 
@@ -255,12 +276,16 @@ describe AssignmentsController do
         let(:expected_csv_file) { fixture_file_upload('assignments/most_recent_test_results.csv', 'text/csv') }
         let(:expected_csv_results) { CSV.parse(expected_csv_file, headers: true) }
 
+        # The test run columns differ between runs, so they are not in the fixture file
+        let(:test_run_headers) { %w[test_run_id test_run_created_at] }
+
         it 'returns the correct headers' do
-          expect(expected_csv_results.headers).to match_array(csv_results.headers)
+          expect(expected_csv_results.headers + test_run_headers).to match_array(csv_results.headers)
         end
 
         it 'returns the correct results' do
-          expect(expected_csv_results.map(&:to_h)).to match_array(csv_results.map(&:to_h))
+          expect(expected_csv_results.map(&:to_h))
+            .to match_array(csv_results.map { |row| row.to_h.except(*test_run_headers) })
         end
       end
     end

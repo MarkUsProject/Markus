@@ -55,7 +55,7 @@
 - Removed the `localhost:3000` defaults for `rails.action_mailer.default_url_options`, `rails.action_mailer.asset_host` and `rails.action_controller.default_url_options`; a server that sends emails or uses LTI sets these to its own address in its settings, and the Rails Performance dashboard links now always use the request's host (#8420)
 
 ### ✨ New features and improvements
-- Added more download options to automated test result summaries (#7599)
+- Added more download options to automated test result summaries and changed download to always return a zip file (#7599)
 - Reduced the size of the inlined Open Sans fonts by using `@fontsource-variable/open-sans` and including only its Latin and Latin Extended subsets (#8377)
 - Made precompiled CSS independent of the relative URL root, by inlining CSS images and fonts (#8371)
 - Added start and end date fields as columns in the admin course list (#8327)

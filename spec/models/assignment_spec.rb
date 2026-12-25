@@ -2248,6 +2248,8 @@ describe Assignment do
                            test_result_name
                            test_groups_id
                            group_name
+                           test_run_id
+                           test_run_created_at
                            status
                            extra_info
                            error_type
@@ -2280,6 +2282,17 @@ describe Assignment do
         expect(summary_test_results.size).to eq 3
         summary_test_results.map do |_group_name, group|
           expect(group.count).to be > 1
+        end
+      end
+
+      it 'identifies the test run of each result, in the order the test runs were created, when latest is false' do
+        summary_test_results = JSON.parse(assignment.summary_test_result_json(latest: false))
+        summary_test_results.each_value do |group|
+          group.each_value do |test_group|
+            expect(test_group.pluck('test_run_id').uniq.size).to eq 5
+            created_at = test_group.map { |test_result| Time.zone.parse(test_result['test_run_created_at']) }
+            expect(created_at).to eq created_at.sort
+          end
         end
       end
 
@@ -2707,7 +2720,8 @@ describe Assignment do
 
       csv = CSV.parse(assignment.summary_test_result_csv)
 
-      expect(csv).to eq([[nil, 'test:case'], [' @group', ' -statusvalue']])
+      expect(csv).to eq([[nil, 'test_run_id', 'test_run_created_at', 'test:case'],
+                         [' @group', nil, nil, ' -statusvalue']])
     end
 
     it 'always uses the latest test runs, with the given run by options' do
