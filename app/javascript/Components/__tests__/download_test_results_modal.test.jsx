@@ -6,6 +6,12 @@ import {beforeEach, describe, expect, it} from "@jest/globals";
 describe("DownloadTestResultsModal", () => {
   let props;
 
+  const runBySelect = () => screen.getByLabelText(I18n.t("activerecord.attributes.test_run.user"));
+  const latestSelect = () => screen.getByLabelText(I18n.t("automated_tests.test_run_time"));
+  const formatSelect = () => screen.getByLabelText(I18n.t("file_format"));
+  const form = () => screen.getByDisplayValue(I18n.t("download")).closest("form");
+  const formParams = () => new URLSearchParams(new FormData(form()));
+
   beforeEach(() => {
     props = {
       isOpen: true,
@@ -13,218 +19,119 @@ describe("DownloadTestResultsModal", () => {
       course_id: 1,
       assignment_id: 2,
     };
+    render(<DownloadTestResultsModal {...props} />);
   });
 
   describe("Initial state", () => {
-    it("should render the modal with correct title", () => {
-      render(<DownloadTestResultsModal {...props} />);
+    it("should render the title and description", () => {
       expect(
         screen.getByText(
           I18n.t("download_the", {item: I18n.t("activerecord.models.test_result.other")})
         )
       ).toBeInTheDocument();
-    });
-
-    it("should render all radio button options", () => {
-      render(<DownloadTestResultsModal {...props} />);
-
-      expect(screen.getByLabelText(I18n.t("anyone"))).toBeInTheDocument();
-      expect(screen.getByLabelText(I18n.t("activerecord.models.student.one"))).toBeInTheDocument();
       expect(
-        screen.getByLabelText(I18n.t("activerecord.models.instructor.one"))
+        screen.getByText(I18n.t("automated_tests.download_test_results_description"))
       ).toBeInTheDocument();
+    });
 
-      expect(screen.getByLabelText(I18n.t("all"))).toBeInTheDocument();
-      expect(screen.getByLabelText(I18n.t("latest"))).toBeInTheDocument();
+    it("should default to the latest instructor test runs in JSON format", () => {
+      expect(runBySelect()).toHaveValue("instructor");
+      expect(latestSelect()).toHaveValue("true");
+      expect(formatSelect()).toHaveValue("json");
+    });
 
-      expect(screen.getByLabelText(I18n.t("format.json"))).toBeInTheDocument();
-      expect(screen.getByLabelText(I18n.t("format.csv"))).toBeInTheDocument();
-      expect(screen.getByLabelText(I18n.t("format.zip"))).toBeInTheDocument();
+    it("should submit a GET request to the ZIP download path", () => {
+      expect(form()).toHaveAttribute("method", "get");
+      expect(form().getAttribute("action")).toEqual(
+        Routes.download_test_results_course_assignment_path(1, 2, {format: "zip"})
+      );
     });
   });
 
-  describe("Run by radio selection", () => {
-    it("should update state when Student is selected", () => {
-      render(<DownloadTestResultsModal {...props} />);
+  describe("Run by selection", () => {
+    it.each([
+      ["all", "true", "true"],
+      ["student", "true", "false"],
+      ["instructor", "false", "true"],
+    ])(
+      "should send the %s selection as student_run and instructor_run",
+      (value, studentRun, instructorRun) => {
+        fireEvent.change(runBySelect(), {target: {value}});
 
-      const studentRadio = screen.getByLabelText(I18n.t("activerecord.models.student.one"));
-      fireEvent.click(studentRadio);
+        expect(formParams().get("student_run")).toEqual(studentRun);
+        expect(formParams().get("instructor_run")).toEqual(instructorRun);
+      }
+    );
+  });
 
-      expect(studentRadio).toBeChecked();
-      expect(screen.getByLabelText(I18n.t("anyone"))).not.toBeChecked();
-      expect(screen.getByLabelText(I18n.t("activerecord.models.instructor.one"))).not.toBeChecked();
-    });
+  describe("Test run time selection", () => {
+    it.each([
+      ["false", "false"],
+      ["true", "true"],
+    ])("should send latest=%s", (value, expected) => {
+      fireEvent.change(latestSelect(), {target: {value}});
 
-    it("should update state when Instructor is selected", () => {
-      render(<DownloadTestResultsModal {...props} />);
-
-      const instructorRadio = screen.getByLabelText(I18n.t("activerecord.models.instructor.one"));
-      fireEvent.click(instructorRadio);
-
-      expect(instructorRadio).toBeChecked();
-      expect(screen.getByLabelText(I18n.t("anyone"))).not.toBeChecked();
-      expect(screen.getByLabelText(I18n.t("activerecord.models.student.one"))).not.toBeChecked();
-    });
-
-    it("should allow switching back to Anyone", () => {
-      render(<DownloadTestResultsModal {...props} />);
-
-      const studentRadio = screen.getByLabelText(I18n.t("activerecord.models.student.one"));
-      fireEvent.click(studentRadio);
-      expect(studentRadio).toBeChecked();
-
-      const anyoneRadio = screen.getByLabelText(I18n.t("anyone"));
-      fireEvent.click(anyoneRadio);
-      expect(anyoneRadio).toBeChecked();
-      expect(studentRadio).not.toBeChecked();
+      expect(formParams().get("latest")).toEqual(expected);
     });
   });
 
-  describe("Type radio selection", () => {
-    it("should update state when Latest is selected", () => {
-      render(<DownloadTestResultsModal {...props} />);
+  describe("File format selection", () => {
+    it.each(["json", "csv"])(
+      "should send file_format=%s and still submit to the ZIP download path",
+      format => {
+        fireEvent.change(formatSelect(), {target: {value: format}});
 
-      const latestRadio = screen.getByLabelText(I18n.t("latest"));
-      fireEvent.click(latestRadio);
+        expect(formParams().get("file_format")).toEqual(format);
+        expect(form().getAttribute("action")).toEqual(
+          Routes.download_test_results_course_assignment_path(1, 2, {format: "zip"})
+        );
+      }
+    );
 
-      expect(latestRadio).toBeChecked();
-      expect(screen.getByLabelText(I18n.t("all"))).not.toBeChecked();
+    it("should only offer JSON and CSV", () => {
+      const options = Array.from(formatSelect().options).map(option => option.value);
+      expect(options).toEqual(["json", "csv"]);
     });
 
-    it("should switch back to All when selected", () => {
-      render(<DownloadTestResultsModal {...props} />);
+    it("should disable CSV when all test runs are selected", () => {
+      fireEvent.change(latestSelect(), {target: {value: "false"}});
 
-      const latestRadio = screen.getByLabelText(I18n.t("latest"));
-      fireEvent.click(latestRadio);
-      expect(latestRadio).toBeChecked();
-
-      const allRadio = screen.getByLabelText(I18n.t("all"));
-      fireEvent.click(allRadio);
-      expect(allRadio).toBeChecked();
-      expect(latestRadio).not.toBeChecked();
-    });
-  });
-
-  describe("format radio selection", () => {
-    it("should update state when CSV is selected", () => {
-      render(<DownloadTestResultsModal {...props} />);
-
-      const csvRadio = screen.getByLabelText(I18n.t("format.csv"));
-      fireEvent.click(csvRadio);
-
-      expect(csvRadio).toBeChecked();
-      expect(screen.getByLabelText(I18n.t("format.json"))).not.toBeChecked();
+      expect(screen.getByRole("option", {name: I18n.t("format.csv"), hidden: true})).toBeDisabled();
     });
 
-    it("should switch back to JSON when selected", () => {
-      render(<DownloadTestResultsModal {...props} />);
-
-      const csvRadio = screen.getByLabelText(I18n.t("format.csv"));
-      fireEvent.click(csvRadio);
-      expect(csvRadio).toBeChecked();
-
-      const jsonRadio = screen.getByLabelText(I18n.t("format.json"));
-      fireEvent.click(jsonRadio);
-      expect(jsonRadio).toBeChecked();
-      expect(csvRadio).not.toBeChecked();
+    it("should enable CSV when the latest test runs are selected", () => {
+      expect(
+        screen.getByRole("option", {name: I18n.t("format.csv"), hidden: true})
+      ).not.toBeDisabled();
     });
 
-    it("should enable CSV when Latest type is selected", () => {
-      render(<DownloadTestResultsModal {...props} />);
+    it("should switch from CSV to JSON when all test runs are selected", () => {
+      fireEvent.change(formatSelect(), {target: {value: "csv"}});
+      fireEvent.change(latestSelect(), {target: {value: "false"}});
 
-      const latestRadio = screen.getByLabelText(I18n.t("latest"));
-      fireEvent.click(latestRadio);
-
-      const csvRadio = screen.getByLabelText(I18n.t("format.csv"));
-      expect(csvRadio).not.toBeDisabled();
+      expect(formatSelect()).toHaveValue("json");
     });
   });
 
   describe("Modal interaction", () => {
     it("should call onRequestClose when Cancel is clicked", () => {
-      render(<DownloadTestResultsModal {...props} />);
-
-      const cancelButton = screen.getByDisplayValue(I18n.t("cancel"));
-      fireEvent.click(cancelButton);
+      fireEvent.click(screen.getByDisplayValue(I18n.t("cancel")));
 
       expect(props.onRequestClose).toHaveBeenCalled();
     });
 
-    it("should call onRequestClose when Download is clicked", () => {
-      render(<DownloadTestResultsModal {...props} />);
+    it("should call onRequestClose only after the form submission has started", () => {
+      jest.useFakeTimers();
+      try {
+        fireEvent.submit(form());
+        // Closing during the submit event would remove the form and cancel the submission
+        expect(props.onRequestClose).not.toHaveBeenCalled();
 
-      const downloadButton = screen.getByText(I18n.t("download"));
-      fireEvent.click(downloadButton);
-
-      expect(props.onRequestClose).toHaveBeenCalled();
-    });
-
-    it("should handle multiple radio selections correctly", () => {
-      render(<DownloadTestResultsModal {...props} />);
-
-      fireEvent.click(screen.getByLabelText(I18n.t("activerecord.models.student.one")));
-      fireEvent.click(screen.getByLabelText(I18n.t("latest")));
-      fireEvent.click(screen.getByLabelText(I18n.t("format.csv")));
-
-      expect(screen.getByLabelText(I18n.t("activerecord.models.student.one"))).toBeChecked();
-      expect(screen.getByLabelText(I18n.t("latest"))).toBeChecked();
-      expect(screen.getByLabelText(I18n.t("format.csv"))).toBeChecked();
-
-      expect(screen.getByLabelText(I18n.t("anyone"))).not.toBeChecked();
-      expect(screen.getByLabelText(I18n.t("activerecord.models.instructor.one"))).not.toBeChecked();
-      expect(screen.getByLabelText(I18n.t("all"))).not.toBeChecked();
-      expect(screen.getByLabelText(I18n.t("format.json"))).not.toBeChecked();
-    });
-
-    it("should revert to JSON when switching from Latest to All", () => {
-      render(<DownloadTestResultsModal {...props} />);
-
-      fireEvent.click(screen.getByLabelText(I18n.t("latest")));
-      fireEvent.click(screen.getByLabelText(I18n.t("format.csv")));
-
-      expect(screen.getByLabelText(I18n.t("format.csv"))).toBeChecked();
-
-      fireEvent.click(screen.getByLabelText(I18n.t("all")));
-
-      expect(screen.getByLabelText(I18n.t("format.json"))).toBeChecked();
-      expect(screen.getByLabelText(I18n.t("format.csv"))).toBeDisabled();
-    });
-
-    it("should keep ZIP selected when switching from Latest to All", () => {
-      render(<DownloadTestResultsModal {...props} />);
-
-      fireEvent.click(screen.getByLabelText(I18n.t("format.zip")));
-      fireEvent.click(screen.getByLabelText(I18n.t("all")));
-
-      expect(screen.getByLabelText(I18n.t("format.zip"))).toBeChecked();
-      expect(screen.getByLabelText(I18n.t("format.zip"))).not.toBeDisabled();
-    });
-
-    it.each([
-      ["anyone", "true", "true"],
-      ["activerecord.models.student.one", "true", "false"],
-      ["activerecord.models.instructor.one", "false", "true"],
-    ])(
-      "should send the run by selection (%s) as student_run and instructor_run",
-      (labelKey, studentRun, instructorRun) => {
-        render(<DownloadTestResultsModal {...props} />);
-
-        fireEvent.click(screen.getByLabelText(I18n.t(labelKey)));
-
-        const href = screen.getByText(I18n.t("download")).closest("a").getAttribute("href");
-        const params = new URLSearchParams(href.split("?")[1]);
-        expect(params.get("student_run")).toEqual(studentRun);
-        expect(params.get("instructor_run")).toEqual(instructorRun);
+        jest.runAllTimers();
+        expect(props.onRequestClose).toHaveBeenCalled();
+      } finally {
+        jest.useRealTimers();
       }
-    );
-
-    it("should link to the ZIP download when ZIP is selected", () => {
-      render(<DownloadTestResultsModal {...props} />);
-
-      fireEvent.click(screen.getByLabelText(I18n.t("format.zip")));
-
-      const link = screen.getByText(I18n.t("download")).closest("a");
-      expect(link.getAttribute("href")).toContain(".zip");
     });
   });
 });

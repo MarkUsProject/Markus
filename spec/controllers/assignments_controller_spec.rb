@@ -104,85 +104,156 @@ describe AssignmentsController do
     end
   end
 
-  context 'download the most recent test results as JSON' do
+  describe '#download_test_results' do
     let(:user) { create(:instructor) }
     let(:assignment) { create(:assignment_with_criteria_and_test_results) }
+    let(:options) { { latest: 'true', student_run: 'true', instructor_run: 'false' } }
+    let(:basename) { "#{assignment.short_identifier}_test_results" }
 
-    it 'responds with the appropriate status' do
-      get_as user, :download_test_results, params: {
-        course_id: user.course.id,
-        id: assignment.id,
-        latest: true,
-        student_run: true,
-        instructor_run: false
-      }, format: 'json'
-      expect(response).to have_http_status :success
+    # Returns a hash mapping each file name in the downloaded zip file to its contents
+    let(:zip_entries) do
+      entries = {}
+      Zip::InputStream.open(StringIO.new(response.body)) do |io|
+        while (entry = io.get_next_entry)
+          entries[entry.name] = io.read
+        end
+      end
+      entries
     end
 
-    it 'responds with the appropriate header' do
-      get_as user, :download_test_results, params: {
-        course_id: user.course.id,
-        id: assignment.id,
-        latest: true,
-        student_run: true,
-        instructor_run: false
-      }, format: 'json'
-      expect(response.header['Content-Type']).to eq('application/json')
+    def download(file_format: nil, format: 'zip', **extra)
+      params = { course_id: user.course.id, id: assignment.id, **options, **extra }
+      params[:file_format] = file_format unless file_format.nil?
+      get_as user, :download_test_results, params: params, format: format
     end
 
-    it 'sets disposition as attachment' do
-      get_as user, :download_test_results, params: {
-        course_id: user.course.id,
-        id: assignment.id,
-        latest: true,
-        student_run: true,
-        instructor_run: false
-      }, format: 'json'
-      d = response.header['Content-Disposition'].split.first
-      expect(d).to eq 'attachment;'
+    def expected_results(latest: true, student_run: true, instructor_run: false)
+      SummaryTestResultsHelper::SummaryTestResults.fetch(
+        test_groups: assignment.test_groups, latest:, student_run:, instructor_run:
+      )
     end
 
-    it 'responds with the appropriate filename' do
-      get_as user, :download_test_results, params: {
-        course_id: user.course.id,
-        id: assignment.id,
-        latest: true,
-        student_run: true,
-        instructor_run: false
-      }, format: 'json'
-      filename = response.header['Content-Disposition'].split[1].split('"').second
-      expect(filename).to eq("#{assignment.short_identifier}_test_results.json")
+    shared_examples 'a zip file download' do
+      it 'responds with success' do
+        expect(response).to have_http_status :success
+      end
+
+      it 'returns application/zip type' do
+        expect(response.media_type).to eq 'application/zip'
+      end
+
+      it 'sets disposition as attachment' do
+        expect(response.header['Content-Disposition'].split.first).to eq 'attachment;'
+      end
+
+      it 'responds with the zip filename' do
+        filename = response.header['Content-Disposition'].split[1].split('"').second
+        expect(filename).to eq "#{basename}.zip"
+      end
     end
 
-    it 'returns application/json type' do
-      get_as user, :download_test_results, params: {
-        course_id: user.course.id,
-        id: assignment.id,
-        latest: true,
-        student_run: true,
-        instructor_run: false
-      }, format: 'json'
-      expect(response.media_type).to eq 'application/json'
-    end
+    context 'when file_format is json' do
+      before { download(file_format: 'json') }
 
-    it 'returns the most recent test results' do
-      get_as user, :download_test_results, params: {
-        course_id: user.course.id,
-        id: assignment.id,
-        latest: true,
-        student_run: true,
-        instructor_run: false
-      }, format: 'json'
-      body = response.parsed_body
+      it_behaves_like 'a zip file download'
 
-      # We want to ensure that the test result's group name, test name and status exists
-      body.map do |group_name, group|
-        group.map do |test_group_name, test_group|
-          test_group.each do |test_result|
-            expect(test_result.fetch('name')).to eq test_group_name
-            expect(test_result.fetch('group_name')).to eq group_name
-            expect(test_result.key?('status')).to be true
+      it 'contains only the JSON file' do
+        expect(zip_entries.keys).to eq ["#{basename}.json"]
+      end
+
+      it 'contains the test results for the selected options' do
+        expect(JSON.parse(zip_entries["#{basename}.json"])).to eq JSON.parse(expected_results.as_json)
+      end
+
+      it 'contains each test result with its group name, test name and status' do
+        JSON.parse(zip_entries["#{basename}.json"]).each do |group_name, group|
+          group.each do |test_group_name, test_group|
+            test_group.each do |test_result|
+              expect(test_result.fetch('name')).to eq test_group_name
+              expect(test_result.fetch('group_name')).to eq group_name
+              expect(test_result.key?('status')).to be true
+            end
           end
+        end
+      end
+    end
+
+    context 'when file_format is not given' do
+      before { download }
+
+      it_behaves_like 'a zip file download'
+
+      it 'contains a JSON file' do
+        expect(zip_entries.keys).to eq ["#{basename}.json"]
+      end
+    end
+
+    context 'when the request format is not zip' do
+      before { download(file_format: 'csv', format: 'json') }
+
+      it_behaves_like 'a zip file download'
+
+      it 'contains the file in the chosen file format' do
+        expect(zip_entries.keys).to eq ["#{basename}.csv"]
+      end
+    end
+
+    context 'when latest is false' do
+      before { download(file_format: 'json', latest: 'false') }
+
+      it_behaves_like 'a zip file download'
+
+      it 'contains the test results of all test runs' do
+        expect(JSON.parse(zip_entries["#{basename}.json"]))
+          .to eq JSON.parse(expected_results(latest: false).as_json)
+      end
+    end
+
+    context 'when file_format is csv' do
+      let(:csv_results) { CSV.parse(zip_entries["#{basename}.csv"], headers: true) }
+
+      before { download(file_format: 'csv') }
+
+      it_behaves_like 'a zip file download'
+
+      it 'contains only the CSV file' do
+        expect(zip_entries.keys).to eq ["#{basename}.csv"]
+      end
+
+      it 'returns the most recent test results of the correct size' do
+        expect(csv_results.to_a.size).to eq 4
+        expect(csv_results.headers.length).to eq 4
+      end
+
+      it 'returns the correct csv headers' do
+        headers = Set.new(csv_results.headers.drop(1)).sort
+        expected_results.instance_variable_get(:@test_results).each do |result|
+          expect(headers.include?("#{result['name']}:#{result['test_result_name']}")).to be true
+        end
+      end
+
+      it 'returns the correct csv headers in the correct order' do
+        headers = csv_results.headers.drop(1)
+        expect(headers).to eq headers.sort
+      end
+
+      it 'returns the correct amount of passed tests per group' do
+        csv_results.to_a.drop(1).each do |row|
+          expect(row.count('pass')).to eq 1
+        end
+      end
+
+      context 'with static names' do
+        let(:assignment) { create(:static_assignment_with_criteria_and_test_results) }
+        let(:expected_csv_file) { fixture_file_upload('assignments/most_recent_test_results.csv', 'text/csv') }
+        let(:expected_csv_results) { CSV.parse(expected_csv_file, headers: true) }
+
+        it 'returns the correct headers' do
+          expect(expected_csv_results.headers).to match_array(csv_results.headers)
+        end
+
+        it 'returns the correct results' do
+          expect(expected_csv_results.map(&:to_h)).to match_array(csv_results.map(&:to_h))
         end
       end
     end
@@ -251,254 +322,6 @@ describe AssignmentsController do
         expect(response).to redirect_to(summary_course_assignment_path(course, assignment))
         expect(flash[:error].join).to include('Unknown criterion')
         expect(grouping.current_result.reload.mark_hash[criterion.id][:mark]).to be_nil
-      end
-    end
-  end
-
-  context 'download the most recent test results as CSV' do
-    let(:user) { create(:instructor) }
-    let(:assignment) { create(:assignment_with_criteria_and_test_results) }
-
-    it 'responds with the appropriate status' do
-      get_as user, :download_test_results, params: {
-        course_id: user.course.id,
-        id: assignment.id,
-        latest: true,
-        student_run: true,
-        instructor_run: false
-      }, format: 'csv'
-      expect(response).to have_http_status :success
-    end
-
-    it 'sets disposition as attachment' do
-      get_as user, :download_test_results, params: {
-        course_id: user.course.id,
-        id: assignment.id,
-        latest: true,
-        student_run: true,
-        instructor_run: false
-      }, format: 'csv'
-      d = response.header['Content-Disposition'].split.first
-      expect(d).to eq 'attachment;'
-    end
-
-    it 'responds with the appropriate filename' do
-      get_as user, :download_test_results, params: {
-        course_id: user.course.id,
-        id: assignment.id,
-        latest: true,
-        student_run: true,
-        instructor_run: false
-      }, format: 'csv'
-      filename = response.header['Content-Disposition'].split[1].split('"').second
-      expect(filename).to eq("#{assignment.short_identifier}_test_results.csv")
-    end
-
-    it 'returns text/csv type' do
-      get_as user, :download_test_results, params: {
-        course_id: user.course.id,
-        id: assignment.id,
-        latest: true,
-        student_run: true,
-        instructor_run: false
-      }, format: 'csv'
-      expect(response.media_type).to eq 'text/csv'
-    end
-
-    it 'returns the most recent test results of the correct size' do
-      get_as user, :download_test_results, params: {
-        course_id: user.course.id,
-        id: assignment.id,
-        latest: true,
-        student_run: true,
-        instructor_run: false
-      }, format: 'csv'
-
-      test_results = CSV.parse(response.body, headers: true)
-
-      expect(test_results.to_a.size).to eq 4
-      expect(test_results.headers.length).to eq 4
-    end
-
-    it 'returns the correct csv headers' do
-      get_as user, :download_test_results, params: {
-        course_id: user.course.id,
-        id: assignment.id,
-        latest: true,
-        student_run: true,
-        instructor_run: false
-      }, format: 'csv'
-      test_results = CSV.parse(response.body, headers: true)
-
-      assignment_results = SummaryTestResultsHelper::SummaryTestResults.fetch(
-        test_groups: assignment.test_groups,
-        latest: true,
-        student_run: true,
-        instructor_run: false
-      ).instance_variable_get(:@test_results)
-
-      headers = Set.new(test_results.headers.drop(1)).sort
-      assignment_results.each do |result|
-        expect(headers.include?("#{result['name']}:#{result['test_result_name']}")).to be true
-      end
-    end
-
-    it 'returns the correct csv headers in the correct order' do
-      get_as user, :download_test_results, params: {
-        course_id: user.course.id,
-        id: assignment.id,
-        latest: true,
-        student_run: true,
-        instructor_run: false
-      }, format: 'csv'
-      test_results = CSV.parse(response.body, headers: true)
-
-      headers = test_results.headers.drop(1)
-      sorted_headers = Set.new(headers).sort
-      sorted_headers.each_with_index do |header, i|
-        expect(header).to eq headers[i]
-      end
-    end
-
-    it 'returns the correct amount of passed tests per group' do
-      get_as user, :download_test_results, params: {
-        course_id: user.course.id,
-        id: assignment.id,
-        latest: true,
-        student_run: true,
-        instructor_run: false
-      }, format: 'csv'
-      test_results = CSV.parse(response.body, headers: true).to_a.drop(1)
-      test_results.to_a.each do |row|
-        count = 0
-        row.each do |cell|
-          if cell == 'pass'
-            count += 1
-          end
-        end
-        expect(count).to eq 1
-      end
-    end
-
-    context 'most recent test results with static names' do
-      let(:assignment) { create(:static_assignment_with_criteria_and_test_results) }
-      let(:expected_csv_file) { fixture_file_upload('assignments/most_recent_test_results.csv', 'text/csv') }
-      let(:expected_csv_results) { CSV.parse(expected_csv_file, headers: true) }
-      let(:csv_results) { CSV.parse(response.body, headers: true) }
-
-      before do
-        get_as user, :download_test_results, params: {
-          course_id: user.course.id,
-          id: assignment.id,
-          latest: true,
-          student_run: true,
-          instructor_run: false
-        }, format: 'csv'
-      end
-
-      it 'returns the correct headers' do
-        expect(expected_csv_results.headers).to match_array(csv_results.headers)
-      end
-
-      it 'returns the correct results' do
-        expect(expected_csv_results.map(&:to_h)).to match_array(csv_results.map(&:to_h))
-      end
-    end
-  end
-
-  context 'download the most recent test results as ZIP' do
-    let(:user) { create(:instructor) }
-    let(:assignment) { create(:assignment_with_criteria_and_test_results) }
-
-    it 'contains the test results matching the selected options' do
-      get_as user, :download_test_results, params: {
-        course_id: user.course.id,
-        id: assignment.id,
-        latest: true,
-        student_run: true,
-        instructor_run: false
-      }, format: 'zip'
-
-      expected = SummaryTestResultsHelper::SummaryTestResults.fetch(
-        test_groups: assignment.test_groups,
-        latest: true,
-        student_run: true,
-        instructor_run: false
-      ).as_json
-
-      Zip::InputStream.open(StringIO.new(response.body)) do |io|
-        entry = io.get_next_entry
-        expect(entry.name).to eq "#{assignment.short_identifier}_test_results.json"
-        expect(JSON.parse(io.read)).to eq JSON.parse(expected)
-      end
-    end
-
-    it 'responds with the appropriate status' do
-      get_as user, :download_test_results, params: { course_id: user.course.id, id: assignment.id }, format: 'zip'
-      expect(response).to have_http_status :success
-    end
-
-    it 'responds with the appropriate header' do
-      get_as user, :download_test_results, params: { course_id: user.course.id, id: assignment.id }, format: 'zip'
-      expect(response.header['Content-Type']).to eq('application/zip')
-    end
-
-    it 'sets disposition as attachment' do
-      get_as user, :download_test_results, params: { course_id: user.course.id, id: assignment.id }, format: 'zip'
-      d = response.header['Content-Disposition'].split.first
-      expect(d).to eq 'attachment;'
-    end
-
-    it 'responds with the appropriate filename' do
-      get_as user, :download_test_results, params: { course_id: user.course.id, id: assignment.id }, format: 'zip'
-      filename = response.header['Content-Disposition'].split[1].split('"').second
-      expect(filename).to eq("#{assignment.short_identifier}_test_results.zip")
-    end
-
-    it 'returns application/zip type' do
-      get_as user, :download_test_results, params: { course_id: user.course.id, id: assignment.id }, format: 'zip'
-      expect(response.media_type).to eq 'application/zip'
-    end
-
-    it 'contains a JSON file with the correct filename' do
-      get_as user, :download_test_results, params: { course_id: user.course.id, id: assignment.id }, format: 'zip'
-
-      Tempfile.open(['test_results', '.zip']) do |temp_file|
-        temp_file.binmode
-        temp_file.write(response.body)
-        temp_file.rewind
-
-        Zip::File.open(temp_file.path) do |zip_file|
-          expected_json_filename = "#{assignment.short_identifier}_test_results.json"
-          expect(zip_file.entries.map(&:name)).to include(expected_json_filename)
-        end
-      end
-    end
-
-    it 'contains valid JSON data inside the zip' do
-      get_as user, :download_test_results, params: { course_id: user.course.id, id: assignment.id }, format: 'zip'
-
-      Tempfile.open(['test_results', '.zip']) do |temp_file|
-        temp_file.binmode
-        temp_file.write(response.body)
-        temp_file.rewind
-
-        Zip::File.open(temp_file.path) do |zip_file|
-          json_filename = "#{assignment.short_identifier}_test_results.json"
-          json_content = zip_file.read(json_filename)
-          parsed_json = JSON.parse(json_content)
-
-          # Verify the JSON structure matches what we expect
-          parsed_json.each do |group_name, group|
-            group.each do |test_group_name, test_group|
-              test_group.each do |test_result|
-                expect(test_result.fetch('name')).to eq test_group_name
-                expect(test_result.fetch('group_name')).to eq group_name
-                expect(test_result.key?('status')).to be true
-              end
-            end
-          end
-        end
       end
     end
   end
@@ -3211,25 +3034,6 @@ describe AssignmentsController do
         expect(section_props.is_hidden).to be false
         expect(section_props.visible_on).to be_nil
         expect(section_props.visible_until).to be_nil
-      end
-    end
-  end
-
-  describe '#download_test_results' do
-    let(:course) { assignment.course }
-    let(:assignment) { create(:assignment_with_criteria_and_test_results) }
-    let(:instructor) { create(:instructor) }
-
-    context 'when latest is false and format is json' do
-      it 'should send a zip file' do
-        get_as instructor, :download_test_results,
-               params: { course_id: course.id, id: assignment.id, latest: 'false' },
-               format: :json
-
-        expect(response).to have_http_status(:ok)
-        expect(response.headers['Content-Type']).to eq('application/zip')
-        expect(response.headers['Content-Disposition']).to include('attachment')
-        expect(response.headers['Content-Disposition']).to include("#{assignment.short_identifier}_test_results.zip")
       end
     end
   end

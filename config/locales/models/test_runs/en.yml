@@ -4,7 +4,6 @@ en:
     attributes:
       test_run:
         status: Status
-        type: Submission time
         user: Run by
     errors:
       models:

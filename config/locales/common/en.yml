@@ -4,7 +4,6 @@ en:
   add: Add
   additional_not_shown: Additional %{count} not shown.
   all: All
-  anyone: Anyone
   apply: Apply
   cancel: Cancel
   clear_all: Clear All
@@ -25,7 +24,6 @@ en:
   format:
     csv: CSV
     json: JSON
-    zip: ZIP
   help: Help
   latest: Latest
   lti:
