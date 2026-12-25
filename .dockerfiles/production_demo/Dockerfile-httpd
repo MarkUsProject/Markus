@@ -9,5 +9,5 @@ RUN sed -i \
         conf/httpd.conf
 
 RUN mkdir -p sites-enabled && \
-    mkdir -p /assets && \
+    mkdir -p /public && \
     echo "IncludeOptional sites-enabled/*.conf" >> conf/httpd.conf

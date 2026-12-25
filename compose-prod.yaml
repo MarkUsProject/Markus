@@ -1,5 +1,6 @@
 # A demo of a production layout. Replace the passwords, the settings, and the httpd configuration before using it for
 # a real deployment. It needs a SECRET_KEY_BASE environment variable: run "openssl rand -hex 64" to make a value.
+name: markus-prod # Keeps this separate from the development containers and volumes (project "markus")
 services:
   app: &app
     build:
@@ -32,7 +33,7 @@ services:
       - app_data:/app/data/production
       - repos:/app/data/production/repos
       - log:/app/log
-      - assets:/app/public
+      - public:/app/public
     secrets:
       - source: markus.settings
         target: /app/config/settings.local.yml
@@ -41,10 +42,12 @@ services:
       - redis
       - resque
       - resque-scheduler
-      - ssh
 
+  # Git over ssh. Optional: the image does not include an ssh server, so install the openssh-server package in it
+  # first, then start this service with "--profile ssh".
   ssh:
     <<: *rails
+    profiles: ["ssh"]
     volumes:
       - log:/home/markus/log
       - repos:/home/markus/
@@ -89,7 +92,7 @@ services:
     ports:
       - '8080:80'
     volumes:
-      - assets:/assets/
+      - public:/public/
       - repos:/repos/
     depends_on:
       - rails
@@ -101,7 +104,7 @@ volumes:
   app_data:
   repos:
   log:
-  assets:
+  public:
   postgres:
   redis:
 
