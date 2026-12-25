@@ -151,8 +151,8 @@ class DownloadTestResultsModal extends React.Component {
               id: this.props.assignment_id,
               format: this.state.format,
               latest: this.state.latest,
-              studentRun: this.state.studentRun,
-              instructorRun: this.state.instructorRun,
+              student_run: this.state.studentRun,
+              instructor_run: this.state.instructorRun,
               _options: true,
             })}
           >

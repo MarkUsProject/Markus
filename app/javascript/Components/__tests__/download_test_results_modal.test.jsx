@@ -200,6 +200,24 @@ describe("DownloadTestResultsModal", () => {
       expect(screen.getByLabelText(I18n.t("format.zip"))).not.toBeDisabled();
     });
 
+    it.each([
+      ["anyone", "true", "true"],
+      ["activerecord.models.student.one", "true", "false"],
+      ["activerecord.models.instructor.one", "false", "true"],
+    ])(
+      "should send the run by selection (%s) as student_run and instructor_run",
+      (labelKey, studentRun, instructorRun) => {
+        render(<DownloadTestResultsModal {...props} />);
+
+        fireEvent.click(screen.getByLabelText(I18n.t(labelKey)));
+
+        const href = screen.getByText(I18n.t("download")).closest("a").getAttribute("href");
+        const params = new URLSearchParams(href.split("?")[1]);
+        expect(params.get("student_run")).toEqual(studentRun);
+        expect(params.get("instructor_run")).toEqual(instructorRun);
+      }
+    );
+
     it("should link to the ZIP download when ZIP is selected", () => {
       render(<DownloadTestResultsModal {...props} />);
 
