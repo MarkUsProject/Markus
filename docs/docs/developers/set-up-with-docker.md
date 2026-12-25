@@ -240,39 +240,11 @@ I'm writing frontend code. The files I've changed should according to the Webpac
 
 ### Q2
 
-When I run `docker compose up rails`, or when I restart my previously created `rails` container, I get a warning/error along the lines of
-
-```MARKDOWN
-system temporary path is world-writable: /tmp
-/tmp is world-writable: /tmp
-. is not writable: /app
-Exiting
-/usr/lib/ruby/3.0.0/tmpdir.rb:39:in `tmpdir': could not find a temporary directory (ArgumentError)
-[...stacktrace]
-```
-
-after following the setup guide step by step. I've looked into my host setup and confirmed that my `/tmp`'s permissions are correct (i.e. on Linux you can expect a 1777, on Mac it might be a symbolic link to `/private/tmp`, latter of which would also be a 1777). For the second warning/error, I've found that my Markus container's `/app` is owned by `root`, not `markus`.
+When I run `docker compose up rails`, I get an error like `. is not writable: /app` or `could not find a temporary directory`, or I see that `/app` in the container is owned by `root` instead of `markus`.
 
 ### A2
 
-It's unclear exactly why or how this occurred, but one fix is as simple as using another directory for this purpose. Ruby reads a variety of environment variables (env vars) to determine the system's temporary directory that it can use, and you can customize that directory with an env var. Both warnings/errors are complaining about the same thing: no available `TMPDIR`.
-
-Since this is not a wide-spread issue, it's more reasonable to have the setup living entirely on your local (i.e. ignored by git) than committing it to the repo.
-
-1. Start by creating a `compose.override.yaml` file under Markus root. Notice that the filename is already listed in `.gitignore`.
-2. The general idea is simple - configure `TMPDIR`, then pass this configuration in. Now we need to find a potential `TMPDIR` candidate inside the container. Reading <https://github.com/ruby/ruby/blob/ruby_3_0/lib/tmpdir.rb> gives us an idea of what ruby expects (at the time of writing, Markus was in ruby 3.0, but this file shouldn't expect major changes in the future versions. If it starts using other env var(s), update this documentation to reflect the new env var(s)).
-3. You can find a directory in the rails container with the correct permissions (1777) & that is unused by Markus, or create your own. In my case `/var/tmp` fit the profile.
-    1. I found the directory by starting a shell in the `rails` container with `docker exec -it` and then running `find -type d -perm 1777`
-4. Write this env var into the `compose.override.yaml` file you created. For example:
-
-    ```YAML
-    services:
-        rails:
-            environment:
-            - TMPDIR=/var/tmp
-    ```
-
-5. Save your changes. After `docker compose build`, make sure you run `docker compose -f compose.override.yaml compose.yaml up rails` instead of just `docker compose up rails`. This will apply the `TMPDIR` we created, which would resolve the issue.
+The user in the container doesn't have the same UID as the user that owns your MarkUs files. Follow step 6 of the [Downloading and Installing](#downloading-and-installing) section to set `MARKUS_UID`, then run `docker compose build` and `docker compose up rails` again. If you are using Docker Desktop on Linux, see [Q6](#q6) instead.
 
 ### Q3
 

@@ -120,6 +120,7 @@
 - Added a section on alerts for errors and security events to the logging documentation (#8409)
 - Updated `README.md` links to point to the new documentation website (#8181)
 - Added a Logging page to the administrator documentation (#8204)
+- Replaced the `TMPDIR` workaround in the Docker setup guide's Q2 with a pointer to the `MARKUS_UID` setting, which fixes the cause (#8424)
 
 ### 🔧 Internal changes
 - Fixed the example Apache configuration for `compose-prod.yaml` to serve compiled assets itself and to pass websocket connections through to Rails (#8421)
