@@ -81,6 +81,7 @@ config/settings/*.local.yml
 config/environments/*.local.yml
 
 # local docker compose overrides
+/.env
 docker-compose.override.yml
 compose.override.yaml
 

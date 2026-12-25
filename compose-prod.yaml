@@ -1,47 +1,55 @@
 # A demo of a production layout. Replace the passwords, the settings, and the httpd configuration before using it for
 # a real deployment. It needs a SECRET_KEY_BASE environment variable: run "openssl rand -hex 64" to make a value.
 name: markus-prod # Keeps this separate from the development containers and volumes (project "markus")
+
+# Settings shared by the services below. They all run the image built by the rails service.
+x-app: &app
+  image: markus:1.2.0
+  pull_policy: never # the image is built locally by the rails service, never pulled
+  tmpfs:
+    - /tmp
+  stdin_open: true
+  tty: true
+  entrypoint: .dockerfiles/production_demo/entrypoint-prod-rails.sh
+  depends_on:
+    - postgres
+    - redis
+
+# Settings shared by the rails service and the services that run the same app (ssh, resque, resque-scheduler)
+x-rails: &rails
+  <<: *app
+  command: bundle exec rails server -b 0.0.0.0
+  environment:
+    - PGDATABASE=markus_production
+    - PGDATABASETEST=markus_test
+    - SECRET_KEY_BASE=${SECRET_KEY_BASE:?Set SECRET_KEY_BASE to a long random value}
+    - PGUSER=postgres
+    - PGHOST=postgres
+    - PGPASSWORD=docker # change this to something secure and/or use a secret to set this
+    - TZ=America/Toronto
+  # No published ports: requests must go through the httpd service
+  volumes:
+    - app_data:/app/data/production
+    - repos:/app/data/production/repos
+    - log:/app/log
+    - public:/app/public
+  secrets:
+    - source: markus.settings
+      target: /app/config/settings.local.yml
+  depends_on:
+    - postgres
+    - redis
+    - resque
+    - resque-scheduler
+
 services:
-  app: &app
+  rails:
+    <<: *rails
+    # Only this service builds the image: Compose builds once for each service that has a build section
     build:
       context: .
       dockerfile: ./.dockerfiles/Dockerfile
       target: prod
-    image: markus:1.1.0
-    tmpfs:
-      - /tmp
-    stdin_open: true
-    tty: true
-    entrypoint: .dockerfiles/production_demo/entrypoint-prod-rails.sh
-    depends_on:
-      - postgres
-      - redis
-
-  rails: &rails
-    <<: *app
-    command: bundle exec rails server -b 0.0.0.0
-    environment:
-      - PGDATABASE=markus_production
-      - PGDATABASETEST=markus_test
-      - SECRET_KEY_BASE=${SECRET_KEY_BASE:?Set SECRET_KEY_BASE to a long random value}
-      - PGUSER=postgres
-      - PGHOST=postgres
-      - PGPASSWORD=docker # change this to something secure and/or use a secret to set this
-      - TZ=America/Toronto
-    # No published ports: requests must go through the httpd service
-    volumes:
-      - app_data:/app/data/production
-      - repos:/app/data/production/repos
-      - log:/app/log
-      - public:/app/public
-    secrets:
-      - source: markus.settings
-        target: /app/config/settings.local.yml
-    depends_on:
-      - postgres
-      - redis
-      - resque
-      - resque-scheduler
 
   # Git over ssh. Optional: the image does not include an ssh server, so install the openssh-server package in it
   # first, then start this service with "--profile ssh".
