@@ -42,10 +42,12 @@ services:
       - redis
       - resque
       - resque-scheduler
-      - ssh
 
+  # Git over ssh. Optional: the image does not include an ssh server, so install the openssh-server package in it
+  # first, then start this service with "--profile ssh".
   ssh:
     <<: *rails
+    profiles: ["ssh"]
     volumes:
       - log:/home/markus/log
       - repos:/home/markus/
