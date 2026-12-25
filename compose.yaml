@@ -40,6 +40,7 @@ x-rails: &rails
   ports:
     - '${MARKUS_BIND_ADDRESS:-127.0.0.1}:3000:3000' # this computer alone; see the developer setup guide
   volumes:
+    - data:/app/data # parent of the development data and the test data (data/test, data/test1, ...)
     - app_data:/app/data/development
     - repos:/app/data/development/repos
     - bundle:/bundle
@@ -161,6 +162,7 @@ services:
       - PGDATABASETEST=markus_test
 
 volumes:
+  data:
   app_data:
   repos:
   postgres:
