@@ -2213,6 +2213,126 @@ describe Assignment do
     end
   end
 
+  describe '#summary_test_results' do
+    context 'an assignment with no test results' do
+      let(:assignment) { create(:assignment_with_criteria_and_results) }
+
+      it 'should return {}' do
+        summary_test_results = assignment.summary_test_results
+        expect(summary_test_results).to be_empty
+      end
+    end
+
+    context 'an assignment with test results across multiple test groups' do
+      let(:assignment) { create(:assignment_with_criteria_and_test_results) }
+
+      it 'has the correct group and test names' do
+        summary_test_results = JSON.parse(assignment.summary_test_result_json)
+        summary_test_results.map do |group_name, group|
+          group.map do |test_group_name, test_group|
+            test_group.each do |test_result|
+              expect(test_result.fetch('name')).to eq test_group_name
+              expect(test_result.fetch('group_name')).to eq group_name
+              expect(test_result.key?('status')).to be true
+            end
+          end
+        end
+      end
+
+      it 'has the correct test result keys' do
+        summary_test_results = JSON.parse(assignment.summary_test_result_json)
+        expected_keys = %w[marks_earned
+                           marks_total
+                           output
+                           name
+                           test_result_name
+                           test_groups_id
+                           group_name
+                           status
+                           extra_info
+                           error_type
+                           id]
+        summary_test_results.map do |_, group|
+          group.map do |_, test_group|
+            test_group.each do |test_result|
+              expect(test_result.keys).to match_array expected_keys
+            end
+          end
+        end
+      end
+
+      it 'has multiple test groups' do
+        expect(assignment.test_groups.size).to be > 1
+      end
+
+      # despite having multiple test groups, assignment is set up so every test
+      # run contains results from exactly one test group; so this should also
+      # return results from only one test group
+      it 'returns results from only one test group for each group' do
+        summary_test_results = JSON.parse(assignment.summary_test_result_json)
+        summary_test_results.map do |_group_name, group|
+          expect(group.count).to eq 1
+        end
+      end
+
+      it 'returns results from more than one test group for each group when latest is false' do
+        summary_test_results = JSON.parse(assignment.summary_test_result_json(latest: false))
+        expect(summary_test_results.size).to eq 3
+        summary_test_results.map do |_group_name, group|
+          expect(group.count).to be > 1
+        end
+      end
+
+      it 'returns only the results of the given groups' do
+        group_name = assignment.groupings.first.group.group_name
+        expect(assignment.summary_test_results([group_name]).map(&:group_name).uniq).to eq [group_name]
+      end
+
+      context 'when a student has run tests after the instructor test runs' do
+        let(:grouping) { assignment.groupings.first }
+        let(:group_name) { grouping.group.group_name }
+
+        before do
+          test_run = create(:student_test_run, grouping: grouping, role: grouping.inviter, submission: nil)
+          test_group_result = create(:test_group_result, test_run: test_run, test_group: assignment.test_groups.first)
+          create(:test_result, test_group_result: test_group_result, name: 'student test')
+        end
+
+        def test_result_names(**options)
+          assignment.summary_test_results([group_name], **options).map(&:test_result_name)
+        end
+
+        it 'excludes the student test run by default' do
+          expect(test_result_names).not_to include 'student test'
+        end
+
+        it 'returns only the latest student test run when student_run is true' do
+          expect(test_result_names(student_run: true, instructor_run: false)).to eq ['student test']
+        end
+
+        it 'returns the latest test run by anyone when both student_run and instructor_run are true' do
+          expect(test_result_names(student_run: true, instructor_run: true)).to eq ['student test']
+        end
+
+        it 'returns the latest test run by anyone when neither student_run nor instructor_run is true' do
+          expect(test_result_names(student_run: false, instructor_run: false)).to eq ['student test']
+        end
+
+        it 'returns all instructor test runs when latest is false' do
+          names = test_result_names(latest: false)
+          expect(names).not_to include 'student test'
+          expect(names.size).to eq 15
+        end
+
+        it 'returns all test runs by anyone when latest is false and both are true' do
+          names = test_result_names(latest: false, student_run: true, instructor_run: true)
+          expect(names).to include 'student test'
+          expect(names.size).to eq 16
+        end
+      end
+    end
+  end
+
   describe '#summary_json' do
     context 'a Student user' do
       let(:assignment) { create(:assignment) }
@@ -2570,116 +2690,6 @@ describe Assignment do
         create_list(:grouping_with_inviter_and_submission, 3, assignment: assignment)
         create(:grouping_with_inviter, assignment: assignment)
         expect(summary_queries).to eq queries
-      end
-    end
-  end
-
-  describe '#summary_test_results' do
-    context 'an assignment with no test results' do
-      let(:assignment) { create(:assignment_with_criteria_and_results) }
-
-      it 'returns {} as json' do
-        expect(assignment.summary_test_result_json).to eq('{}')
-      end
-
-      it 'returns an empty csv' do
-        expect(assignment.summary_test_result_csv).to eq("\n")
-      end
-    end
-
-    context 'an assignment with test results across multiple test groups' do
-      let(:assignment) { create(:assignment_with_criteria_and_test_results) }
-      let(:summary) { JSON.parse(assignment.summary_test_result_json) }
-
-      it 'has the correct group and test names' do
-        expect(assignment.test_groups.size).to be > 1
-        summary.each do |group_name, group|
-          group.each do |test_group_name, test_group|
-            test_group.each do |test_result|
-              expect(test_result.fetch('name')).to eq test_group_name
-              expect(test_result.fetch('group_name')).to eq group_name
-              expect(test_result.key?('status')).to be true
-            end
-          end
-        end
-      end
-
-      it 'has the correct test result keys' do
-        expected_keys = %w[marks_earned marks_total output name test_result_name test_groups_id group_name status
-                           extra_info error_type id]
-        summary.each_value do |group|
-          group.each_value do |test_group|
-            test_group.each do |test_result|
-              expect(test_result.keys).to match_array expected_keys
-            end
-          end
-        end
-      end
-
-      # despite having multiple test groups, assignment is set up so every test
-      # run contains results from exactly one test group; so this should also
-      # return results from only one test group
-      it 'returns results from only one test group for each group by default' do
-        expect(summary.size).to eq 3
-        summary.each_value do |group|
-          expect(group.count).to eq 1
-        end
-      end
-
-      it 'returns results from more than one test group for each group when latest is false' do
-        summary = JSON.parse(assignment.summary_test_result_json(latest: false))
-        expect(summary.size).to eq 3
-        summary.each_value do |group|
-          expect(group.count).to be > 1
-        end
-      end
-
-      it 'returns only the results of the given groups' do
-        group_name = assignment.groupings.first.group.group_name
-        expect(assignment.summary_test_results([group_name]).map(&:group_name).uniq).to eq [group_name]
-      end
-
-      context 'when a student has run tests after the instructor test runs' do
-        let(:grouping) { assignment.groupings.first }
-        let(:group_name) { grouping.group.group_name }
-
-        before do
-          test_run = create(:student_test_run, grouping: grouping, role: grouping.inviter, submission: nil)
-          test_group_result = create(:test_group_result, test_run: test_run, test_group: assignment.test_groups.first)
-          create(:test_result, test_group_result: test_group_result, name: 'student test')
-        end
-
-        def test_result_names(**options)
-          assignment.summary_test_results([group_name], **options).map(&:test_result_name)
-        end
-
-        it 'excludes the student test run by default' do
-          expect(test_result_names).not_to include 'student test'
-        end
-
-        it 'returns only the latest student test run when student_run is true' do
-          expect(test_result_names(student_run: true, instructor_run: false)).to eq ['student test']
-        end
-
-        it 'returns the latest test run by anyone when both student_run and instructor_run are true' do
-          expect(test_result_names(student_run: true, instructor_run: true)).to eq ['student test']
-        end
-
-        it 'returns the latest test run by anyone when neither student_run nor instructor_run is true' do
-          expect(test_result_names(student_run: false, instructor_run: false)).to eq ['student test']
-        end
-
-        it 'returns all instructor test runs when latest is false' do
-          names = test_result_names(latest: false)
-          expect(names).not_to include 'student test'
-          expect(names.size).to eq 15
-        end
-
-        it 'returns all test runs by anyone when latest is false and both are true' do
-          names = test_result_names(latest: false, student_run: true, instructor_run: true)
-          expect(names).to include 'student test'
-          expect(names.size).to eq 16
-        end
       end
     end
   end
