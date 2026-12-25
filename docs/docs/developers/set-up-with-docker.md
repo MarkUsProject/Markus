@@ -38,41 +38,15 @@ If you want to get started on working on MarkUs quickly and painlessly, this is 
 6. If you are on **Windows (WSL)** or **Linux**, you will need to configure Docker to make sure the application files are owned by a user with the same UID on your host machine as in the containers:
 
     1. Run the command `id -u`. If the output is `1001` you can skip this the rest of this step and move onto Step 7 below. Otherwise, keep going.
-    2. Follow the first two steps in the [Installing and Configuring RubyMine](#installing-and-configuring-rubymine) section below to open the MarkUs repository in RubyMine.
-    3. In the MarkUs repository, create a new top-level file named `compose.override.yaml`.
-    4. Copy and paste the following text into the `compose.override.yaml` file, replacing `<UID>` with the number returned by `id -u` earlier.
+    2. In the MarkUs repository, create a new top-level file named `.env` that sets `MARKUS_UID` to that number, by running:
 
-        ```yml
-        services:
-            app:
-                build:
-                    args:
-                        UID: <UID>
-            deps-updater:
-                build:
-                    args:
-                        UID: <UID>
-            rails:
-                build:
-                    args:
-                        UID: <UID>
-            ssh:
-                build:
-                    args:
-                        UID: <UID>
-            resque:
-                build:
-                    args:
-                        UID: <UID>
-            resque-scheduler:
-                build:
-                    args:
-                        UID: <UID>
-            webpack:
-                build:
-                    args:
-                        UID: <UID>
+        ```bash
+        echo "MARKUS_UID=$(id -u)" >> .env
         ```
+
+        Docker Compose reads this file automatically.
+
+    > 🗒️ **Note**: earlier versions of this guide set the UID with a `compose.override.yaml` file that listed `build` arguments for the `app`, `rails` and other services. If you have one, remove those entries (or the whole file, if it has nothing else), then run `docker compose build` again.
 
 7. Run `docker compose build`.
 
@@ -298,7 +272,7 @@ Since this is not a wide-spread issue, it's more reasonable to have the setup li
             - TMPDIR=/var/tmp
     ```
 
-5. Save your changes. After `docker compose build app`, make sure you run `docker compose -f compose.override.yaml compose.yaml up rails` instead of just `docker compose up rails`. This will apply the `TMPDIR` we created, which would resolve the issue.
+5. Save your changes. After `docker compose build`, make sure you run `docker compose -f compose.override.yaml compose.yaml up rails` instead of just `docker compose up rails`. This will apply the `TMPDIR` we created, which would resolve the issue.
 
 ### Q3
 
