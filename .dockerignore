@@ -81,5 +81,6 @@ app/javascript/routes.js
 app/javascript/routes.d.ts
 
 # local docker compose overrides
+.env
 docker-compose.override.yml
 compose.override.yaml

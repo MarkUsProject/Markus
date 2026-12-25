@@ -7,7 +7,8 @@ ARG USER=markus
 
 # Required in order to ensure bind-mounts are owned by the correct user inside the container
 # this is NOT required when using docker-desktop since that handles uid mappings differently.
-# Set this to the same UID as the user that owns the Markus files on the host machine.
+# Set this to the same UID as the user that owns the Markus files on the host machine
+# (compose.yaml sets it from the MARKUS_UID environment variable).
 ARG UID=1001
 
 # Remove ubuntu user, added in the 23.04 image
@@ -115,10 +116,6 @@ RUN gem install bundler -v $BUNDLER_VERSION && bundle config set --local without
 RUN ln -s /app/.dockerfiles/git-ssh.rc /home/${USER}/.ssh/rc && \
     ln -s /app/.dockerfiles/ssh.pg_service.conf /home/${USER}/.pg_service.conf
 
-# declare all mount-points and parent directories as volumes so that ownership is preserved in containers
-VOLUME ["/app", "/bundle", "/app/data", "/app/data/development", "/app/data/development/repos", \
-        "/app/node_modules", "/app/log", "/app/venv", "/app/tmp"]
-
 FROM base AS prod
 
 ARG USER
@@ -133,7 +130,10 @@ COPY --chown=${USER}:${USER} .dockerfiles/database.yml.postgresql /app/config/da
 COPY --chown=${USER}:${USER} .dockerfiles/git-ssh.rc /home/${USER}/.ssh/rc
 
 # Install bundler
-RUN gem install bundler -v $BUNDLER_VERSION && bundle config set --local without 'development test offline production_test telemetry'
+# (deployment is saved to the config so that later bundle commands, including in containers, find the installed gems)
+RUN gem install bundler -v $BUNDLER_VERSION && \
+    bundle config set --local without 'development test offline production_test telemetry' && \
+    bundle config set --local deployment true
 
 USER $USER
 
@@ -144,10 +144,7 @@ ENV RAILS_ENV=production
 ENV NODE_ENV=production
 
 # Install gems
-RUN SECRET_KEY_BASE=1 BUNDLE_DEPLOYMENT=1 bundle install
+RUN SECRET_KEY_BASE=1 bundle install
 
 # Precompile assets
 RUN SECRET_KEY_BASE=1 NO_SCHEMA_VALIDATE=true NO_INIT_SCHEDULER=true PGDATABASE=dummy bundle exec rails assets:precompile
-
-# declare all mount-points and parent directories as volumes so that ownership and content is preserved in containers
-VOLUME ["/app/public", "/app/log", "/app", "/app/data", "/app/data/production", "/app/data/production/repos"]

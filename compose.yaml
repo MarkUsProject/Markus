@@ -1,26 +1,62 @@
-services:
-  app: &app
-    build:
-      context: .
-      dockerfile: ./.dockerfiles/Dockerfile
-      target: dev
-    image: markus-dev:1.3.0
-    tmpfs:
-      - /tmp
-    stdin_open: true
-    tty: true
-    env_file:
-      - .dockerfiles/.env
-    environment:
-      - NODE_ENV=development
-      - RAILS_ENV=development
-    networks:
-      - default
-      - markus_dev
-    depends_on:
-      - postgres
-      - redis
+# Settings shared by the services below. They all run the image built by the rails service.
+x-app: &app
+  image: markus-dev:1.4.0
+  pull_policy: never # the image is built locally by the rails service, never pulled
+  tmpfs:
+    - /tmp
+  stdin_open: true
+  tty: true
+  env_file:
+    - .dockerfiles/.env
+  environment:
+    - NODE_ENV=development
+    - RAILS_ENV=development
+  networks:
+    - default
+    - markus_dev
+  depends_on:
+    - postgres
+    - redis
 
+# Settings shared by the rails service and the services that run the same app (ssh, resque, resque-scheduler)
+x-rails: &rails
+  <<: *app
+  entrypoint: .dockerfiles/entrypoint-dev-rails.sh
+  command: bundle exec rails server -b 0.0.0.0
+  environment:
+    - RAILS_RELATIVE_URL_ROOT=/csc108
+    - PGDATABASE=markus_development
+    - PGDATABASETEST=markus_test
+    - MARKUS_URL=http://host.docker.internal:3000 # used by the tasks in autotest.rake
+    - MARKUS__REPOSITORY__SSH_URL=ssh://markus@localhost:2222/~/csc108
+    - CAPYBARA_SERVER_PORT=${CAPYBARA_SERVER_PORT:-3434}
+    - CAPYBARA_SERVER_HOST=${CAPYBARA_SERVER_HOST:-0.0.0.0}
+    - PLAYWRIGHT_BROWSERS_PATH=/app/tmp/pw-browsers
+    - MARKUS__TELEMETRY__ENABLED # passed through from the shell only when it is set there
+    - MARKUS__TELEMETRY__ENDPOINT=http://otel-lgtm:4318
+    - OTEL_RUBY_INSTRUMENTATION_REDIS_CONFIG_OPTS=trace_root_spans=false
+  extra_hosts:
+    - localhost:host-gateway
+  ports:
+    - '${MARKUS_BIND_ADDRESS:-127.0.0.1}:3000:3000' # this computer alone; see the developer setup guide
+  volumes:
+    - app_data:/app/data/development
+    - repos:/app/data/development/repos
+    - bundle:/bundle
+    - tmp:/app/tmp
+    - node_modules:/app/node_modules
+    - log:/app/log
+    - python:/app/venv
+    - .:/app:cached
+  depends_on:
+    - postgres
+    - redis
+    - resque
+    - resque-scheduler
+    - webpack
+    - ssh
+
+services:
   deps-updater: &deps-updater
     <<: *app
     entrypoint: ".dockerfiles/entrypoint-dev-deps-updater.sh"
@@ -35,47 +71,18 @@ services:
       - python:/app/venv
       - tmp:/app/tmp
 
-  rails: &rails
-    <<: *app
-    image: markus-dev-rails:1.3.0
-    entrypoint: .dockerfiles/entrypoint-dev-rails.sh
-    command: bundle exec rails server -b 0.0.0.0
-    environment:
-      - RAILS_RELATIVE_URL_ROOT=/csc108
-      - PGDATABASE=markus_development
-      - PGDATABASETEST=markus_test
-      - MARKUS_URL=http://host.docker.internal:3000 # used by the tasks in autotest.rake
-      - MARKUS__REPOSITORY__SSH_URL=ssh://markus@localhost:2222/~/csc108
-      - CAPYBARA_SERVER_PORT=${CAPYBARA_SERVER_PORT:-3434}
-      - CAPYBARA_SERVER_HOST=${CAPYBARA_SERVER_HOST:-0.0.0.0}
-      - PLAYWRIGHT_BROWSERS_PATH=/app/tmp/pw-browsers
-      - MARKUS__TELEMETRY__ENABLED # passed through from the shell only when it is set there
-      - MARKUS__TELEMETRY__ENDPOINT=http://otel-lgtm:4318
-      - OTEL_RUBY_INSTRUMENTATION_REDIS_CONFIG_OPTS=trace_root_spans=false
-    extra_hosts:
-      - localhost:host-gateway
-    ports:
-      - '${MARKUS_BIND_ADDRESS:-127.0.0.1}:3000:3000' # this computer alone; see the developer setup guide
-    volumes:
-      - app_data:/app/data/development
-      - repos:/app/data/development/repos
-      - bundle:/bundle
-      - tmp:/app/tmp
-      - node_modules:/app/node_modules
-      - log:/app/log
-      - python:/app/venv
-      - .:/app:cached
-    depends_on:
-      - postgres
-      - redis
-      - resque
-      - resque-scheduler
-      - webpack
-      - ssh
+  rails:
+    <<: *rails
+    # Only this service builds the image: Compose builds once for each service that has a build section
+    build:
+      context: .
+      dockerfile: ./.dockerfiles/Dockerfile
+      target: dev
+      args:
+        UID: ${MARKUS_UID:-1001} # the UID that owns the MarkUs files on the host; see the developer setup guide
 
   ssh:
     <<: *rails
-    image: markus-dev-ssh:1.3.0
     volumes:
       - log:/home/markus/log
       - repos:/home/markus/csc108
@@ -93,7 +100,6 @@ services:
 
   resque: &resque
     <<: *rails
-    image: markus-dev-resque:1.3.0
     command: bundle exec rails resque:work QUEUE=* TERM_CHILD=1
     depends_on:
       - redis
@@ -101,7 +107,6 @@ services:
 
   resque-scheduler:
     <<: *resque
-    image: markus-dev-resque-scheduler:1.3.0
     command: bundle exec rails resque:scheduler
 
   postgres:
@@ -144,7 +149,6 @@ services:
 
   webpack:
     <<: *app
-    image: markus-dev-webpack:1.3.0
     command: npm run build-dev
     volumes:
       - bundle:/bundle

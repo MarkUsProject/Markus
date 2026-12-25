@@ -52,6 +52,7 @@
 - Turned on `rails.force_ssl` and secure session cookies by default; a server that runs over http sets both to false in its own settings (#8406)
 - Scanned exams and Jupyter notebook rendering are now controlled by the `scanned_exams.enabled` (renamed from `scanned_exams.enable`) and `nbconvert_enabled` settings (both enabled by default) (#8208)
 - Required https for new autotester urls, Jupyter hosts, the LTI token endpoint and LMS calls; set `autotest.allow_http`, `jupyter_server.allow_http` or `lti.allow_http` to true to allow http for that service (#8411)
+- Removed the `localhost:3000` defaults for `rails.action_mailer.default_url_options`, `rails.action_mailer.asset_host` and `rails.action_controller.default_url_options`; a server that sends emails or uses LTI sets these to its own address in its settings, and the Rails Performance dashboard links now always use the request's host (#8420)
 
 ### ✨ New features and improvements
 - Added more download options to automated test result summaries (#7599)
@@ -84,6 +85,7 @@
 - Added additional details to the account settings and renamed the Settings dropdown to Account (#8207)
 
 ### 🐛 Bug fixes
+- Fixed MarkUs theme colours and fonts not applying in production builds, caused by a byte-order mark in the middle of the compiled `application.css` (#8423)
 - Stopped repeating the name of a group's only member in the submissions table when the group has that name (#8384)
 - Fixed a Content Security Policy violation when dragging to reorder criteria, annotation categories and annotation texts (#8383)
 - Fixed autocomplete menus (e.g. page numbers when fixing scan errors) stretching wider than their input (#8382)
@@ -119,8 +121,16 @@
 - Added a section on alerts for errors and security events to the logging documentation (#8409)
 - Updated `README.md` links to point to the new documentation website (#8181)
 - Added a Logging page to the administrator documentation (#8204)
+- Replaced the `TMPDIR` workaround in the Docker setup guide's Q2 with a pointer to the `MARKUS_UID` setting, which fixes the cause (#8424)
 
 ### 🔧 Internal changes
+- Fixed the example Apache configuration for `compose-prod.yaml` to serve compiled assets itself and to pass websocket connections through to Rails (#8421)
+- Named the `compose-prod.yaml` project `markus-prod`, so its containers and volumes are separate from the development ones (#8421)
+- Fixed the production Docker image build failing at `assets:precompile`, by saving Bundler's `deployment` setting so that later commands find the installed gems (#8421)
+- Made the `ssh` service in `compose-prod.yaml` optional (`--profile ssh`), since the production image does not include an ssh server (#8421)
+- Built the Docker image once instead of once per service in `compose.yaml` and `compose-prod.yaml`, and set the development image's UID from a `MARKUS_UID` variable instead of a `compose.override.yaml` file (#8424)
+- Removed the idle `app` service from `compose.yaml` and `compose-prod.yaml` (#8424)
+- Removed the `VOLUME` declarations from the Docker image, which left anonymous volumes behind for every container (#8424)
 - Removed unused `core-js`, `regenerator-runtime` and `tslib` dependencies and their Babel polyfill plugins (#8419)
 - Replaced `react-keyed-file-browser` with a file browser built on the `Table` component (#8416)
 - Migrated the submissions table to `@tanstack/react-table` v8 (#8384)
