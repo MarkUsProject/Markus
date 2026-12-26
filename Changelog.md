@@ -134,6 +134,7 @@
 - Fixed the development Docker setup giving the app no permission to write test data under `data/`, by mounting a `data` volume there (#8426)
 - Replaced the database wait loop in the Docker entrypoints with healthchecks on the `postgres` and `redis` services, and stopped `webpack`, `deps-updater` and `docs` from starting them (#8427)
 - Moved `db:prepare` out of the Docker entrypoints into a `prepare` service that runs once before `rails`, `resque` and `resque-scheduler` start, instead of in all three at the same time (#8427)
+- Cached apt packages and lists in the Docker image build with BuildKit cache mounts, so rebuilds do not download packages again and the package lists are not saved in the image (#8428)
 - Removed unused `core-js`, `regenerator-runtime` and `tslib` dependencies and their Babel polyfill plugins (#8419)
 - Replaced `react-keyed-file-browser` with a file browser built on the `Table` component (#8416)
 - Migrated the submissions table to `@tanstack/react-table` v8 (#8384)
