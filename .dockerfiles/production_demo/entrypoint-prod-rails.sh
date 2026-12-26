@@ -1,11 +1,6 @@
 #!/usr/bin/env bash
 
-until pg_isready -q; do
-  echo "waiting for database to start up"
-  sleep 5
-done
-
-bundle exec rails db:prepare
+# The prepare service sets up the database before this runs: see prepare-prod.sh
 
 rm -f ./tmp/pids/server.pid
 
