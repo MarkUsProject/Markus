@@ -282,40 +282,28 @@ class AssignmentsController < ApplicationController
 
   def download_test_results
     @assignment = record
-    respond_to do |format|
-      format.json do
-        data = @assignment.summary_test_result_json
-        filename = "#{@assignment.short_identifier}_test_results.json"
-        send_data data,
-                  disposition: 'attachment',
-                  type: 'application/json',
-                  filename: filename
-      end
-      format.csv do
-        data = @assignment.summary_test_result_csv
-        filename = "#{@assignment.short_identifier}_test_results.csv"
-        send_data data,
-                  disposition: 'attachment',
-                  type: 'text/csv',
-                  filename: filename
-      end
-      format.zip do
-        data = @assignment.summary_test_result_json
-        zip_name = "#{@assignment.short_identifier}_test_results.zip"
 
-        zip_path = File.join('tmp', zip_name)
-        json_filename = "#{@assignment.short_identifier}_test_results.json"
+    # Defaults match the download test results modal: the latest instructor test runs
+    options = {
+      latest: params.fetch(:latest, 'true') == 'true',
+      student_run: params.fetch(:student_run, 'false') == 'true',
+      instructor_run: params.fetch(:instructor_run, 'true') == 'true'
+    }
 
-        FileUtils.rm_f(zip_path)
+    file_format = params[:file_format] == 'csv' ? 'csv' : 'json'
+    data = if file_format == 'csv'
+             @assignment.summary_test_result_csv(**options.except(:latest))
+           else
+             @assignment.summary_test_result_json(**options)
+           end
+    basename = "#{@assignment.short_identifier}_test_results"
 
-        Zip::File.open(zip_path, create: true) do |zip_file|
-          zip_file.get_output_stream(json_filename) do |f|
-            f.write(data)
-          end
-        end
-        send_file zip_path, filename: zip_name, type: 'application/zip', disposition: 'attachment'
-      end
+    zip_data = Zip::OutputStream.write_buffer do |zip|
+      zip.put_next_entry("#{basename}.#{file_format}")
+      zip.write(data)
     end
+
+    send_data zip_data.string, filename: "#{basename}.zip", type: 'application/zip', disposition: 'attachment'
   end
 
   def stop_test
