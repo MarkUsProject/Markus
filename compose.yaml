@@ -14,9 +14,6 @@ x-app: &app
   networks:
     - default
     - markus_dev
-  depends_on:
-    - postgres
-    - redis
 
 # Settings shared by the rails service and the services that run the same app (ssh, resque, resque-scheduler)
 x-rails: &rails
@@ -50,12 +47,18 @@ x-rails: &rails
     - python:/app/venv
     - .:/app:cached
   depends_on:
-    - postgres
-    - redis
-    - resque
-    - resque-scheduler
-    - webpack
-    - ssh
+    postgres:
+      condition: service_healthy
+    redis:
+      condition: service_healthy
+    resque:
+      condition: service_started
+    resque-scheduler:
+      condition: service_started
+    webpack:
+      condition: service_started
+    ssh:
+      condition: service_started
 
 services:
   deps-updater: &deps-updater
@@ -103,7 +106,10 @@ services:
     <<: *rails
     command: bundle exec rails resque:work QUEUE=* TERM_CHILD=1
     depends_on:
-      - redis
+      postgres:
+        condition: service_healthy # the rails entrypoint runs db:prepare
+      redis:
+        condition: service_healthy
     ports: []
 
   resque-scheduler:
@@ -120,6 +126,12 @@ services:
       - POSTGRES_PASSWORD=docker
     ports:
       - '35432:5432'
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "postgres"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
 
   redis:
     image: redis:7
@@ -127,6 +139,11 @@ services:
       - redis:/data
     ports:
       - 6379
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
 
   docs:
     <<: *app
@@ -139,7 +156,6 @@ services:
       - bundle:/bundle
       - .:/app:cached
       - jekyll_data:/jekyll
-    depends_on: []
     profiles: ["docs"]
 
   otel-lgtm:
