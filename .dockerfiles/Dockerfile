@@ -17,8 +17,17 @@ RUN userdel -r ubuntu
 # Create the user that runs the app
 RUN useradd -m -u $UID -s /bin/bash $USER
 
+# Keep downloaded packages, so the apt cache mounts below can reuse them in later builds.
+# The steps that run apt mount caches over /var/cache/apt and /var/lib/apt/lists, so the
+# downloaded packages and package lists stay out of the image. (Only lists/ is mounted:
+# the rest of /var/lib/apt, such as extended_states, belongs in the image.)
+RUN rm -f /etc/apt/apt.conf.d/docker-clean && \
+    echo 'Binary::apt::APT::Keep-Downloaded-Packages "true";' > /etc/apt/apt.conf.d/keep-cache
+
 # Set up the correct node version AND PostgreSQL repo for later installation
-RUN apt-get update && \
+RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
+    --mount=type=cache,target=/var/lib/apt/lists,sharing=locked \
+    apt-get update && \
     DEBIAN_FRONTEND=noninteractive apt-get install -yq --no-install-recommends wget ca-certificates sudo gnupg lsb-release && \
     install -m 0755 -d /etc/apt/keyrings && \
     wget --quiet -O - https://www.postgresql.org/media/keys/ACCC4CF8.asc | gpg --dearmor -o /etc/apt/keyrings/postgresql.gpg && \
@@ -31,7 +40,9 @@ RUN apt-get update && \
 COPY markus_1.0_all.deb /
 
 # Install basic system dependencies and the specific PG client version
-RUN apt-get update && \
+RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
+    --mount=type=cache,target=/var/lib/apt/lists,sharing=locked \
+    apt-get update && \
     DEBIAN_FRONTEND=noninteractive apt-get install -yq --no-install-recommends \
     /markus_1.0_all.deb \
     postgresql-client-17 && \
@@ -86,7 +97,9 @@ ENV GEM_HOME="/bundle"
 ENV PATH="$GEM_HOME/bin:$GEM_HOME/gems/bin:$PATH"
 
 # install optional system dependencies
-RUN apt-get update -qq && \
+RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
+    --mount=type=cache,target=/var/lib/apt/lists,sharing=locked \
+    apt-get update -qq && \
     DEBIAN_FRONTEND=noninteractive apt-get -y install software-properties-common && \
     DEBIAN_FRONTEND=noninteractive add-apt-repository -y ppa:deadsnakes/ppa && \
     DEBIAN_FRONTEND=noninteractive apt-get install -yq --no-install-recommends openssh-server \
