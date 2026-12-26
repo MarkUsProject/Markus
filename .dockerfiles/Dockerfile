@@ -1,8 +1,26 @@
+# Ruby is installed from precompiled binaries: see https://github.com/jdx/ruby
+# When changing RUBY_VERSION, also update both checksums, from the sha256 digests in the release's list of files.
+ARG RUBY_VERSION='3.4.9'
+ARG RUBY_SHA256_AMD64='b47063ffef6c3207f30d9817ae9399e496fa90bbab545d3b1709c86a61fb7725'
+ARG RUBY_SHA256_ARM64='52a94adb98b36337189fc68e168ae7f86cd74c7ec52366c7eec662132d06ccb7'
+
+# Download Ruby for the platform being built. With --checksum, BuildKit verifies the download and can cache it.
+FROM scratch AS ruby-amd64
+ARG RUBY_VERSION
+ARG RUBY_SHA256_AMD64
+ADD --checksum=sha256:${RUBY_SHA256_AMD64} https://github.com/jdx/ruby/releases/download/${RUBY_VERSION}/ruby-${RUBY_VERSION}.x86_64_linux.tar.gz /ruby.tar.gz
+
+FROM scratch AS ruby-arm64
+ARG RUBY_VERSION
+ARG RUBY_SHA256_ARM64
+ADD --checksum=sha256:${RUBY_SHA256_ARM64} https://github.com/jdx/ruby/releases/download/${RUBY_VERSION}/ruby-${RUBY_VERSION}.arm64_linux.tar.gz /ruby.tar.gz
+
+FROM ruby-${TARGETARCH} AS ruby
+
 FROM ubuntu:24.04 AS base
 
 ARG NODE_MAJOR=24
 ARG BUNDLER_VERSION='4.0.10'
-ARG RUBY_VERSION='3.4.9'
 ARG USER=markus
 
 # Required in order to ensure bind-mounts are owned by the correct user inside the container
@@ -48,12 +66,9 @@ RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
     postgresql-client-17 && \
     rm /markus_1.0_all.deb
 
-# Install Ruby from precompiled binaries.
-# See https://github.com/jdx/ruby
-RUN ARCH=$(uname -m | sed 's/x86_64/x86_64_linux/;s/aarch64/arm64_linux/') && \
-    wget -O /tmp/ruby.tar.gz https://github.com/jdx/ruby/releases/download/$RUBY_VERSION/ruby-$RUBY_VERSION.$ARCH.tar.gz && \
-    tar --strip-components=1 -C /usr/local -xzf /tmp/ruby.tar.gz && \
-    rm /tmp/ruby.tar.gz
+# Install Ruby from the tarball downloaded by the ruby stage above. The tarball is bind-mounted, so it is not saved in the image.
+RUN --mount=type=bind,from=ruby,source=/ruby.tar.gz,target=/tmp/ruby.tar.gz \
+    tar --strip-components=1 -C /usr/local -xzf /tmp/ruby.tar.gz
 
 # Enable reading of PDF files with imagemagick
 RUN sed -ri 's/(rights=")none("\s+pattern="PDF")/\1read\2/' /etc/ImageMagick-6/policy.xml
