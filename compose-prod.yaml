@@ -39,8 +39,8 @@ x-rails: &rails
     - source: markus.settings
       target: /app/config/settings.local.yml
   depends_on:
-    postgres:
-      condition: service_healthy
+    prepare:
+      condition: service_completed_successfully
     redis:
       condition: service_healthy
     resque:
@@ -56,6 +56,16 @@ services:
       context: .
       dockerfile: ./.dockerfiles/Dockerfile
       target: prod
+
+  # Prepares the app (sets up the database) once, then exits. rails, resque and resque-scheduler wait for it to succeed.
+  prepare:
+    <<: *rails
+    command: .dockerfiles/production_demo/prepare-prod.sh
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
 
   # Git over ssh. Optional: the image does not include an ssh server, so install the openssh-server package in it
   # first, then start this service with "--profile ssh".
@@ -81,8 +91,8 @@ services:
     <<: *rails
     command: bundle exec rails resque:work QUEUE=* TERM_CHILD=1
     depends_on:
-      postgres:
-        condition: service_healthy # the entrypoint runs db:prepare
+      prepare:
+        condition: service_completed_successfully
       redis:
         condition: service_healthy
 

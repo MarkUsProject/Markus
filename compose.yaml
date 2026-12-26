@@ -47,8 +47,8 @@ x-rails: &rails
     - python:/app/venv
     - .:/app:cached
   depends_on:
-    postgres:
-      condition: service_healthy
+    prepare:
+      condition: service_completed_successfully
     redis:
       condition: service_healthy
     resque:
@@ -85,6 +85,17 @@ services:
       args:
         UID: ${MARKUS_UID:-1001} # the UID that owns the MarkUs files on the host; see the developer setup guide
 
+  # Prepares the app (sets up the database) once, then exits. rails, resque and resque-scheduler wait for it to succeed.
+  prepare:
+    <<: *rails
+    command: .dockerfiles/prepare-dev.sh
+    ports: []
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy # seeding a new database enqueues jobs
+
   ssh:
     <<: *rails
     volumes:
@@ -106,8 +117,8 @@ services:
     <<: *rails
     command: bundle exec rails resque:work QUEUE=* TERM_CHILD=1
     depends_on:
-      postgres:
-        condition: service_healthy # the rails entrypoint runs db:prepare
+      prepare:
+        condition: service_completed_successfully
       redis:
         condition: service_healthy
     ports: []

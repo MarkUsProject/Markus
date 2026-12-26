@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 
-bundle exec rails db:prepare
+# The prepare service sets up the database before this runs: see prepare-prod.sh
 
 rm -f ./tmp/pids/server.pid
 

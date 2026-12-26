@@ -5,12 +5,7 @@ if [ -z "${LD_PRELOAD+x}" ] && [ -f /usr/lib/*/libjemalloc.so.2 ]; then
   export LD_PRELOAD="$(echo /usr/lib/*/libjemalloc.so.2)"
 fi
 
-# sets up the database if it doesn't exist
-cp .dockerfiles/database.yml.postgresql config/database.yml
-bundle exec rails db:prepare
-
-# strip newlines from end of structure.sql (revert when/if https://github.com/rails/rails/pull/46454 is implemented)
-sed -i -e :a -e '/^\n*$/{$d;N;};/\n$/ba' /app/db/structure.sql
+# The prepare service sets up the database before this runs: see prepare-dev.sh
 
 rm -f ./tmp/pids/server.pid
 

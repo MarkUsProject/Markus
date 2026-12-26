@@ -248,7 +248,7 @@ The user in the container doesn't have the same UID as the user that owns your M
 
 ### Q3
 
-When the `rails` container is started, postgres database migrations will be auto applied because of the line `bundle exec rails db:prepare` in `entrypoint-dev-rails.sh`. Sometimes migrations fail - sometimes outright when you first start the container with `docker compose up rails`, other times when you successfully create your `rails` container, then make some data change to markus (i.e. adding a new assignment tag) or shut down and restart the `rails` container - like
+When the `rails` container is started, postgres database migrations will be auto applied by the `prepare` service, because of the line `bundle exec rails db:prepare` in `.dockerfiles/prepare-dev.sh`. Sometimes migrations fail - sometimes outright when you first start the container with `docker compose up rails`, other times when you successfully create your `rails` container, then make some data change to markus (i.e. adding a new assignment tag) or shut down and restart the `rails` container - like
 
 ```MARKDOWN
 ...
@@ -280,7 +280,7 @@ Again, it's unclear exactly why this happened, but there's a fix.
     5. On success, run `select count(*) from schema_migrations;`. Normally, the outputted count should be equal to the total number of migrations (files) under Markus/db/migrate. In this case, it might be 0 or a smaller number.
     6. Repeat steps iv - v for `markus_test` as well, and the count should be the same.
 
-3. The fix is rather simple as well. You will start with commenting out the line `bundle exec rails db:prepare` in `entrypoint-dev-rails.sh`.
+3. The fix is rather simple as well. You will start with commenting out the line `bundle exec rails db:prepare` in `.dockerfiles/prepare-dev.sh`.
 4. Once `rails` container is up, start a shell inside it and run `bundle exec rails db:prepare`. Without running this, you won't be able to browse markus UI.
     1. If for whatever reason this command fails, try `rails db:drop && rails db:create && rails db:migrate && rails db:seed` instead.
 5. The downside is you'll have to redo this process every time the containers are recreated, but otherwise this should resolve the issue. Verify that the `schema_migrations` tables now contain the correct number of migration records.
@@ -313,8 +313,8 @@ Then try re-running the tests. You can do this from your current terminal (insid
 When I run `docker compose up rails`, I get a permission denied error along the lines of
 
 ```text
-markus-rails-1 | cp: cannot create regular file 'config/database.yml': Permission denied
-markus-rails-1 exited with code 1
+markus-prepare-1 | cp: cannot create regular file 'config/database.yml': Permission denied
+markus-prepare-1 exited with code 1
 ```
 
 ### A5
