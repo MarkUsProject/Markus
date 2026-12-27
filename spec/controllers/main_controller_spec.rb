@@ -386,11 +386,6 @@ describe MainController do
       post_as instructor, :switch_role, params: { id: course1.id, effective_user_login: student.user_name }
     end
 
-    # rspec-rails empties the view paths of the controller's class before each example and restores them afterwards,
-    # on whichever controller is current then. Switch back to a MainController, so that the view paths of MainController
-    # are restored, rather than MainController's view paths being copied onto CoursesController.
-    after { @controller = MainController.new }
-
     it 'redirects the login route to the course homepage' do
       @controller = MainController.new
       get :login
