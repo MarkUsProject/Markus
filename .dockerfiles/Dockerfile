@@ -1,8 +1,26 @@
+# Ruby is installed from precompiled binaries: see https://github.com/jdx/ruby
+# When changing RUBY_VERSION, also update both checksums, from the sha256 digests in the release's list of files.
+ARG RUBY_VERSION='3.4.9'
+ARG RUBY_SHA256_AMD64='b47063ffef6c3207f30d9817ae9399e496fa90bbab545d3b1709c86a61fb7725'
+ARG RUBY_SHA256_ARM64='52a94adb98b36337189fc68e168ae7f86cd74c7ec52366c7eec662132d06ccb7'
+
+# Download Ruby for the platform being built. With --checksum, BuildKit verifies the download and can cache it.
+FROM scratch AS ruby-amd64
+ARG RUBY_VERSION
+ARG RUBY_SHA256_AMD64
+ADD --checksum=sha256:${RUBY_SHA256_AMD64} https://github.com/jdx/ruby/releases/download/${RUBY_VERSION}/ruby-${RUBY_VERSION}.x86_64_linux.tar.gz /ruby.tar.gz
+
+FROM scratch AS ruby-arm64
+ARG RUBY_VERSION
+ARG RUBY_SHA256_ARM64
+ADD --checksum=sha256:${RUBY_SHA256_ARM64} https://github.com/jdx/ruby/releases/download/${RUBY_VERSION}/ruby-${RUBY_VERSION}.arm64_linux.tar.gz /ruby.tar.gz
+
+FROM ruby-${TARGETARCH} AS ruby
+
 FROM ubuntu:24.04 AS base
 
 ARG NODE_MAJOR=24
 ARG BUNDLER_VERSION='4.0.10'
-ARG RUBY_VERSION='3.4.9'
 ARG USER=markus
 
 # Required in order to ensure bind-mounts are owned by the correct user inside the container
@@ -17,8 +35,17 @@ RUN userdel -r ubuntu
 # Create the user that runs the app
 RUN useradd -m -u $UID -s /bin/bash $USER
 
+# Keep downloaded packages, so the apt cache mounts below can reuse them in later builds.
+# The steps that run apt mount caches over /var/cache/apt and /var/lib/apt/lists, so the
+# downloaded packages and package lists stay out of the image. (Only lists/ is mounted:
+# the rest of /var/lib/apt, such as extended_states, belongs in the image.)
+RUN rm -f /etc/apt/apt.conf.d/docker-clean && \
+    echo 'Binary::apt::APT::Keep-Downloaded-Packages "true";' > /etc/apt/apt.conf.d/keep-cache
+
 # Set up the correct node version AND PostgreSQL repo for later installation
-RUN apt-get update && \
+RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
+    --mount=type=cache,target=/var/lib/apt/lists,sharing=locked \
+    apt-get update && \
     DEBIAN_FRONTEND=noninteractive apt-get install -yq --no-install-recommends wget ca-certificates sudo gnupg lsb-release && \
     install -m 0755 -d /etc/apt/keyrings && \
     wget --quiet -O - https://www.postgresql.org/media/keys/ACCC4CF8.asc | gpg --dearmor -o /etc/apt/keyrings/postgresql.gpg && \
@@ -31,18 +58,17 @@ RUN apt-get update && \
 COPY markus_1.0_all.deb /
 
 # Install basic system dependencies and the specific PG client version
-RUN apt-get update && \
+RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
+    --mount=type=cache,target=/var/lib/apt/lists,sharing=locked \
+    apt-get update && \
     DEBIAN_FRONTEND=noninteractive apt-get install -yq --no-install-recommends \
     /markus_1.0_all.deb \
     postgresql-client-17 && \
     rm /markus_1.0_all.deb
 
-# Install Ruby from precompiled binaries.
-# See https://github.com/jdx/ruby
-RUN ARCH=$(uname -m | sed 's/x86_64/x86_64_linux/;s/aarch64/arm64_linux/') && \
-    wget -O /tmp/ruby.tar.gz https://github.com/jdx/ruby/releases/download/$RUBY_VERSION/ruby-$RUBY_VERSION.$ARCH.tar.gz && \
-    tar --strip-components=1 -C /usr/local -xzf /tmp/ruby.tar.gz && \
-    rm /tmp/ruby.tar.gz
+# Install Ruby from the tarball downloaded by the ruby stage above. The tarball is bind-mounted, so it is not saved in the image.
+RUN --mount=type=bind,from=ruby,source=/ruby.tar.gz,target=/tmp/ruby.tar.gz \
+    tar --strip-components=1 -C /usr/local -xzf /tmp/ruby.tar.gz
 
 # Enable reading of PDF files with imagemagick
 RUN sed -ri 's/(rights=")none("\s+pattern="PDF")/\1read\2/' /etc/ImageMagick-6/policy.xml
@@ -86,7 +112,9 @@ ENV GEM_HOME="/bundle"
 ENV PATH="$GEM_HOME/bin:$GEM_HOME/gems/bin:$PATH"
 
 # install optional system dependencies
-RUN apt-get update -qq && \
+RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
+    --mount=type=cache,target=/var/lib/apt/lists,sharing=locked \
+    apt-get update -qq && \
     DEBIAN_FRONTEND=noninteractive apt-get -y install software-properties-common && \
     DEBIAN_FRONTEND=noninteractive add-apt-repository -y ppa:deadsnakes/ppa && \
     DEBIAN_FRONTEND=noninteractive apt-get install -yq --no-install-recommends openssh-server \
