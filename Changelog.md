@@ -141,7 +141,7 @@
 - Fixed the `docs` Docker service failing to build, by using Jekyll's default `.jekyll-cache` folder; delete any leftover `docs/jekyll/` folder (#8430)
 - Updated Redis to v8 in the Docker setup (#8431)
 - Updated PostgreSQL to v18 in the Docker setup and CI, with a new `postgres_data` volume; run `.dockerfiles/upgrade-postgres.sh` to copy existing data into it (#8432)
-- Updated the Docker image to Ubuntu 26.04, with ImageMagick 7, and the `markus.control` package to version 2.11.0; run `docker compose run --rm --no-deps rails bundle pristine rmagick` after rebuilding the image (#PRNUM)
+- Updated the Docker image to Ubuntu 26.04, with ImageMagick 7, and the `markus.control` package to version 2.11.0; run `docker compose run --rm --no-deps rails bundle pristine rmagick` after rebuilding the image (#8433)
 - Removed unused `core-js`, `regenerator-runtime` and `tslib` dependencies and their Babel polyfill plugins (#8419)
 - Replaced `react-keyed-file-browser` with a file browser built on the `Table` component (#8416)
 - Migrated the submissions table to `@tanstack/react-table` v8 (#8384)
