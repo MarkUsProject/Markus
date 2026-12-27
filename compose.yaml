@@ -1,6 +1,6 @@
 # Settings shared by the services below. They all run the image built by the rails service.
 x-app: &app
-  image: markus-dev:1.4.0
+  image: markus-dev:1.4.1
   pull_policy: never # the image is built locally by the rails service, never pulled
   tmpfs:
     - /tmp

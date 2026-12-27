@@ -41,7 +41,7 @@ class JobMessagesController < ApplicationController
   protected
 
   def implicit_authorization_target
-    OpenStruct.new policy_class: JobMessagePolicy
+    PolicyTarget.new policy_class: JobMessagePolicy
   end
 
   def parent_params

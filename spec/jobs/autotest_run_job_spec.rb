@@ -11,7 +11,7 @@ describe AutotestRunJob do
     # expectations independent of the developer's environment.
     stub_const('ENV', ENV.to_h.except('MARKUS_URL'))
     allow_any_instance_of(AutotestSetting).to(
-      receive(:send_request!).and_return(OpenStruct.new(body: { api_key: 'someapikey' }.to_json))
+      receive(:send_request!).and_return(FakeHttpResponse.new(body: { api_key: 'someapikey' }.to_json))
     )
     course = create(:course)
     course.autotest_setting = create(:autotest_setting)
@@ -42,7 +42,7 @@ describe AutotestRunJob do
 
     context 'when tests are set up for an assignment' do
       let(:assignment) { create(:assignment, assignment_properties_attributes: { remote_autotest_settings_id: 10 }) }
-      let(:dummy_return) { OpenStruct.new(body: { 'test_ids' => (1..n_groups).to_a }.to_json) }
+      let(:dummy_return) { FakeHttpResponse.new(body: { 'test_ids' => (1..n_groups).to_a }.to_json) }
       let(:test_data) do
         url_root = Rails.configuration.relative_url_root
         groups.map do |group|
@@ -121,7 +121,7 @@ describe AutotestRunJob do
                 requests += 1
                 raise AutomatedTestsHelper::AutotestApi::LimitExceededException if requests == 2
 
-                OpenStruct.new(body: { test_ids: JSON.parse(req.body)['test_data'].map { test_id += 1 } }.to_json)
+                FakeHttpResponse.new(body: { test_ids: JSON.parse(req.body)['test_data'].map { test_id += 1 } }.to_json)
               end
             end
 

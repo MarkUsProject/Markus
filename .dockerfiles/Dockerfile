@@ -1,8 +1,8 @@
 # Ruby is installed from precompiled binaries: see https://github.com/jdx/ruby
 # When changing RUBY_VERSION, also update both checksums, from the sha256 digests in the release's list of files.
-ARG RUBY_VERSION='3.4.9'
-ARG RUBY_SHA256_AMD64='b47063ffef6c3207f30d9817ae9399e496fa90bbab545d3b1709c86a61fb7725'
-ARG RUBY_SHA256_ARM64='52a94adb98b36337189fc68e168ae7f86cd74c7ec52366c7eec662132d06ccb7'
+ARG RUBY_VERSION='4.0.10'
+ARG RUBY_SHA256_AMD64='d3d209d2369105c59423c838e9c9942e65ebf491ba4a4f8da5dfaea6c2fce5c2'
+ARG RUBY_SHA256_ARM64='7fc0d41eeb2224105a9ec6d4376f6e3d0cf84889eb5e65916f3876ccb234e4f2'
 
 # Download Ruby for the platform being built. With --checksum, BuildKit verifies the download and can cache it.
 FROM scratch AS ruby-amd64
@@ -20,7 +20,7 @@ FROM ruby-${TARGETARCH} AS ruby
 FROM ubuntu:24.04 AS base
 
 ARG NODE_MAJOR=24
-ARG BUNDLER_VERSION='4.0.10'
+ARG BUNDLER_VERSION='4.0.26'
 ARG USER=markus
 
 # Required in order to ensure bind-mounts are owned by the correct user inside the container

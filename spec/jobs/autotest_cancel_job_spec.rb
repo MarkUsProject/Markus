@@ -6,7 +6,7 @@ describe AutotestCancelJob do
 
   before do
     allow_any_instance_of(AutotestSetting).to(
-      receive(:send_request!).and_return(OpenStruct.new(body: { api_key: 'someapikey' }.to_json))
+      receive(:send_request!).and_return(FakeHttpResponse.new(body: { api_key: 'someapikey' }.to_json))
     )
     course = create(:course)
     course.autotest_setting = create(:autotest_setting)

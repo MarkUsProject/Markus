@@ -118,7 +118,7 @@ module Api
     protected
 
     def implicit_authorization_target
-      OpenStruct.new policy_class: MainApiPolicy
+      PolicyTarget.new policy_class: MainApiPolicy
     end
   end
 end
