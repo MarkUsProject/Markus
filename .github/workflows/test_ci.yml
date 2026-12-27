@@ -16,7 +16,7 @@ jobs:
     runs-on: ubuntu-24.04
     services:
       postgres:
-        image: postgres:17
+        image: postgres:18
         env:
           POSTGRES_USER: postgres
           POSTGRES_PASSWORD: postgres
@@ -98,7 +98,7 @@ jobs:
             libxfixes3
             libxrandr2
             libxshmfence1
-            postgresql-client-17
+            postgresql-client-18
           version: 1.0.2
           # Packages 'fonts-liberation' and onward are needed for playwright's chromium installation.
           # The list was taken from: https://github.com/microsoft/playwright/blob/main/packages/playwright-core/src/server/registry/nativeDeps.ts#L37-L63
@@ -279,7 +279,7 @@ jobs:
             libxfixes3
             libxrandr2
             libxshmfence1
-            postgresql-client-17
+            postgresql-client-18
           version: 1.0.2
           # Packages 'fonts-liberation' and onward are needed for playwright's chromium installation.
           # The list was taken from: https://github.com/microsoft/playwright/blob/main/packages/playwright-core/src/server/registry/nativeDeps.ts#L37-L63

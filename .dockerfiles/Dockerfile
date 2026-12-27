@@ -63,7 +63,7 @@ RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
     apt-get update && \
     DEBIAN_FRONTEND=noninteractive apt-get install -yq --no-install-recommends \
     /markus_1.0_all.deb \
-    postgresql-client-17 && \
+    postgresql-client-18 && \
     rm /markus_1.0_all.deb
 
 # Install Ruby from the tarball downloaded by the ruby stage above. The tarball is bind-mounted, so it is not saved in the image.

@@ -140,6 +140,7 @@
 - Upgraded to Ruby 4.0.10 and Bundler 4.0.26 in the Docker image and CI (#8429)
 - Fixed the `docs` Docker service failing to build, by using Jekyll's default `.jekyll-cache` folder; delete any leftover `docs/jekyll/` folder (#8430)
 - Updated Redis to v8 in the Docker setup (#8431)
+- Updated PostgreSQL to v18 in the Docker setup and CI, with a new `postgres_data` volume; run `.dockerfiles/upgrade-postgres.sh` to copy existing data into it (#8432)
 - Removed unused `core-js`, `regenerator-runtime` and `tslib` dependencies and their Babel polyfill plugins (#8419)
 - Replaced `react-keyed-file-browser` with a file browser built on the `Table` component (#8416)
 - Migrated the submissions table to `@tanstack/react-table` v8 (#8384)

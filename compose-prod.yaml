@@ -4,7 +4,7 @@ name: markus-prod # Keeps this separate from the development containers and volu
 
 # Settings shared by the services below. They all run the image built by the rails service.
 x-app: &app
-  image: markus:1.2.1
+  image: markus:1.2.2
   pull_policy: never # the image is built locally by the rails service, never pulled
   tmpfs:
     - /tmp
@@ -101,9 +101,9 @@ services:
     command: bundle exec rails resque:scheduler
 
   postgres:
-    image: postgres:17
+    image: postgres:18
     volumes:
-      - postgres:/var/lib/postgresql/data
+      - postgres_data:/var/lib/postgresql
     environment:
       - POSTGRES_PASSWORD=docker  # change this to something secure and/or use a secret to set this
     healthcheck:
@@ -143,7 +143,7 @@ volumes:
   repos:
   log:
   public:
-  postgres:
+  postgres_data:
   redis:
 
 secrets:
