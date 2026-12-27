@@ -137,6 +137,7 @@
 - Cached apt packages and lists in the Docker image build with BuildKit cache mounts, so rebuilds do not download packages again and the package lists are not saved in the image (#8428)
 - Downloaded Ruby in the Docker image build with `ADD --checksum`, so the download is cached and verified (#8428)
 - Upgraded to Ruby 4.0.10 and Bundler 4.0.26 in the Docker image and CI (#8429)
+- Fixed the `docs` Docker service failing to build, by using Jekyll's default `.jekyll-cache` folder; delete any leftover `docs/jekyll/` folder (#8430)
 - Removed unused `core-js`, `regenerator-runtime` and `tslib` dependencies and their Babel polyfill plugins (#8419)
 - Replaced `react-keyed-file-browser` with a file browser built on the `Table` component (#8416)
 - Migrated the submissions table to `@tanstack/react-table` v8 (#8384)
