@@ -1,6 +1,6 @@
 # Settings shared by the services below. They all run the image built by the rails service.
 x-app: &app
-  image: markus-dev:1.4.1
+  image: markus-dev:1.4.2
   pull_policy: never # the image is built locally by the rails service, never pulled
   tmpfs:
     - /tmp
@@ -128,9 +128,9 @@ services:
     command: bundle exec rails resque:scheduler
 
   postgres:
-    image: postgres:17
+    image: postgres:18
     volumes:
-      - postgres:/var/lib/postgresql/data
+      - postgres_data:/var/lib/postgresql
       - log:/root/log:cached
       - tmp:/app/tmp
     environment:
@@ -192,7 +192,7 @@ volumes:
   data:
   app_data:
   repos:
-  postgres:
+  postgres_data:
   redis:
   bundle:
   node_modules:

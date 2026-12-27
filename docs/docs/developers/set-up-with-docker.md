@@ -222,6 +222,16 @@ If the `rails db:autotest_run` fails, you can still run the tests manually in yo
 
 If you plan on doing work that involves sending/receiving emails from MarkUs, you will need to [configure ActionMailer](https://guides.rubyonrails.org/action_mailer_basics.html). To get you started quickly on setting up ActionMailer and understanding what it is used for in MarkUs, follow the instructions outlined in [Enabling ActionMailer In Development](tips-and-tricks/enabling-actionmailer.md).
 
+## Upgrading from PostgreSQL 17
+
+MarkUs now uses PostgreSQL 18, which stores its data in a new `postgres_data` volume. To keep your existing development data, copy it from the old PostgreSQL 17 volume before you start MarkUs:
+
+1. Stop the running containers: `docker compose down`.
+2. Run `.dockerfiles/upgrade-postgres.sh`. It starts the new PostgreSQL 18 server and copies every database into it from the old `postgres` volume.
+3. Run `docker compose build` and then `docker compose up rails` as usual.
+
+If you start MarkUs before copying your data, the `prepare` service creates and seeds a new database, and the script refuses to copy over it; it prints the commands to remove the new volume so that you can run it again. Once everything works, remove the old volume with the `docker volume rm` command the script prints at the end.
+
 ## Troubleshooting
 
 **Note: This is an archive of problems related to Docker that are encountered by students, and their solutions.**
