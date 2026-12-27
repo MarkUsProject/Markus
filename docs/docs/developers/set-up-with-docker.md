@@ -232,6 +232,16 @@ MarkUs now uses PostgreSQL 18, which stores its data in a new `postgres_data` vo
 
 If you start MarkUs before copying your data, the `prepare` service creates and seeds a new database, and the script refuses to copy over it; it prints the commands to remove the new volume so that you can run it again. Once everything works, remove the old volume with the `docker volume rm` command the script prints at the end.
 
+## Upgrading to Ubuntu 26.04
+
+The MarkUs Docker image now uses Ubuntu 26.04, which comes with ImageMagick 7 instead of ImageMagick 6. After running `docker compose build`, rebuild the `rmagick` gem against the new ImageMagick:
+
+```bash
+docker compose run --rm --no-deps rails bundle pristine rmagick
+```
+
+Without this step, loading `rmagick` fails with an error that `libMagickCore-6.Q16.so.7` cannot be found.
+
 ## Troubleshooting
 
 **Note: This is an archive of problems related to Docker that are encountered by students, and their solutions.**

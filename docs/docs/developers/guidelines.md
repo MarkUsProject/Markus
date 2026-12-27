@@ -56,7 +56,7 @@ If you create a new database migration or change one of the dependencies files, 
 - If you create a new migration: run `bundle exec rails db:migrate` and you should see changes reflected in `db/structure.sql`
 - If you update `Gemfile`: run `bundle install` and you should see changes reflected in `Gemfile.lock`
 - If you update `package.json`: run `npm ci` and you should see changes reflected in `package-lock.json`
-- If you update `markus.control`: run `equivs-build markus.control` and it should update `markus_1.0_all.deb` (this is a binary file so you won't be able to inspect the changes directly)
+- If you update `markus.control`: set its `Version` to the next MarkUs release, run `equivs-build markus.control` to build `markus_<version>_all.deb`, delete the previous `.deb` file, and update the file name in `.dockerfiles/Dockerfile` (this is a binary file so you won't be able to inspect the changes directly)
 
 ## Guides
 
