@@ -1,6 +1,6 @@
 describe LtiConfig do
   let(:deployment) do
-    OpenStruct.new(
+    Struct.new(:lms_course_sourcedid, :lms_term_name, :lms_course_name).new(
       lms_course_sourcedid: nil,
       lms_term_name: nil,
       lms_course_name: nil

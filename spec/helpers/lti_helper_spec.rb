@@ -95,7 +95,7 @@ describe LtiHelper do
     context 'when syncing only learners' do
       before do
         allow_any_instance_of(LtiDeployment).to(
-          receive(:send_lti_request!).and_return(OpenStruct.new(body: lti_students))
+          receive(:send_lti_request!).and_return(FakeHttpResponse.new(body: lti_students))
         )
       end
 
@@ -216,7 +216,7 @@ describe LtiHelper do
             lti_payload = { id: '...', context: { id: '...', label: 'tst', title: 'test' },
                             members: memberships_with_inactives }.to_json
             allow_any_instance_of(LtiDeployment).to(
-              receive(:send_lti_request!).and_return(OpenStruct.new(body: lti_payload))
+              receive(:send_lti_request!).and_return(FakeHttpResponse.new(body: lti_payload))
             )
           end
 
@@ -309,7 +309,7 @@ describe LtiHelper do
           }.to_json
 
           allow_any_instance_of(LtiDeployment).to(
-            receive(:send_lti_request!).and_return(OpenStruct.new(body: lti_payload))
+            receive(:send_lti_request!).and_return(FakeHttpResponse.new(body: lti_payload))
           )
         end
 
@@ -378,7 +378,7 @@ describe LtiHelper do
           lti_students_placeholder = { id: '...', context: { id: '...', label: 'tst1', title: 'test course' },
                                        members: memberships_with_placeholder }.to_json
           allow_any_instance_of(LtiDeployment).to(
-            receive(:send_lti_request!).and_return(OpenStruct.new(body: lti_students_placeholder))
+            receive(:send_lti_request!).and_return(FakeHttpResponse.new(body: lti_students_placeholder))
           )
         end
 
@@ -447,7 +447,7 @@ describe LtiHelper do
           }.to_json
 
           allow_any_instance_of(LtiDeployment).to(
-            receive(:send_lti_request!).and_return(OpenStruct.new(body: lti_payload))
+            receive(:send_lti_request!).and_return(FakeHttpResponse.new(body: lti_payload))
           )
         end
 
@@ -471,7 +471,7 @@ describe LtiHelper do
     context 'when syncing learners and TAs' do
       before do
         allow_any_instance_of(LtiDeployment).to(
-          receive(:send_lti_request!).and_return(OpenStruct.new(body: lti_students))
+          receive(:send_lti_request!).and_return(FakeHttpResponse.new(body: lti_students))
         )
       end
 
@@ -556,7 +556,7 @@ describe LtiHelper do
     context 'when syncing learners, TAs, and instructors' do
       before do
         allow_any_instance_of(LtiDeployment).to(
-          receive(:send_lti_request!).and_return(OpenStruct.new(body: lti_students))
+          receive(:send_lti_request!).and_return(FakeHttpResponse.new(body: lti_students))
         )
       end
 
@@ -978,10 +978,10 @@ describe LtiHelper do
             .where('assignment.id': assessment.id).update!(released_to_students: true)
       User.find_each { |usr| create(:lti_user, user: usr, lti_client: lti_deployment.lti_client) }
       allow_any_instance_of(LtiHelper).to(receive(:create_or_update_lti_assessment)
-                                            .and_return(OpenStruct.new(
+                                            .and_return(FakeHttpResponse.new(
                                                           body: { id: 'https://test.example.com/line_items/1' }.to_json
                                                         )))
-      allow_any_instance_of(LtiHelper).to(receive(:get_current_results)).and_return(OpenStruct.new(body: [{
+      allow_any_instance_of(LtiHelper).to(receive(:get_current_results)).and_return(FakeHttpResponse.new(body: [{
         id: 'https://lms.example.com/context/2923/lineitems/1/results/5323497',
         scoreOf: 'https://lms.example.com/context/2923/lineitems/1',
         userId: user_id,
@@ -991,7 +991,7 @@ describe LtiHelper do
       }].to_json))
       allow(lti_deployment).to(
         receive(:send_lti_request!).and_return(
-          OpenStruct.new(body: { result: 'https://test.example.com/results/1' }.to_json)
+          FakeHttpResponse.new(body: { result: 'https://test.example.com/results/1' }.to_json)
         )
       )
     end
@@ -1044,7 +1044,7 @@ describe LtiHelper do
     before do
       create(:lti_service_lineitem, lti_deployment: lti_deployment)
       allow(lti_deployment).to(receive(:send_lti_request!)
-                                 .and_return(OpenStruct.new(
+                                 .and_return(FakeHttpResponse.new(
                                                body: { id: 'https://test.example.com/lineitems/1' }.to_json
                                              )))
     end
@@ -1063,7 +1063,7 @@ describe LtiHelper do
           'resourceId' => assessment.short_identifier,
           'scoreMaximum' => assessment.max_mark.to_f
         )
-        OpenStruct.new(body: { id: 'https://test.example.com/lineitems/1' }.to_json)
+        FakeHttpResponse.new(body: { id: 'https://test.example.com/lineitems/1' }.to_json)
       end
       subject
     end
@@ -1072,7 +1072,7 @@ describe LtiHelper do
       allow(lti_deployment).to receive(:send_lti_request!) do |req, *|
         body = JSON.parse(req.body)
         expect(body).to include('endDateTime' => assessment.due_date.iso8601)
-        OpenStruct.new(body: { id: 'https://test.example.com/lineitems/1' }.to_json)
+        FakeHttpResponse.new(body: { id: 'https://test.example.com/lineitems/1' }.to_json)
       end
       subject
     end
@@ -1084,7 +1084,7 @@ describe LtiHelper do
         allow(lti_deployment).to receive(:send_lti_request!) do |req, *|
           body = JSON.parse(req.body)
           expect(body).not_to have_key('endDateTime')
-          OpenStruct.new(body: { id: 'https://test.example.com/lineitems/1' }.to_json)
+          FakeHttpResponse.new(body: { id: 'https://test.example.com/lineitems/1' }.to_json)
         end
         subject
       end
@@ -1096,7 +1096,7 @@ describe LtiHelper do
       it 'sends the PUT request to the line item url' do
         expect(lti_deployment).to receive(:send_lti_request!)
           .with(an_instance_of(Net::HTTP::Put), URI(line_item.lti_line_item_id), anything, anything)
-          .and_return(OpenStruct.new(body: { id: line_item.lti_line_item_id }.to_json))
+          .and_return(FakeHttpResponse.new(body: { id: line_item.lti_line_item_id }.to_json))
         subject
       end
 
@@ -1127,7 +1127,7 @@ describe LtiHelper do
           expect(req.content_type).to eq('application/vnd.ims.lis.v2.lineitem+json')
           body = JSON.parse(req.body)
           expect(body).to include('endDateTime' => assessment.due_date.iso8601)
-          OpenStruct.new(body: { id: 'https://test.example.com/lineitems/1' }.to_json)
+          FakeHttpResponse.new(body: { id: 'https://test.example.com/lineitems/1' }.to_json)
         end
         subject
       end
@@ -1143,7 +1143,7 @@ describe LtiHelper do
           expect(req).to be_a(Net::HTTP::Put)
           body = JSON.parse(req.body)
           expect(body).not_to have_key('endDateTime')
-          OpenStruct.new(body: { id: 'https://test.example.com/lineitems/1' }.to_json)
+          FakeHttpResponse.new(body: { id: 'https://test.example.com/lineitems/1' }.to_json)
         end
         subject
       end

@@ -353,9 +353,6 @@ Style/NumericPredicate:
 Style/OneClassPerFile:
   Enabled: false
 
-Style/OpenStructUse:
-  Enabled: false
-
 Style/ParallelAssignment:
   Enabled: false
 

@@ -184,6 +184,6 @@ class MainController < ApplicationController
   protected
 
   def implicit_authorization_target
-    OpenStruct.new policy_class: MainPolicy
+    PolicyTarget.new policy_class: MainPolicy
   end
 end
