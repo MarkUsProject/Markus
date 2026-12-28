@@ -1096,6 +1096,7 @@ Rails.application.routes.draw do
           post 'launch'
           post 'redirect_login'
           get 'redirect_login'
+          post 'link_account'
         end
       end
     end
