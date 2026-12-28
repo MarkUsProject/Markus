@@ -126,6 +126,7 @@
 - Replaced the `TMPDIR` workaround in the Docker setup guide's Q2 with a pointer to the `MARKUS_UID` setting, which fixes the cause (#8424)
 
 ### 🔧 Internal changes
+- Cached the installed Python environment and the built assets in the RSpec CI job, replacing the pip cache (#8438)
 - Allowed webpack to split dynamic imports into separate chunks, moving HEIC image conversion out of the main bundle (#8435)
 - Fixed the example Apache configuration for `compose-prod.yaml` to serve compiled assets itself and to pass websocket connections through to Rails (#8421)
 - Named the `compose-prod.yaml` project `markus-prod`, so its containers and volumes are separate from the development ones (#8421)

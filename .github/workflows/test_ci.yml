@@ -116,20 +116,18 @@ jobs:
       - name: Install npm packages
         run: npm ci
       - name: Install python
+        id: setup-python
         uses: actions/setup-python@v7
         with:
           python-version: "3.13"
-      - name: Get pip cache dir
-        id: pip-cache
-        run: |
-          echo "dir=$(pip cache dir)" >> "$GITHUB_OUTPUT"
-      - name: Cache pip
+      - name: Cache python virtual environment
+        id: venv-cache
         uses: actions/cache@v6
         with:
-          path: ${{ steps.pip-cache.outputs.dir }}
-          key: ${{ runner.os }}-pip-${{ hashFiles('requirements-jupyter.txt') }}-${{ hashFiles('requirements-scanner.txt') }}
-          restore-keys: |
-            ${{ runner.os }}-pip-
+          path: venv
+          # No restore-keys: a partial match would keep packages from older requirements.
+          # The full python version is included because the environment links to that installation.
+          key: ${{ runner.os }}-venv-${{ steps.setup-python.outputs.python-version }}-${{ hashFiles('requirements-jupyter.txt', 'requirements-scanner.txt') }}
       - name: Cache playwright's installation of Chromium
         uses: actions/cache@v6
         with:
@@ -137,11 +135,13 @@ jobs:
           key: ${{ runner.os }}-playwright-${{ hashFiles('requirements-jupyter.txt') }}
           restore-keys: |
             ${{ runner.os }}-playwright-
-      - name: Install python packages and playwright dependencies
+      - name: Install python packages
+        if: steps.venv-cache.outputs.cache-hit != 'true'
         run: |
           python3.13 -m venv venv
-          ./venv/bin/pip install --extra-index-url https://download.pytorch.org/whl/cpu -r requirements-jupyter.txt -r requirements-scanner.txt
-          ./venv/bin/playwright install chromium
+          ./venv/bin/pip install --no-cache-dir --extra-index-url https://download.pytorch.org/whl/cpu -r requirements-jupyter.txt -r requirements-scanner.txt
+      - name: Install playwright's Chromium
+        run: ./venv/bin/playwright install chromium
       - name: Configure server
         run: |
           sudo rm -f /etc/localtime
@@ -158,7 +158,21 @@ jobs:
           # Drop the trailing blank line of the dump, as the end-of-file-fixer hook does
           printf '%s\n' "$(cat db/structure.sql)" > db/structure.sql
           git diff --exit-code db/structure.sql app/models
+      - name: Cache built assets
+        id: assets-cache
+        uses: actions/cache@v6
+        with:
+          path: |
+            app/assets/builds
+            app/javascript/routes.js
+            app/javascript/routes.d.ts
+            public/javascripts
+            public/wasm
+          # Every input of javascript:build. config holds the routes, locales and initializers that
+          # routes.js and translations.json are generated from. No restore-keys, so assets are never stale.
+          key: ${{ runner.os }}-assets-${{ hashFiles('app/javascript/**', 'app/assets/**', 'vendor/assets/**', 'config/**', '*.js', 'package.json', 'package-lock.json', 'Gemfile.lock', 'Rakefile') }}
       - name: Build assets
+        if: steps.assets-cache.outputs.cache-hit != 'true'
         run: bundle exec rake javascript:build
       - name: Set up databases
         run: bundle exec rails parallel:setup
