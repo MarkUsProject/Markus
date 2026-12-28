@@ -66,12 +66,16 @@ module.exports = {
   },
   output: {
     path: path.resolve(__dirname, "app/assets/builds"),
+    // Each dynamic import() becomes a separate chunk, loaded when the import runs. Propshaft only
+    // serves digest-stamped paths, and serves files named "-<hash>.digested" under their own name,
+    // which is the name webpack's runtime requests.
+    chunkFilename: "[name]-[contenthash].digested.js",
+    // Load chunks from the folder application_webpack.js was loaded from, so that chunk URLs follow
+    // the relative URL root and assets prefix without either being built in.
+    publicPath: "auto",
   },
   plugins: [
-    new webpack.optimize.LimitChunkCountPlugin({
-      maxChunks: 1,
-    }),
-    new MiniCssExtractPlugin(),
+    new MiniCssExtractPlugin({chunkFilename: "[name]-[contenthash].digested.css"}),
     new CopyWebpackPlugin({
       patterns: [
         // pdf.js >= 6 ships its image decoders (JBIG2, JPEG 2000) and colour management
