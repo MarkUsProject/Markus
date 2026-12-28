@@ -142,7 +142,7 @@
 - Updated Redis to v8 in the Docker setup (#8431)
 - Updated PostgreSQL to v18 in the Docker setup and CI, with a new `postgres_data` volume; run `.dockerfiles/upgrade-postgres.sh` to copy existing data into it (#8432)
 - Updated the Docker image to Ubuntu 26.04, with ImageMagick 7, and the `markus.control` package to version 2.11.0 (#8433)
-- Fixed the parallel RSpec job in CI running the system tests, which the separate system test job already runs (#PRNUM)
+- Fixed the parallel RSpec job in CI running the system tests, which the separate system test job already runs (#8436)
 - Fixed controller specs that rendered empty pages depending on the order they ran in, after `main_controller_spec.rb` switched controllers in an example (#8434)
 - Removed unused `core-js`, `regenerator-runtime` and `tslib` dependencies and their Babel polyfill plugins (#8419)
 - Replaced `react-keyed-file-browser` with a file browser built on the `Table` component (#8416)
