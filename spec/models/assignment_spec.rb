@@ -2724,12 +2724,33 @@ describe Assignment do
                          [' @group', nil, nil, ' -statusvalue']])
     end
 
-    it 'always uses the latest test runs, with the given run by options' do
+    it 'passes the given options to summary_test_results' do
       expect(assignment).to receive(:summary_test_results)
-        .with(latest: true, student_run: true, instructor_run: false)
+        .with(latest: false, student_run: true, instructor_run: false)
         .and_return([])
 
-      assignment.summary_test_result_csv(student_run: true, instructor_run: false)
+      assignment.summary_test_result_csv(latest: false, student_run: true, instructor_run: false)
+    end
+
+    context 'an assignment with results from multiple test runs for each group' do
+      let(:assignment) { create(:assignment_with_criteria_and_test_results) }
+      let(:csv) { CSV.parse(assignment.summary_test_result_csv(latest: false), headers: true) }
+
+      it 'has one row for each test run' do
+        test_run_ids = TestRun.where(grouping: assignment.groupings).ids.map(&:to_s)
+        expect(csv['test_run_id']).to match_array test_run_ids
+      end
+
+      it 'orders the rows by group, and then by when the test runs were created' do
+        keys = csv.map { |row| [row[0], Time.zone.parse(row['test_run_created_at'])] }
+        expect(keys).to eq keys.sort
+      end
+
+      it 'has the results of each test run in its own row' do
+        csv.each do |row|
+          expect(row.fields.count('pass')).to eq 1
+        end
+      end
     end
   end
 

@@ -15,15 +15,6 @@ class DownloadTestResultsModal extends React.Component {
     Modal.setAppElement("body");
   }
 
-  handleLatestChange = event => {
-    const latest = event.target.value === "true";
-    this.setState(prevState => ({
-      latest,
-      // CSV is only available for the latest test runs
-      format: latest ? prevState.format : "json",
-    }));
-  };
-
   // Close the modal only after the browser has started submitting the form: closing it during the
   // submit event removes the form from the page, which cancels the submission.
   handleSubmit = () => {
@@ -85,7 +76,7 @@ class DownloadTestResultsModal extends React.Component {
                 id="download-test-results-latest"
                 name="latest"
                 value={String(this.state.latest)}
-                onChange={this.handleLatestChange}
+                onChange={event => this.setState({latest: event.target.value === "true"})}
               >
                 <option value="false">{I18n.t("all")}</option>
                 <option value="true">{I18n.t("latest")}</option>
@@ -100,9 +91,7 @@ class DownloadTestResultsModal extends React.Component {
                 onChange={event => this.setState({format: event.target.value})}
               >
                 <option value="json">{I18n.t("format.json")}</option>
-                <option value="csv" disabled={!this.state.latest}>
-                  {I18n.t("format.csv")}
-                </option>
+                <option value="csv">{I18n.t("format.csv")}</option>
               </select>
             </p>
             <section className="dialog-actions">

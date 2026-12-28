@@ -93,23 +93,20 @@ describe("DownloadTestResultsModal", () => {
       expect(options).toEqual(["json", "csv"]);
     });
 
-    it("should disable CSV when all test runs are selected", () => {
+    it("should enable CSV when all test runs are selected", () => {
       fireEvent.change(latestSelect(), {target: {value: "false"}});
 
-      expect(screen.getByRole("option", {name: I18n.t("format.csv"), hidden: true})).toBeDisabled();
-    });
-
-    it("should enable CSV when the latest test runs are selected", () => {
       expect(
         screen.getByRole("option", {name: I18n.t("format.csv"), hidden: true})
       ).not.toBeDisabled();
     });
 
-    it("should switch from CSV to JSON when all test runs are selected", () => {
+    it("should keep CSV selected when all test runs are selected", () => {
       fireEvent.change(formatSelect(), {target: {value: "csv"}});
       fireEvent.change(latestSelect(), {target: {value: "false"}});
 
-      expect(formatSelect()).toHaveValue("json");
+      expect(formatSelect()).toHaveValue("csv");
+      expect(formParams().get("latest")).toEqual("false");
     });
   });
 

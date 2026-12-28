@@ -292,7 +292,7 @@ class AssignmentsController < ApplicationController
 
     file_format = params[:file_format] == 'csv' ? 'csv' : 'json'
     data = if file_format == 'csv'
-             @assignment.summary_test_result_csv(**options.except(:latest))
+             @assignment.summary_test_result_csv(**options)
            else
              @assignment.summary_test_result_json(**options)
            end

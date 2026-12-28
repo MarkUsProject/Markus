@@ -223,9 +223,14 @@ describe AssignmentsController do
 
       it_behaves_like 'a zip file download'
 
-      it 'contains the test results of the latest test runs' do
+      it 'contains the test results of all test runs' do
         expect(zip_entries["#{basename}.csv"])
-          .to eq assignment.summary_test_result_csv(**model_options.except(:latest))
+          .to eq assignment.summary_test_result_csv(**model_options, latest: false)
+      end
+
+      it 'contains one row for each test run' do
+        csv_results = CSV.parse(zip_entries["#{basename}.csv"], headers: true)
+        expect(csv_results.size).to eq TestRun.where(grouping: assignment.groupings).count
       end
     end
 
