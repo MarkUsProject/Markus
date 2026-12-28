@@ -22,9 +22,9 @@ if enable_coverage
   ])
   SimpleCov.command_name "rspec-#{worker_id}"
   SimpleCov.start do
-    add_filter 'better_errors'
-    add_filter 'bullet'
-    add_filter 'rails_erd'
+    skip 'better_errors'
+    skip 'bullet'
+    skip 'rails_erd'
   end
 end
 

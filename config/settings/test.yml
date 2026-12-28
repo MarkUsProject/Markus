@@ -12,7 +12,7 @@ rails:
   cache_namespace: msgpack_test
   eager_load: false
   consider_all_requests_local: true
-  log_level: debug
+  log_level: warn
   active_job:
     queue_adapter: test
   active_support:
