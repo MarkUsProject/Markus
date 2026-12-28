@@ -799,11 +799,15 @@ class Assignment < Assessment
     summary_test_results.each do |test_result|
       header = "#{test_result['name']}:#{test_result['test_result_name']}"
 
-      row = rows[test_result['test_run_id']] ||= { group_name: test_result['group_name'],
-                                                   test_run_id: test_result['test_run_id'],
-                                                   test_run_created_at: test_result['test_run_created_at'],
-                                                   statuses: {} }
-      row[:statuses][header] = test_result['status']
+      # Each test run belongs to a single group, so the test run id identifies the row
+      test_run_id = test_result['test_run_id']
+      unless rows.key?(test_run_id)
+        rows[test_run_id] = { group_name: test_result['group_name'],
+                              test_run_id: test_run_id,
+                              test_run_created_at: test_result['test_run_created_at'],
+                              statuses: {} }
+      end
+      rows[test_run_id][:statuses][header] = test_result['status']
 
       headers << header
     end
