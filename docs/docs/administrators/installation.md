@@ -48,7 +48,7 @@ Note that on ubuntu 20.04 the default Node.js version is less than the required 
 ```sh
 curl https://deb.nodesource.com/setup_18.x -o node_setup.sh
 bash node_setup.sh
-sudo apt-get install --no-install-recommends ./markus_1.0_all.deb
+sudo apt-get install --no-install-recommends ./markus_2.11.0_all.deb
 rm node_setup.sh
 ```
 
@@ -65,7 +65,7 @@ Install [bundler](https://bundler.io/) as a system gem:
 gem install bundler -v 2.3.17
 ```
 
-Update the default configuration options for ImageMagick so that it will allow reading PDF files:
+If you have ImageMagick 6 (Ubuntu 24.04 and earlier), update its default configuration options so that it will allow reading PDF files. ImageMagick 7 (Ubuntu 26.04) reads PDF files without this change:
 
 ```sh
 sed -ri 's/(rights=")none("\s+pattern="PDF")/\1read\2/' /etc/ImageMagick-6/policy.xml

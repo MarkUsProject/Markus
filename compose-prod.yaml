@@ -4,7 +4,7 @@ name: markus-prod # Keeps this separate from the development containers and volu
 
 # Settings shared by the services below. They all run the image built by the rails service.
 x-app: &app
-  image: markus:1.2.2
+  image: markus:1.3.0
   pull_policy: never # the image is built locally by the rails service, never pulled
   tmpfs:
     - /tmp

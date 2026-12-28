@@ -17,7 +17,7 @@ ADD --checksum=sha256:${RUBY_SHA256_ARM64} https://github.com/jdx/ruby/releases/
 
 FROM ruby-${TARGETARCH} AS ruby
 
-FROM ubuntu:24.04 AS base
+FROM ubuntu:26.04 AS base
 
 ARG NODE_MAJOR=24
 ARG BUNDLER_VERSION='4.0.26'
@@ -55,23 +55,20 @@ RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
     rm /tmp/setup_node.sh
 
 # Copy the debian package containing system dependencies
-COPY markus_1.0_all.deb /
+COPY markus_2.11.0_all.deb /
 
 # Install basic system dependencies and the specific PG client version
 RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
     --mount=type=cache,target=/var/lib/apt/lists,sharing=locked \
     apt-get update && \
     DEBIAN_FRONTEND=noninteractive apt-get install -yq --no-install-recommends \
-    /markus_1.0_all.deb \
+    /markus_2.11.0_all.deb \
     postgresql-client-18 && \
-    rm /markus_1.0_all.deb
+    rm /markus_2.11.0_all.deb
 
 # Install Ruby from the tarball downloaded by the ruby stage above. The tarball is bind-mounted, so it is not saved in the image.
 RUN --mount=type=bind,from=ruby,source=/ruby.tar.gz,target=/tmp/ruby.tar.gz \
     tar --strip-components=1 -C /usr/local -xzf /tmp/ruby.tar.gz
-
-# Enable reading of PDF files with imagemagick
-RUN sed -ri 's/(rights=")none("\s+pattern="PDF")/\1read\2/' /etc/ImageMagick-6/policy.xml
 
 ## This ssh setup is so that if git over ssh is enabled later on, by installing the openssh-server package (or similar)
 ## Then everything will just work out of the box
