@@ -789,41 +789,34 @@ class Assignment < Assessment
     end.to_json
   end
 
-  # Generate a CSV summary of the latest test results associated with an assignment, with one row per group.
-  # Always uses the latest test run for each group, since each row can only hold one test run.
-  # Takes the student_run and instructor_run options of summary_test_results.
-  def summary_test_result_csv(student_run: false, instructor_run: true)
-    results = {}
-    test_runs = {}
+  # Generate a CSV summary of the test results associated with an assignment, with one row per test run.
+  # Takes the same keyword options as summary_test_results.
+  def summary_test_result_csv(**options)
+    rows = {}
     headers = Set.new
-    summary_test_results = self.summary_test_results(latest: true, student_run:, instructor_run:).as_json
+    summary_test_results = self.summary_test_results(**options).as_json
 
     summary_test_results.each do |test_result|
       header = "#{test_result['name']}:#{test_result['test_result_name']}"
 
-      if results.key?(test_result['group_name'])
-        results[test_result['group_name']][header] = test_result['status']
-      else
-        results[test_result['group_name']] = { header => test_result['status'] }
-      end
-      test_runs[test_result['group_name']] = [test_result['test_run_id'], test_result['test_run_created_at']]
+      row = rows[test_result['test_run_id']] ||= { group_name: test_result['group_name'],
+                                                   test_run_id: test_result['test_run_id'],
+                                                   test_run_created_at: test_result['test_run_created_at'],
+                                                   statuses: {} }
+      row[:statuses][header] = test_result['status']
 
       headers << header
     end
     headers = headers.sort
 
-    MarkusCsv.generate(results.sort_by(&:first),
-                       [[nil, 'test_run_id', 'test_run_created_at', *headers]]) do |(group_name, _test_group)|
-      row = [group_name, *test_runs[group_name]]
+    # Order the rows by group, and then by when the test runs were created
+    rows = rows.values.sort_by do |row|
+      created_at = row[:test_run_created_at].present? ? Time.zone.parse(row[:test_run_created_at]) : Time.zone.at(0)
+      [row[:group_name], created_at, row[:test_run_id].to_i]
+    end
 
-      headers.each do |header|
-        if results[group_name].key?(header)
-          row << results[group_name][header]
-        else
-          row << nil
-        end
-      end
-      row
+    MarkusCsv.generate(rows, [[nil, 'test_run_id', 'test_run_created_at', *headers]]) do |row|
+      [row[:group_name], row[:test_run_id], row[:test_run_created_at], *row[:statuses].values_at(*headers)]
     end
   end
 
