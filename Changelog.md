@@ -126,6 +126,7 @@
 - Replaced the `TMPDIR` workaround in the Docker setup guide's Q2 with a pointer to the `MARKUS_UID` setting, which fixes the cause (#8424)
 
 ### 🔧 Internal changes
+- Set SimpleCov's `finalize_merge` option explicitly for parallel test runs, to remove a notice printed by each worker (#8441)
 - Fixed SimpleCov, js-routes and Puma deprecation warnings, captured rake task output in specs, and set the log level to `warn` in the test environment (#8439)
 - Cached the installed Python environment and the built assets in the RSpec CI job, replacing the pip cache (#8438)
 - Allowed webpack to split dynamic imports into separate chunks, moving HEIC image conversion out of the main bundle (#8435)
