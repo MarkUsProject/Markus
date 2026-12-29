@@ -986,6 +986,8 @@ class SubmissionsController < ApplicationController
     unless File.exist? cache_file
       FileUtils.mkdir_p(cache_file.dirname)
       begin
+        # Raises an error for binary files, before starting pandoc
+        file_contents = file_contents.encode('UTF-8')
         file_contents.gsub!(/^\s*```{r[^}]*}\s*/m, "```r\n")
         args = [
           'pandoc',
