@@ -86,6 +86,7 @@
 - Added additional details to the account settings and renamed the Settings dropdown to Account (#8207)
 
 ### 🐛 Bug fixes
+- Stopped starting pandoc to preview binary files with an `.Rmd` extension, which printed thread errors to the server output (#8440)
 - Fixed MarkUs theme colours and fonts not applying in production builds, caused by a byte-order mark in the middle of the compiled `application.css` (#8423)
 - Fixed the result page keeping its old overall comment after a test run until the page was reloaded (#8422)
 - Stopped repeating the name of a group's only member in the submissions table when the group has that name (#8384)
