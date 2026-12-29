@@ -51,3 +51,8 @@ before_worker_boot do
   end
   Resque.redis.reconnect
 end
+
+# The block above is only needed for worker processes, so don't warn that it is skipped without them
+single do
+  silence_fork_callback_warning
+end
