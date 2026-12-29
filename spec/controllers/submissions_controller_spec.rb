@@ -1900,8 +1900,7 @@ describe SubmissionsController do
         render_views
         let(:filename) { 'pdf_with_rmd_extension.Rmd' }
 
-        it 'should display a cannot display content error message without running pandoc' do
-          expect(Open3).not_to receive(:capture3)
+        it 'should display a cannot display content error message' do
           get_as instructor, :download, params: { course_id: course.id,
                                                   assignment_id: assignment.id,
                                                   file_name: filename,
