@@ -284,27 +284,6 @@ th.required::after {
   text-align: right;
 }
 
-// Styling patches for react-keyed-file-browser
-.div.rendered-react-keyed-file-browser div.action-bar ul.item-actions {
-  overflow: auto;
-}
-
-div.rendered-react-keyed-file-browser div.action-bar input[type='search'] {
-  width: 100%;
-}
-
-div.rendered-react-keyed-file-browser div.files table td.name div * {
-  padding-right: 0.5rem;
-}
-
-.deleting button {
-  padding-left: 0.5rem;
-}
-
-div.rendered-react-keyed-file-browser div.files tbody tr:hover {
-  background-color: $file-row-hover;
-}
-
 .file-download {
   color: $file-download-icon-fill;
 }

@@ -42,6 +42,10 @@ module.exports = {
             loader: "sass-loader",
             options: {
               sassOptions: {
+                // Never emit a byte-order mark (or @charset). In compressed (production) output, Sass starts files
+                // with non-ASCII characters with a byte-order mark, and css-loader places plain CSS imports before
+                // the Sass output, so the mark lands mid-file and invalidates the rule that follows it.
+                charset: false,
                 // Mirror the --load-path flags previously used by the standalone sass watcher,
                 // so @use paths in SCSS entrypoints resolve the same way.
                 loadPaths: [
@@ -62,12 +66,16 @@ module.exports = {
   },
   output: {
     path: path.resolve(__dirname, "app/assets/builds"),
+    // Each dynamic import() becomes a separate chunk, loaded when the import runs. Propshaft only
+    // serves digest-stamped paths, and serves files named "-<hash>.digested" under their own name,
+    // which is the name webpack's runtime requests.
+    chunkFilename: "[name]-[contenthash].digested.js",
+    // Load chunks from the folder application_webpack.js was loaded from, so that chunk URLs follow
+    // the relative URL root and assets prefix without either being built in.
+    publicPath: "auto",
   },
   plugins: [
-    new webpack.optimize.LimitChunkCountPlugin({
-      maxChunks: 1,
-    }),
-    new MiniCssExtractPlugin(),
+    new MiniCssExtractPlugin({chunkFilename: "[name]-[contenthash].digested.css"}),
     new CopyWebpackPlugin({
       patterns: [
         // pdf.js >= 6 ships its image decoders (JBIG2, JPEG 2000) and colour management

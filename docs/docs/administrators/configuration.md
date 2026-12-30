@@ -44,6 +44,11 @@ rails:
   eager_load: # boolean indicating whether to eager load namespaces
   consider_all_requests_local: # boolean indicating whether to display detailed debugging information on an error
   hosts: # (optional) list of hosts to allow when checking for Host header attacks (if empty, no checks are made)
+  active_record_encryption: # (optional, recommended) keys for encrypting secrets in the database (see "Database Encryption" below)
+    primary_key:
+    deterministic_key:
+    key_derivation_salt:
+    support_unencrypted_data: # boolean indicating whether to read secrets saved before encryption was set up (default: true)
   force_ssl: # boolean indicating that all traffic must be sent over ssl
   log_level: # log level (one of: debug info warn error fatal unknown)
   cache_store: # cache store name (redis_cache_store is recommended because MarkUs already uses redis elsewhere)
@@ -58,9 +63,9 @@ rails:
     args: # hash of arguments used to initialize the session store class (this may vary by type. See ActionDispatch::Session documentation for details)
   action_mailer:
     delivery_method: # action mailer delivery method (supported by ActionMailer::Base)
-    default_url_options:
-      host: # mail server host
-    asset_host: # mail asset host
+    default_url_options: # options used to build links to MarkUs in emails (required to send emails that contain links)
+      host: # public host name of the MarkUs server, including the port if it is not the default (for example: markus.example.com)
+    asset_host: # public URL of the MarkUs server, used to load images in emails (for example: https://markus.example.com)
     perform_deliveries: # boolean indicating whether to send mail or not
     deliver_later_queue_name: # name of queue used to send mail as a background job
     sendmail_settings: # (required if delivery_method == sendmail) hash containing sendmail settings
@@ -70,6 +75,9 @@ rails:
     deprecation: # string indicating where to write deprecation warnings (See ActiveSupport::Deprecation::Behavior for details)
   action_controller:
      perform_caching: # boolean indicating whether to enable fragment caching (enable this for production only)
+     default_url_options: # options used to build links to MarkUs outside of a web request, such as the issuer URL in LTI token requests (required if LTI is used)
+       host: # public host name of the MarkUs server (for example: markus.example.com)
+       port: # (optional) port of the MarkUs server, if it is not the default
   action_cable:
      web_socket_allowed_request_origins: # list of hosts to allow websocket upgrades from. Override in settings/production.yml
 ```
@@ -106,7 +114,8 @@ local_auth_login_secondary: # (See "User Authentication Options" below)
 logout_redirect: # (See "User Authentication Options" below)
 student_csv_order: # column order of student csv upload file (choices are: user_name, last_name, first_name, section_name, id_number, email)
 jupyter_server:
-  hosts: # list of host names of servers running jupyterhub that are allowed to connect to this instance of MarkUs
+  hosts: # list of host names of servers running jupyterhub that are allowed to connect to this instance of MarkUs (each must start with https:// unless allow_http is true)
+  allow_http: # boolean indicating whether the jupyterhub hosts may use http (default: false). MarkUs sends a jupyterhub token to these hosts, so set this to true only for local development or a trusted local network.
 repository:
   type: # repository type used to store student submissions. Choose from 'git', 'mem'. 'git' is preferred since 'mem' is not persistent and should only be used for testing.
   url: # base url used to remotely access a repository over http/https
@@ -123,9 +132,11 @@ scanned_exams:
   enabled: # boolean indicating whether to enable scanned exams (default: true; requires the python dependencies in requirements-scanner.txt, see the Installation page)
 resque_scheduler: # configuration for scheduling background jobs (this section can be omitted entirely)
 autotest:
+  allow_http: # boolean indicating whether new autotester urls may use http (default: false). MarkUs sends its API key to the autotester, so set this to true only for local development or a trusted local network.
   student_test_buffer_minutes: # maximum number of minutes between student tests (see "Student Tests" below)
   max_batch_size: # maximum number of tests to send to the markus-autotesting server in a single batch
   default_url: # (optional) url of a markus-autotesting server that new courses are connected to by default (see "Default Autotester" below)
+  domains: # list of hosts that new autotester urls may use (default: [], which allows every host). MarkUs sends its API key to the autotester, so set this to the hosts of your autotesters. Autotester urls saved before the list is set keep working.
 i18n:
   available_locales: # list of locale strings (Note that 'en' is the only option that is supported)
   default_locale: # locale string to use as default (must be one of the options in available_locales)
@@ -207,6 +218,8 @@ If you wish new courses to be connected to an autotester by default, set `autote
 
 If this key is not set, the autotester url must be set manually for each new course.
 
+A new autotester url must start with `https://` unless `autotest.allow_http` is true. Autotester urls saved before this rule keep working.
+
 ## User Authentication Options
 
 When a user logs in to MarkUs they can be authenticated in one of two ways:
@@ -284,6 +297,24 @@ One setting option can only be changed by an environment variable. To set the re
 RAILS_RELATIVE_URL_ROOT=/csc108 bundle exec rails server
 ```
 
+## Database Encryption
+
+MarkUs encrypts secrets that it stores in the database, such as the API key each autotester gives it. Encryption uses the three keys under `rails.active_record_encryption`. Without them, these secrets stay in plain text, and MarkUs logs a warning each time it starts.
+
+To set up encryption:
+
+1. Make the keys with `bin/rails db:encryption:init`. Keep a copy with your database backups: without the keys, MarkUs cannot read the encrypted secrets.
+2. Set them in your settings file, or with environment variables such as `MARKUS__RAILS__ACTIVE_RECORD_ENCRYPTION__PRIMARY_KEY`. MarkUs stops at start when `primary_key` or `key_derivation_salt` is set without the other.
+3. Restart MarkUs, then encrypt the secrets saved before this step:
+
+```console
+bundle exec rake markus:encrypt_autotest_keys
+```
+
+4. Set `rails.active_record_encryption.support_unencrypted_data` to `false` and restart MarkUs. MarkUs then raises an error when it reads a secret that is still in plain text.
+
+Secrets saved before encryption was set up keep working while `support_unencrypted_data` is `true` (the default). Run the task before you set it to `false`: the task reads the plain text secrets too.
+
 ## Error Notification Emails
 
 If you wish to be informed when a user encounters a server error whilst using MarkUs, you can configure MarkUs to email you whenever such an error event happens along with its details. To do so, under the `exception_notification` settings, set the `enabled` setting to true. Be sure to then specify a `sender` email address and a list of `recipients` addresses. You can also optionally set a `sender_display_name` and an `email_prefix`.
@@ -299,7 +330,8 @@ This feature informs you of all uncaught exceptions that occur in the MarkUs bac
 If you wish to use Learning Tools Interoperability (LTI) with MarkUs, you'll need to configure the LTI settings as follows
 
 - `lti.domains` must be a whitelist of all hosts you expect to receive LTI launches from.
-- `lti.token_endpoint` must be the url used to generate an LTI credentials token for the external platform.
+- `lti.token_endpoint` must be the url used to generate an LTI credentials token for the external platform. It must start with `https://` unless `lti.allow_http` is true. LTI platform urls must also use https unless `lti.allow_http` is true.
+- `lti.allow_http` (required) lets the LTI site and its token link use http. Use `false` in production. Use `true` on your own machine.
 - `lti.sync_schedule` must be a cron schedule dictating when MarkUs should attempt to automatically sync its roster via LTI.
 
 You must also create a private key for generating JavaScript Web Tokens to sign LTI requests.

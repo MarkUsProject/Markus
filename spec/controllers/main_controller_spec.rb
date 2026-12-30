@@ -259,6 +259,22 @@ describe MainController do
       end
     end
 
+    context 'after logging out when logout_redirect is NONE' do
+      before do
+        allow(Settings).to receive(:logout_redirect).and_return('NONE')
+        post :login, params: { user_login: instructor.user_name, user_password: 'a' }
+        get :logout
+      end
+
+      it 'should unset the session real_user_name' do
+        expect(session[:real_user_name]).to be_nil
+      end
+
+      it 'should respond with not found' do
+        expect(response).to have_http_status(:not_found)
+      end
+    end
+
     context 'after logging out' do
       before do
         post :login, params: { user_login: instructor.user_name, user_password: 'a' }
@@ -369,6 +385,11 @@ describe MainController do
       @controller = CoursesController.new
       post_as instructor, :switch_role, params: { id: course1.id, effective_user_login: student.user_name }
     end
+
+    # rspec-rails empties the view paths of the controller's class before each example and restores them afterwards,
+    # on whichever controller is current then. Switch back to a MainController, so that the view paths of MainController
+    # are restored, rather than MainController's view paths being copied onto CoursesController.
+    after { @controller = MainController.new }
 
     it 'redirects the login route to the course homepage' do
       @controller = MainController.new

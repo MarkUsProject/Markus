@@ -251,24 +251,26 @@ describe Api::SubmissionFilesController do
           expect(response).to have_http_status(:ok)
         end
 
-        it 'should return a zip containing both files' do
+        it 'should return a zip containing all files' do
           files = 0
           Zip::InputStream.open(StringIO.new(response.body)) do |io|
             while (entry = io.get_next_entry)
               files += 1 unless entry.name_is_directory?
             end
           end
-          expect(files).to eq 2
+          # The two submitted files and the DUMMY_FILE_NAME
+          expect(files).to eq 3
         end
 
-        it 'should return a zip with the content of both files' do
+        it 'should return a zip with the content of all files' do
           content = []
           Zip::InputStream.open(StringIO.new(response.body)) do |io|
             while (entry = io.get_next_entry)
               content << io.read.strip.force_encoding('utf-8') unless entry.name_is_directory?
             end
           end
-          expect(content).to match_array(file_content)
+          # The dummy file contents ('') and the two files
+          expect(content).to match_array([''] + file_content)
         end
       end
 

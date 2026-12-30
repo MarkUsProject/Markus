@@ -184,6 +184,81 @@ describe("tests for the table component", () => {
       expect(screen.getByRole("grid", {name: "Groups"})).toBeInTheDocument();
     });
 
+    it("adds the class name given by getRowClassName to each row", () => {
+      const {table} = renderTableWithMockData({
+        getRowClassName: row => (row.original.col3 === "Ivan" ? "-success" : undefined),
+      });
+      const tableRows = table.querySelectorAll(".rt-tbody .rt-tr");
+
+      expect(tableRows[0]).not.toHaveClass("-success");
+      expect(tableRows[3]).toHaveClass("rt-tr", "-success");
+    });
+
+    it("calls onRowClick with the row that was clicked", () => {
+      const onRowClick = jest.fn();
+      const {table} = renderTableWithMockData({onRowClick});
+      fireEvent.click(table.querySelectorAll(".rt-tbody .rt-tr")[1]);
+
+      expect(onRowClick).toHaveBeenCalledTimes(1);
+      expect(onRowClick.mock.calls[0][0].original).toEqual(mockData()[1]);
+    });
+
+    describe("with sub rows", () => {
+      const treeData = () => [
+        {col1: "parent", col2: "", col3: "", children: [{col1: "child", col2: "", col3: ""}]},
+      ];
+      const renderTree = (tableProps = {}) =>
+        render(
+          <Table
+            columns={mockColumns()}
+            data={treeData()}
+            getRowId={row => row.col1}
+            getSubRows={row => row.children}
+            {...tableProps}
+          />
+        );
+
+      it("shows a row's sub rows only when the row is expanded", () => {
+        const {rerender} = renderTree({expanded: {}, onExpandedChange: jest.fn()});
+        expect(screen.queryByText("child")).not.toBeInTheDocument();
+
+        rerender(
+          <Table
+            columns={mockColumns()}
+            data={treeData()}
+            getRowId={row => row.col1}
+            getSubRows={row => row.children}
+            expanded={{parent: true}}
+            onExpandedChange={jest.fn()}
+          />
+        );
+        expect(screen.getByText("child")).toBeInTheDocument();
+      });
+
+      it("keeps controlled expanded rows expanded when the data changes", async () => {
+        const onExpandedChange = jest.fn();
+        const {rerender} = renderTree({expanded: {parent: true}, onExpandedChange});
+        // react-table does not reset expanded rows the first time the data changes, and resets
+        // them in a microtask
+        for (let i = 0; i < 2; i++) {
+          rerender(
+            <Table
+              columns={mockColumns()}
+              data={treeData()}
+              getRowId={row => row.col1}
+              getSubRows={row => row.children}
+              expanded={{parent: true}}
+              onExpandedChange={onExpandedChange}
+            />
+          );
+          await act(async () => {});
+        }
+
+        expect(onExpandedChange).not.toHaveBeenCalled();
+        expect(screen.getByText("child")).toBeInTheDocument();
+      });
+    });
+
     it("does not show row numbers by default", () => {
       const {table} = renderTableWithMockData();
       const tableElement = table.querySelector(".Table");
@@ -235,6 +310,41 @@ describe("tests for the table component", () => {
       expect(within(body).getAllByRole("row").length).toBeLessThan(30);
       unmount();
     } finally {
+      clientHeight.mockRestore();
+      offsetHeight.mockRestore();
+    }
+  });
+
+  it("scrolls the row with id scrollToRowId into view when it is set", () => {
+    const rowHeight = 34;
+    const offsetHeight = jest.spyOn(HTMLElement.prototype, "offsetHeight", "get");
+    offsetHeight.mockReturnValue(rowHeight);
+    const clientHeight = jest.spyOn(HTMLElement.prototype, "clientHeight", "get");
+    clientHeight.mockReturnValue(340);
+    const scrollHeight = jest.spyOn(HTMLElement.prototype, "scrollHeight", "get");
+    scrollHeight.mockReturnValue(1000 * rowHeight);
+    HTMLElement.prototype.scrollTo = jest.fn();
+
+    try {
+      const columns = [{accessorKey: "name", header: "Name"}];
+      const data = Array.from({length: 1000}, (_, index) => ({name: `Student ${index + 1}`}));
+      const getRowId = row => row.name;
+      const {container, rerender} = render(
+        <Table columns={columns} data={data} getRowId={getRowId} />
+      );
+      expect(screen.queryByText("Student 501")).not.toBeInTheDocument();
+
+      rerender(
+        <Table columns={columns} data={data} getRowId={getRowId} scrollToRowId="Student 501" />
+      );
+      // jsdom does not scroll, so this scrolls the table to where it asked, as a browser would
+      const [{top}] = HTMLElement.prototype.scrollTo.mock.lastCall;
+      fireEvent.scroll(container.querySelector(".rt-tbody"), {target: {scrollTop: top}});
+      expect(screen.getByText("Student 501")).toBeInTheDocument();
+      expect(screen.queryByText("Student 1")).not.toBeInTheDocument();
+    } finally {
+      delete HTMLElement.prototype.scrollTo;
+      scrollHeight.mockRestore();
       clientHeight.mockRestore();
       offsetHeight.mockRestore();
     }
@@ -480,6 +590,34 @@ describe("tests for the table component", () => {
       expect(secondHeader).toHaveClass("-sort-asc");
       expect(secondHeader).not.toHaveAttribute("aria-sort");
     });
+
+    it("sorts by the initial sorting state", () => {
+      const {table, columns, data} = renderTableWithMockData({
+        initialState: {sorting: [{id: "col2", desc: false}]},
+      });
+
+      sortDataByKey(data, columns[1].header, false);
+      expectRowsInTableInOrder(table, columns, data);
+    });
+
+    it("sorts by the sorting passed to it", () => {
+      const {table, columns, data} = renderTableWithMockData({
+        sorting: [{id: "col2", desc: true}],
+        onSortingChange: jest.fn(),
+      });
+
+      sortDataByKey(data, columns[1].header, true);
+      expectRowsInTableInOrder(table, columns, data);
+    });
+
+    it("calls onSortingChange instead of sorting itself when the sorting is passed to it", async () => {
+      const onSortingChange = jest.fn();
+      const {table, columns, data} = renderTableWithMockData({sorting: [], onSortingChange});
+
+      await clickHeader(columns[1].header);
+      expect(onSortingChange).toHaveBeenCalledTimes(1);
+      expectRowsInTableInOrder(table, columns, data);
+    });
   });
 
   describe("expandable rows", () => {
@@ -598,6 +736,26 @@ describe("tests for the table component", () => {
       await user.selectOptions(selectFilter, "Ivan");
       expectDataInDocument([{col3: "Ivan"}], columns);
       expectDataNotInDocument([{col3: "David"}, {col3: "David"}, {col3: "David"}], columns);
+    });
+
+    it("uses the options given by a column's filterOptions in a select filter", async () => {
+      const columns = mockColumns();
+      columns[2].meta.filterOptions = [
+        {value: "Ivan", text: "Ivan K."},
+        {value: "Bob", text: "Bob L."},
+      ];
+      renderTable(columns, mockData(), null);
+
+      const options = within(screen.getByRole("combobox")).getAllByRole("option");
+      expect(options.map(option => option.textContent)).toEqual([
+        "All (4)",
+        "Ivan K. (1)",
+        "Bob L. (0)",
+      ]);
+
+      await user.selectOptions(screen.getByRole("combobox"), "Ivan");
+      expect(screen.getByText("abcd")).toBeInTheDocument();
+      expect(screen.queryByText("abc")).not.toBeInTheDocument();
     });
 
     it("shows row counts in the select filter label", async () => {

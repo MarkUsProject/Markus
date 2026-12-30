@@ -1,6 +1,6 @@
 import {SubmissionFileManager} from "../submission_file_manager";
 
-import {getAllByRole, waitFor, render, screen} from "@testing-library/react";
+import {queryByRole, waitFor, render, screen} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 describe("For the SubmissionFileManager", () => {
@@ -58,8 +58,12 @@ describe("For the SubmissionFileManager", () => {
   });
 
   describe("For the submissions managed by its FileManager child component", () => {
+    // The rows of the file browser's table that show a file, i.e. all rows but the header row
+    const getFileRows = () =>
+      screen.getAllByRole("row").filter(row => queryByRole(row, "rowheader") !== null);
+
     it("clicking on the row of each file opens up the preview for that file", async () => {
-      const rows = getAllByRole(screen.getAllByRole("rowgroup")[1], "row"); // The second rowgroup corresponds to the tbody
+      const rows = getFileRows();
       expect(rows.length).toEqual(files_sample.entries.length);
 
       expect(screen.queryByTestId("file-preview-root")).toBeNull(); // Initially no preview is shown
@@ -73,7 +77,7 @@ describe("For the SubmissionFileManager", () => {
     });
 
     it("the preview opened is with the correct contents", async () => {
-      const rows = getAllByRole(screen.getAllByRole("rowgroup")[1], "row"); // The second rowgroup corresponds to the tbody
+      const rows = getFileRows();
       expect(rows.length).toEqual(files_sample.entries.length);
 
       for (let i = 0; i < rows.length; i++) {

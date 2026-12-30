@@ -40,18 +40,6 @@ module.exports = function (api) {
       ],
     ].filter(Boolean),
     plugins: [
-      (isProductionEnv || isDevelopmentEnv) && [
-        require("babel-plugin-polyfill-corejs3").default,
-        {
-          method: "entry-global",
-        },
-      ],
-      [
-        require("babel-plugin-polyfill-regenerator").default,
-        {
-          method: "usage-pure",
-        },
-      ],
       [
         "prismjs",
         {

@@ -9,6 +9,12 @@ on:
     tags:
       - "v*"
 
+# Cancel runs for older commits in the same pull request.
+# Pushes to branches and tags each get their own group, so those runs are never cancelled.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
 jobs:
   test_rspec:
     name: Run RSpec and active_record_doctor
@@ -16,7 +22,7 @@ jobs:
     runs-on: ubuntu-24.04
     services:
       postgres:
-        image: postgres:17
+        image: postgres:18
         env:
           POSTGRES_USER: postgres
           POSTGRES_PASSWORD: postgres
@@ -98,7 +104,7 @@ jobs:
             libxfixes3
             libxrandr2
             libxshmfence1
-            postgresql-client-17
+            postgresql-client-18
           version: 1.0.2
           # Packages 'fonts-liberation' and onward are needed for playwright's chromium installation.
           # The list was taken from: https://github.com/microsoft/playwright/blob/main/packages/playwright-core/src/server/registry/nativeDeps.ts#L37-L63
@@ -106,7 +112,7 @@ jobs:
       - name: Set up ruby and cache gems
         uses: ruby/setup-ruby@v1
         with:
-          ruby-version: ruby-3.4
+          ruby-version: ruby-4.0
           bundler-cache: true
       - name: Set up node and cache packages
         uses: actions/setup-node@v7
@@ -116,20 +122,18 @@ jobs:
       - name: Install npm packages
         run: npm ci
       - name: Install python
+        id: setup-python
         uses: actions/setup-python@v7
         with:
           python-version: "3.13"
-      - name: Get pip cache dir
-        id: pip-cache
-        run: |
-          echo "dir=$(pip cache dir)" >> "$GITHUB_OUTPUT"
-      - name: Cache pip
+      - name: Cache python virtual environment
+        id: venv-cache
         uses: actions/cache@v6
         with:
-          path: ${{ steps.pip-cache.outputs.dir }}
-          key: ${{ runner.os }}-pip-${{ hashFiles('requirements-jupyter.txt') }}-${{ hashFiles('requirements-scanner.txt') }}
-          restore-keys: |
-            ${{ runner.os }}-pip-
+          path: venv
+          # No restore-keys: a partial match would keep packages from older requirements.
+          # The full python version is included because the environment links to that installation.
+          key: ${{ runner.os }}-venv-${{ steps.setup-python.outputs.python-version }}-${{ hashFiles('requirements-jupyter.txt', 'requirements-scanner.txt') }}
       - name: Cache playwright's installation of Chromium
         uses: actions/cache@v6
         with:
@@ -137,11 +141,13 @@ jobs:
           key: ${{ runner.os }}-playwright-${{ hashFiles('requirements-jupyter.txt') }}
           restore-keys: |
             ${{ runner.os }}-playwright-
-      - name: Install python packages and playwright dependencies
+      - name: Install python packages
+        if: steps.venv-cache.outputs.cache-hit != 'true'
         run: |
           python3.13 -m venv venv
-          ./venv/bin/pip install --extra-index-url https://download.pytorch.org/whl/cpu -r requirements-jupyter.txt -r requirements-scanner.txt
-          ./venv/bin/playwright install chromium
+          ./venv/bin/pip install --no-cache-dir --extra-index-url https://download.pytorch.org/whl/cpu -r requirements-jupyter.txt -r requirements-scanner.txt
+      - name: Install playwright's Chromium
+        run: ./venv/bin/playwright install chromium
       - name: Configure server
         run: |
           sudo rm -f /etc/localtime
@@ -158,7 +164,21 @@ jobs:
           # Drop the trailing blank line of the dump, as the end-of-file-fixer hook does
           printf '%s\n' "$(cat db/structure.sql)" > db/structure.sql
           git diff --exit-code db/structure.sql app/models
+      - name: Cache built assets
+        id: assets-cache
+        uses: actions/cache@v6
+        with:
+          path: |
+            app/assets/builds
+            app/javascript/routes.js
+            app/javascript/routes.d.ts
+            public/javascripts
+            public/wasm
+          # Every input of javascript:build. config holds the routes, locales and initializers that
+          # routes.js and translations.json are generated from. No restore-keys, so assets are never stale.
+          key: ${{ runner.os }}-assets-${{ hashFiles('app/javascript/**', 'app/assets/**', 'vendor/assets/**', 'config/**', '*.js', 'package.json', 'package-lock.json', 'Gemfile.lock', 'Rakefile') }}
       - name: Build assets
+        if: steps.assets-cache.outputs.cache-hit != 'true'
         run: bundle exec rake javascript:build
       - name: Set up databases
         run: bundle exec rails parallel:setup
@@ -173,7 +193,7 @@ jobs:
       - name: Run chromedriver
         run: chromedriver --port=9515 --whitelisted-ips &
       - name: Run rspec tests
-        run: bundle exec rails "parallel:spec[spec/, --exclude-pattern spec/system/**/*_spec.rb]"
+        run: bundle exec rails "parallel:spec[^spec/(?!system/)]"
         env:
           MARKUS__PYTHON: ./venv/bin/python3
           RECORD_RUNTIME: "true"
@@ -279,7 +299,7 @@ jobs:
             libxfixes3
             libxrandr2
             libxshmfence1
-            postgresql-client-17
+            postgresql-client-18
           version: 1.0.2
           # Packages 'fonts-liberation' and onward are needed for playwright's chromium installation.
           # The list was taken from: https://github.com/microsoft/playwright/blob/main/packages/playwright-core/src/server/registry/nativeDeps.ts#L37-L63
@@ -287,7 +307,7 @@ jobs:
       - name: Set up ruby and cache gems
         uses: ruby/setup-ruby@v1
         with:
-          ruby-version: ruby-3.4
+          ruby-version: ruby-4.0
           bundler-cache: true
       - name: Configure server
         run: |
@@ -329,7 +349,7 @@ jobs:
       - name: Set up ruby
         uses: ruby/setup-ruby@v1
         with:
-          ruby-version: ruby-3.4
+          ruby-version: ruby-4.0
       - name: Run brakeman with reviewdog
         uses: reviewdog/action-brakeman@v2.21.0
         with:
@@ -350,7 +370,7 @@ jobs:
       - name: Set up ruby and cache gems
         uses: ruby/setup-ruby@v1
         with:
-          ruby-version: ruby-3.4
+          ruby-version: ruby-4.0
           bundler-cache: true
       - name: Set up node and cache packages
         uses: actions/setup-node@v7
@@ -401,8 +421,7 @@ jobs:
       - name: Set up ruby and cache gems
         uses: ruby/setup-ruby@v1
         with:
-          # Some production servers run Ruby 3.3; the other jobs and the production image use 3.4
-          ruby-version: ruby-3.3
+          ruby-version: ruby-4.0
           bundler-cache: true
       - name: Set up node and cache packages
         uses: actions/setup-node@v7

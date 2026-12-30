@@ -11,6 +11,7 @@ Rails.application.configure do
     policy.font_src :self, :data
     policy.img_src :self, :data
     policy.form_action :self
+    policy.frame_ancestors :self
 
     # img_src is overridden in specific controller methods. Rails default:
     # policy.img_src     :self, :https, :data

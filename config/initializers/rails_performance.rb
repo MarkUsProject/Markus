@@ -16,6 +16,11 @@ Rails.application.config.after_initialize do
                           'https://code.highcharts.com'
       end
 
+      # Match ApplicationController: build URLs from the request, not the global default_url_options
+      def default_url_options(_options = {})
+        {}
+      end
+
       protected
 
       # Helper to use SessionHandler to check for permissions

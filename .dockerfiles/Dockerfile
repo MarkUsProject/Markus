@@ -1,13 +1,32 @@
-FROM ubuntu:24.04 AS base
+# Ruby is installed from precompiled binaries: see https://github.com/jdx/ruby
+# When changing RUBY_VERSION, also update both checksums, from the sha256 digests in the release's list of files.
+ARG RUBY_VERSION='4.0.10'
+ARG RUBY_SHA256_AMD64='d3d209d2369105c59423c838e9c9942e65ebf491ba4a4f8da5dfaea6c2fce5c2'
+ARG RUBY_SHA256_ARM64='7fc0d41eeb2224105a9ec6d4376f6e3d0cf84889eb5e65916f3876ccb234e4f2'
+
+# Download Ruby for the platform being built. With --checksum, BuildKit verifies the download and can cache it.
+FROM scratch AS ruby-amd64
+ARG RUBY_VERSION
+ARG RUBY_SHA256_AMD64
+ADD --checksum=sha256:${RUBY_SHA256_AMD64} https://github.com/jdx/ruby/releases/download/${RUBY_VERSION}/ruby-${RUBY_VERSION}.x86_64_linux.tar.gz /ruby.tar.gz
+
+FROM scratch AS ruby-arm64
+ARG RUBY_VERSION
+ARG RUBY_SHA256_ARM64
+ADD --checksum=sha256:${RUBY_SHA256_ARM64} https://github.com/jdx/ruby/releases/download/${RUBY_VERSION}/ruby-${RUBY_VERSION}.arm64_linux.tar.gz /ruby.tar.gz
+
+FROM ruby-${TARGETARCH} AS ruby
+
+FROM ubuntu:26.04 AS base
 
 ARG NODE_MAJOR=24
-ARG BUNDLER_VERSION='4.0.10'
-ARG RUBY_VERSION='3.4.9'
+ARG BUNDLER_VERSION='4.0.26'
 ARG USER=markus
 
 # Required in order to ensure bind-mounts are owned by the correct user inside the container
 # this is NOT required when using docker-desktop since that handles uid mappings differently.
-# Set this to the same UID as the user that owns the Markus files on the host machine.
+# Set this to the same UID as the user that owns the Markus files on the host machine
+# (compose.yaml sets it from the MARKUS_UID environment variable).
 ARG UID=1001
 
 # Remove ubuntu user, added in the 23.04 image
@@ -16,8 +35,17 @@ RUN userdel -r ubuntu
 # Create the user that runs the app
 RUN useradd -m -u $UID -s /bin/bash $USER
 
+# Keep downloaded packages, so the apt cache mounts below can reuse them in later builds.
+# The steps that run apt mount caches over /var/cache/apt and /var/lib/apt/lists, so the
+# downloaded packages and package lists stay out of the image. (Only lists/ is mounted:
+# the rest of /var/lib/apt, such as extended_states, belongs in the image.)
+RUN rm -f /etc/apt/apt.conf.d/docker-clean && \
+    echo 'Binary::apt::APT::Keep-Downloaded-Packages "true";' > /etc/apt/apt.conf.d/keep-cache
+
 # Set up the correct node version AND PostgreSQL repo for later installation
-RUN apt-get update && \
+RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
+    --mount=type=cache,target=/var/lib/apt/lists,sharing=locked \
+    apt-get update && \
     DEBIAN_FRONTEND=noninteractive apt-get install -yq --no-install-recommends wget ca-certificates sudo gnupg lsb-release && \
     install -m 0755 -d /etc/apt/keyrings && \
     wget --quiet -O - https://www.postgresql.org/media/keys/ACCC4CF8.asc | gpg --dearmor -o /etc/apt/keyrings/postgresql.gpg && \
@@ -27,24 +55,20 @@ RUN apt-get update && \
     rm /tmp/setup_node.sh
 
 # Copy the debian package containing system dependencies
-COPY markus_1.0_all.deb /
+COPY markus_2.11.0_all.deb /
 
 # Install basic system dependencies and the specific PG client version
-RUN apt-get update && \
+RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
+    --mount=type=cache,target=/var/lib/apt/lists,sharing=locked \
+    apt-get update && \
     DEBIAN_FRONTEND=noninteractive apt-get install -yq --no-install-recommends \
-    /markus_1.0_all.deb \
-    postgresql-client-17 && \
-    rm /markus_1.0_all.deb
+    /markus_2.11.0_all.deb \
+    postgresql-client-18 && \
+    rm /markus_2.11.0_all.deb
 
-# Install Ruby from precompiled binaries.
-# See https://github.com/jdx/ruby
-RUN ARCH=$(uname -m | sed 's/x86_64/x86_64_linux/;s/aarch64/arm64_linux/') && \
-    wget -O /tmp/ruby.tar.gz https://github.com/jdx/ruby/releases/download/$RUBY_VERSION/ruby-$RUBY_VERSION.$ARCH.tar.gz && \
-    tar --strip-components=1 -C /usr/local -xzf /tmp/ruby.tar.gz && \
-    rm /tmp/ruby.tar.gz
-
-# Enable reading of PDF files with imagemagick
-RUN sed -ri 's/(rights=")none("\s+pattern="PDF")/\1read\2/' /etc/ImageMagick-6/policy.xml
+# Install Ruby from the tarball downloaded by the ruby stage above. The tarball is bind-mounted, so it is not saved in the image.
+RUN --mount=type=bind,from=ruby,source=/ruby.tar.gz,target=/tmp/ruby.tar.gz \
+    tar --strip-components=1 -C /usr/local -xzf /tmp/ruby.tar.gz
 
 ## This ssh setup is so that if git over ssh is enabled later on, by installing the openssh-server package (or similar)
 ## Then everything will just work out of the box
@@ -85,7 +109,9 @@ ENV GEM_HOME="/bundle"
 ENV PATH="$GEM_HOME/bin:$GEM_HOME/gems/bin:$PATH"
 
 # install optional system dependencies
-RUN apt-get update -qq && \
+RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
+    --mount=type=cache,target=/var/lib/apt/lists,sharing=locked \
+    apt-get update -qq && \
     DEBIAN_FRONTEND=noninteractive apt-get -y install software-properties-common && \
     DEBIAN_FRONTEND=noninteractive add-apt-repository -y ppa:deadsnakes/ppa && \
     DEBIAN_FRONTEND=noninteractive apt-get install -yq --no-install-recommends openssh-server \
@@ -115,10 +141,6 @@ RUN gem install bundler -v $BUNDLER_VERSION && bundle config set --local without
 RUN ln -s /app/.dockerfiles/git-ssh.rc /home/${USER}/.ssh/rc && \
     ln -s /app/.dockerfiles/ssh.pg_service.conf /home/${USER}/.pg_service.conf
 
-# declare all mount-points and parent directories as volumes so that ownership is preserved in containers
-VOLUME ["/app", "/bundle", "/app/data", "/app/data/development", "/app/data/development/repos", \
-        "/app/node_modules", "/app/log", "/app/venv", "/app/tmp"]
-
 FROM base AS prod
 
 ARG USER
@@ -133,7 +155,10 @@ COPY --chown=${USER}:${USER} .dockerfiles/database.yml.postgresql /app/config/da
 COPY --chown=${USER}:${USER} .dockerfiles/git-ssh.rc /home/${USER}/.ssh/rc
 
 # Install bundler
-RUN gem install bundler -v $BUNDLER_VERSION && bundle config set --local without 'development test offline production_test telemetry'
+# (deployment is saved to the config so that later bundle commands, including in containers, find the installed gems)
+RUN gem install bundler -v $BUNDLER_VERSION && \
+    bundle config set --local without 'development test offline production_test telemetry' && \
+    bundle config set --local deployment true
 
 USER $USER
 
@@ -144,10 +169,7 @@ ENV RAILS_ENV=production
 ENV NODE_ENV=production
 
 # Install gems
-RUN SECRET_KEY_BASE=1 BUNDLE_DEPLOYMENT=1 bundle install
+RUN SECRET_KEY_BASE=1 bundle install
 
 # Precompile assets
 RUN SECRET_KEY_BASE=1 NO_SCHEMA_VALIDATE=true NO_INIT_SCHEDULER=true PGDATABASE=dummy bundle exec rails assets:precompile
-
-# declare all mount-points and parent directories as volumes so that ownership and content is preserved in containers
-VOLUME ["/app/public", "/app/log", "/app", "/app/data", "/app/data/production", "/app/data/production/repos"]

@@ -137,6 +137,17 @@ shared_examples 'lti deployment controller' do
             expect(data['nonce']).not_to eq data['state']
           end
 
+          context 'when the LMS redirects to an unknown host' do
+            let(:redirect_uri) { 'https://evil.example.com/login' }
+
+            it 'responds with unprocessable_entity' do
+              request.headers['Referer'] = host
+              post :launch, params: { lti_message_hint: lti_message_hint, login_hint: login_hint, iss: host,
+                                      client_id: 'LMS defined ID', target_link_uri: target_link_uri }
+              expect(response).to have_http_status(:unprocessable_content)
+            end
+          end
+
           it 'leaves the LMS domains setting unchanged' do
             request.headers['Referer'] = host
             expect do
@@ -394,6 +405,21 @@ shared_examples 'lti deployment controller' do
                                              login_hint: 'hint',
                                              client_id: 'LMS defined ID', target_link_uri: 'test.com' }
       expect(response).to have_http_status(:unprocessable_content)
+    end
+
+    context 'when http is not allowed for LTI' do
+      before { allow(Settings.lti).to receive(:allow_http).and_return(false) }
+
+      it 'redirects to an error with an http host' do
+        get_as instructor, :redirect_login
+        expect(response).to have_http_status(:unprocessable_content)
+      end
+
+      it 'does not redirect to an error with an https host' do
+        request.env['HTTP_REFERER'] = root_url.sub('http://', 'https://')
+        get_as instructor, :redirect_login
+        expect(subject).to respond_with(:success)
+      end
     end
   end
 end

@@ -2,40 +2,90 @@ import React from "react";
 import {createRoot} from "react-dom/client";
 import {FontAwesomeIcon} from "@fortawesome/react-fontawesome";
 
-import {CheckboxTable, withSelection} from "./markus_with_selection_hoc";
-import {
-  caseSensitiveIncludes,
-  caseSensitiveTextFilter,
-  dateSort,
-  markingStateColumn,
-  selectFilter,
-  getMarkingStates,
-} from "./Helpers/table_helpers";
+import {createColumnHelper} from "@tanstack/react-table";
+
+import Table from "./table/table";
+import {caseSensitiveIncludes, dateSort} from "./Helpers/table_helpers";
 import CollectSubmissionsModal from "./Modals/collect_submissions_modal";
 import ReleaseUrlsModal from "./Modals/release_urls_modal";
 import consumer from "../channels/consumer";
 import {renderFlashMessages} from "../common/flash";
 
-class RawSubmissionTable extends React.Component {
+const columnHelper = createColumnHelper();
+
+const MARKING_STATE_LABEL_KEYS = {
+  before_due_date: "submissions.state.before_due_date",
+  not_collected: "submissions.state.not_collected",
+  incomplete: "submissions.state.in_progress",
+  complete: "submissions.state.complete",
+  released: "submissions.state.released",
+  remark: "submissions.state.remark_requested",
+};
+
+function markingStateLabel(markingState) {
+  const key = MARKING_STATE_LABEL_KEYS[markingState];
+  return key ? I18n.t(key) : markingState;
+}
+
+// The group's name, followed by its members' user names unless its only member has the group's name
+function groupNameWithMembers(groupName, members) {
+  if (!members || (members.length === 1 && groupName === members[0][0])) {
+    return groupName;
+  }
+  return `${groupName} (${members.map(m => m[0]).join(", ")})`;
+}
+
+// Whether the group's name or one of its members' user names includes the search text
+function groupMatches(grouping, searchText, caseSensitive) {
+  return (
+    caseSensitiveIncludes(grouping.group_name, searchText, caseSensitive) ||
+    (!!grouping.members &&
+      grouping.members.some(member => caseSensitiveIncludes(member[0], searchText, caseSensitive)))
+  );
+}
+
+class SubmissionTable extends React.Component {
   constructor(props) {
     super(props);
-    const markingStates = getMarkingStates([]);
+    const columns = this.getColumns({});
     this.state = {
       groupings: [],
-      sections: {},
       loading: true,
       showCollectSubmissionsModal: false,
       showReleaseUrlsModal: false,
-      marking_states: markingStates,
-      markingStateFilter: "all",
       inactiveGroupsCount: 0,
       assignedSubmissionsCount: 0,
       showInactiveGroups: false,
-      showAssignedSubmissionsOnly: this.props.initial_show_assigned_submissions_only,
-      filtered: [],
-      columns: this.getColumns({}, markingStates, "all"),
+      showAssignedSubmissionsOnly: props.initial_show_assigned_submissions_only,
+      filtered: this.visibilityFilters(
+        this.defaultFiltered(columns),
+        false,
+        props.initial_show_assigned_submissions_only
+      ),
+      rowSelection: {},
+      columns,
     };
   }
+
+  // The filters given in the page's URL, for columns that can be filtered
+  defaultFiltered = columns => {
+    const filterableColumnIds = columns
+      .filter(
+        column => (column.accessorKey || column.accessorFn) && column.enableColumnFilter !== false
+      )
+      .map(column => column.id);
+    return (this.props.defaultFiltered || []).filter(
+      filter => filterableColumnIds.includes(filter.id) && filter.value
+    );
+  };
+
+  getSelectedRows = () => {
+    return Object.keys(this.state.rowSelection).map(id => Number(id));
+  };
+
+  resetSelection = () => {
+    this.setState({rowSelection: {}});
+  };
 
   componentDidMount() {
     this.fetchData();
@@ -57,7 +107,7 @@ class RawSubmissionTable extends React.Component {
         }
       })
       .then(res => {
-        this.props.resetSelection();
+        this.resetSelection();
 
         let inactive_groups_count = 0;
         let assigned_submissions_count = 0;
@@ -73,22 +123,13 @@ class RawSubmissionTable extends React.Component {
           }
         });
 
-        const markingStates = getMarkingStates(res.groupings);
-
-        this.setState(state => ({
+        this.setState({
           groupings: res.groupings,
-          sections: res.sections,
           loading: false,
-          marking_states: markingStates,
           inactiveGroupsCount: inactive_groups_count,
           assignedSubmissionsCount: assigned_submissions_count,
-          filtered: this.visibilityFilters(
-            state.filtered,
-            state.showInactiveGroups,
-            state.showAssignedSubmissionsOnly
-          ),
-          columns: this.getColumns(res.sections, markingStates, state.markingStateFilter),
-        }));
+          columns: this.getColumns(res.sections),
+        });
       });
   };
 
@@ -105,79 +146,38 @@ class RawSubmissionTable extends React.Component {
     return updated;
   };
 
-  onFilteredChange = (filtered, column) => {
-    const summaryTable = this.checkboxTable.getWrappedInstance();
-    if (column.id != "marking_state") {
-      const markingStates = getMarkingStates(summaryTable.state.sortedData);
-      this.setState(state => ({
-        marking_states: markingStates,
-        columns: this.getColumns(state.sections, markingStates, state.markingStateFilter),
-        filtered,
-      }));
-    } else {
-      const markingStateFilter = filtered.find(filter => filter.id == "marking_state").value;
-      this.setState(state => ({
-        markingStateFilter,
-        columns: this.getColumns(state.sections, state.marking_states, markingStateFilter),
-        filtered,
-      }));
-    }
+  onFilteredChange = updaterOrValue => {
+    this.setState(state => ({
+      filtered:
+        typeof updaterOrValue === "function" ? updaterOrValue(state.filtered) : updaterOrValue,
+    }));
   };
 
-  groupNameWithMembers = row => {
-    let members = "";
-    if (
-      !row.original.members ||
-      (row.original.members.length === 1 && row.value === row.original.members[0])
-    ) {
-      members = "";
-    } else {
-      members = ` (${row.original.members.map(m => m[0]).join(", ")})`;
-    }
-    return row.value + members;
+  onRowSelectionChange = updaterOrValue => {
+    this.setState(state => ({
+      rowSelection:
+        typeof updaterOrValue === "function" ? updaterOrValue(state.rowSelection) : updaterOrValue,
+    }));
   };
 
+  // react-table v6 filterMethod for the group name column of ReleaseUrlsModal
   groupNameFilter = (filter, row) => {
     const {filterValue, caseSensitive} = filter.value;
     if (filterValue) {
-      // Check group name
-      if (caseSensitiveIncludes(row._original.group_name, filterValue, caseSensitive)) {
-        return true;
-      }
-      // Check member names
-      return (
-        row._original.members &&
-        row._original.members.some(member =>
-          caseSensitiveIncludes(member[0], filterValue, caseSensitive)
-        )
-      );
+      return groupMatches(row._original, filterValue, caseSensitive);
     } else {
       return true;
     }
   };
 
-  getColumns = (sections, marking_states, markingStateFilter) => [
-    {
-      show: false,
-      accessor: "inactive",
-      id: "inactive",
-    },
-    {
-      show: false,
-      accessor: "assigned",
-      id: "assigned",
-    },
-    {
-      show: false,
-      accessor: "_id",
-      id: "_id",
-    },
-    {
-      Header: I18n.t("activerecord.models.group.one"),
-      accessor: "group_name",
+  getColumns = sections => [
+    columnHelper.accessor("inactive", {id: "inactive"}),
+    columnHelper.accessor("assigned", {id: "assigned"}),
+    columnHelper.accessor("group_name", {
       id: "group_name",
-      Cell: row => {
-        const group_name = this.groupNameWithMembers(row);
+      header: () => I18n.t("activerecord.models.group.one"),
+      cell: ({getValue, row}) => {
+        const group_name = groupNameWithMembers(getValue(), row.original.members);
         if (row.original.result_id) {
           const result_url = Routes.edit_course_result_path(
             this.props.course_id,
@@ -188,96 +188,103 @@ class RawSubmissionTable extends React.Component {
           return group_name;
         }
       },
-      minWidth: 170,
-      Filter: caseSensitiveTextFilter,
-      filterMethod: this.groupNameFilter,
-    },
-    {
-      Header: I18n.t("submissions.repo_browser.repository"),
-      filterable: false,
-      sortable: false,
-      Cell: row => {
-        return (
-          <a
-            href={Routes.repo_browser_course_assignment_submissions_path(
-              this.props.course_id,
-              this.props.assignment_id,
-              {
-                grouping_id: row.original._id,
-              }
-            )}
-          >
-            {row.original.group_name}
-          </a>
-        );
-      },
-      minWidth: 80,
-    },
-    {
-      Header: I18n.t("activerecord.models.section", {count: 1}),
-      accessor: "section",
-      id: "section",
-      show: this.props.show_sections,
-      minWidth: 70,
-      filterMethod: (filter, row) => {
-        if (filter.value === "all") {
+      minSize: 170,
+      meta: {filterVariant: "case-sensitive-text", rowheader: true},
+      filterFn: (row, columnId, filterValue) => {
+        if (!filterValue?.value) {
           return true;
-        } else {
-          return filter.value === row[filter.id];
         }
+        return groupMatches(row.original, filterValue.value, filterValue.caseSensitive);
       },
-      Filter: selectFilter,
-      filterOptions: Object.entries(sections).map(kv => ({
-        value: kv[1],
-        text: kv[1],
-      })),
-    },
-    {
-      show: this.props.is_timed,
-      Header: I18n.t("activerecord.attributes.assignment.start_time"),
-      accessor: "start_time",
-      filterable: false,
-      sortMethod: dateSort,
-    },
-    {
-      Header: I18n.t("submissions.commit_date"),
-      accessor: "submission_time",
-      id: "submission_time",
-      filterable: true,
-      sortMethod: dateSort,
-      Filter: selectFilter,
-      filterMethod: (filter, row) => {
-        if (filter.value === "all") {
-          return true;
-        } else if (filter.value === "false") {
-          return !row[filter.id];
-        } else {
-          return !!row[filter.id];
-        }
+    }),
+    columnHelper.display({
+      id: "repository",
+      header: () => I18n.t("submissions.repo_browser.repository"),
+      cell: ({row}) => (
+        <a
+          href={Routes.repo_browser_course_assignment_submissions_path(
+            this.props.course_id,
+            this.props.assignment_id,
+            {
+              grouping_id: row.original._id,
+            }
+          )}
+        >
+          {row.original.group_name}
+        </a>
+      ),
+      minSize: 80,
+    }),
+    ...(this.props.show_sections
+      ? [
+          columnHelper.accessor("section", {
+            id: "section",
+            header: () => I18n.t("activerecord.models.section", {count: 1}),
+            minSize: 70,
+            filterFn: "equalsString",
+            meta: {
+              filterVariant: "select",
+              filterOptions: Object.values(sections).map(name => ({value: name, text: name})),
+            },
+          }),
+        ]
+      : []),
+    ...(this.props.is_timed
+      ? [
+          columnHelper.accessor("start_time", {
+            id: "start_time",
+            header: () => I18n.t("activerecord.attributes.assignment.start_time"),
+            enableColumnFilter: false,
+            sortingFn: (rowA, rowB, columnId) =>
+              dateSort(rowA.getValue(columnId), rowB.getValue(columnId)),
+          }),
+        ]
+      : []),
+    // Filtered by whether the submission was collected, and sorted by its date
+    columnHelper.accessor(
+      row =>
+        row.submission_time
+          ? I18n.t("submissions.commit_date_filter.collected")
+          : I18n.t("submissions.commit_date_filter.not_collected"),
+      {
+        id: "submission_time",
+        header: () => I18n.t("submissions.commit_date"),
+        cell: ({row}) => row.original.submission_time,
+        sortingFn: (rowA, rowB) =>
+          dateSort(rowA.original.submission_time, rowB.original.submission_time),
+        filterFn: "equalsString",
+        meta: {filterVariant: "select"},
+      }
+    ),
+    ...(this.props.show_grace_tokens
+      ? [
+          columnHelper.accessor("grace_credits_used", {
+            id: "grace_credits_used",
+            header: () => I18n.t("submissions.grace_credits_used"),
+            minSize: 100,
+            filterFn: "equalsString",
+            meta: {className: "number"},
+          }),
+        ]
+      : []),
+    columnHelper.accessor("marking_state", {
+      id: "marking_state",
+      header: () => I18n.t("activerecord.attributes.result.marking_state"),
+      cell: ({getValue}) => markingStateLabel(getValue()),
+      minSize: 70,
+      filterFn: "equalsString",
+      meta: {
+        filterVariant: "select",
+        filterOptions: Object.keys(MARKING_STATE_LABEL_KEYS).map(markingState => ({
+          value: markingState,
+          text: markingStateLabel(markingState),
+        })),
       },
-      filterOptions: [
-        {
-          value: "true",
-          text: I18n.t("submissions.commit_date_filter.collected"),
-        },
-        {
-          value: "false",
-          text: I18n.t("submissions.commit_date_filter.not_collected"),
-        },
-      ],
-    },
-    {
-      Header: I18n.t("submissions.grace_credits_used"),
-      accessor: "grace_credits_used",
-      show: this.props.show_grace_tokens,
-      minWidth: 100,
-      style: {textAlign: "right"},
-    },
-    markingStateColumn(marking_states, markingStateFilter, {minWidth: 70}),
-    {
-      Header: I18n.t("results.total_mark"),
-      accessor: "final_grade",
-      Cell: row => {
+    }),
+    columnHelper.accessor("final_grade", {
+      id: "final_grade",
+      header: () => I18n.t("results.total_mark"),
+      cell: ({row}) => {
         const value =
           row.original.final_grade === undefined
             ? "-"
@@ -285,15 +292,15 @@ class RawSubmissionTable extends React.Component {
         const max_mark = Math.round(row.original.max_mark * 100) / 100;
         return value + " / " + max_mark;
       },
-      className: "number",
-      minWidth: 80,
-      filterable: false,
-      defaultSortDesc: true,
-    },
-    {
-      Header: I18n.t("activerecord.models.tag.other"),
-      accessor: "tags",
-      Cell: row => (
+      meta: {className: "number"},
+      minSize: 80,
+      enableColumnFilter: false,
+      sortDescFirst: true,
+    }),
+    columnHelper.accessor("tags", {
+      id: "tags",
+      header: () => I18n.t("activerecord.models.tag.other"),
+      cell: ({row}) => (
         <ul className="tag-list">
           {row.original.tags.map(tag => (
             <li key={`${row.original._id}-${tag}`} className="tag-element">
@@ -302,28 +309,29 @@ class RawSubmissionTable extends React.Component {
           ))}
         </ul>
       ),
-      minWidth: 80,
-      sortable: false,
-    },
+      minSize: 80,
+      enableSorting: false,
+      filterFn: (row, columnId, filterValue) => {
+        if (filterValue) {
+          return row.original.tags.some(tag => tag.includes(filterValue));
+        } else {
+          return true;
+        }
+      },
+    }),
   ];
 
-  // Custom getTrProps function to highlight submissions that have been collected.
-  getTrProps = (state, ri, ci, instance) => {
+  // Highlights submissions that have been collected
+  getRowClassName = row => {
+    const marking_state = row.original.marking_state;
     if (
-      ri === undefined ||
-      ri.original.marking_state === undefined ||
-      ri.original.marking_state === "not_collected" ||
-      ri.original.marking_state === "before_due_date"
+      marking_state === undefined ||
+      marking_state === "not_collected" ||
+      marking_state === "before_due_date"
     ) {
-      return {ri};
-    } else {
-      return {
-        ri,
-        style: {
-          background: document.documentElement.style.getPropertyValue("--light_success"),
-        },
-      };
+      return undefined;
     }
+    return "-success";
   };
 
   // Submission table actions
@@ -341,7 +349,7 @@ class RawSubmissionTable extends React.Component {
         this.props.assignment_id
       ),
       data: {
-        groupings: this.props.selection,
+        groupings: this.getSelectedRows(),
         override: override,
         collect_current: collect_current,
         apply_late_penalty: apply_late_penalty,
@@ -361,7 +369,7 @@ class RawSubmissionTable extends React.Component {
         this.props.course_id,
         this.props.assignment_id
       ),
-      data: {groupings: this.props.selection},
+      data: {groupings: this.getSelectedRows()},
     });
   };
 
@@ -372,7 +380,7 @@ class RawSubmissionTable extends React.Component {
         this.props.assignment_id
       ),
       data: {
-        groupings: this.props.selection,
+        groupings: this.getSelectedRows(),
         marking_state: marking_state,
       },
     }).then(this.fetchData);
@@ -386,7 +394,7 @@ class RawSubmissionTable extends React.Component {
           this.props.assignment_id
         ),
         data: {
-          groupings: this.props.selection,
+          groupings: this.getSelectedRows(),
           print: print,
         },
       });
@@ -399,7 +407,7 @@ class RawSubmissionTable extends React.Component {
         this.props.course_id,
         this.props.assignment_id
       ),
-      data: {groupings: this.props.selection},
+      data: {groupings: this.getSelectedRows()},
     });
   };
 
@@ -412,7 +420,7 @@ class RawSubmissionTable extends React.Component {
         ),
         data: {
           release_results: released,
-          groupings: this.props.selection,
+          groupings: this.getSelectedRows(),
         },
       })
         .then(this.fetchData)
@@ -514,12 +522,13 @@ class RawSubmissionTable extends React.Component {
 
   render() {
     const {loading} = this.state;
+    const selection = this.getSelectedRows();
 
     return (
       <div>
         <SubmissionsActionBox
           ref={r => (this.actionBox = r)}
-          disabled={this.props.selection.length === 0}
+          disabled={selection.length === 0}
           can_collect={this.props.can_collect}
           assignment_id={this.props.assignment_id}
           can_run_tests={this.props.can_run_tests}
@@ -529,7 +538,7 @@ class RawSubmissionTable extends React.Component {
           printGroupingFiles={() => this.prepareGroupingFiles(true)}
           downloadGroupingFiles={() => this.prepareGroupingFiles(false)}
           showReleaseUrls={() => this.setState({showReleaseUrlsModal: true})}
-          selection={this.props.selection}
+          selection={selection}
           runTests={this.runTests}
           releaseMarks={() => this.toggleRelease(true)}
           unreleaseMarks={() => this.toggleRelease(false)}
@@ -545,22 +554,22 @@ class RawSubmissionTable extends React.Component {
           updateShowInactiveGroups={this.toggleShowInactiveGroups}
           updateShowAssignedSubmissionsOnly={this.toggleShowAssignedSubmissionsOnly}
         />
-        <CheckboxTable
-          ref={r => (this.checkboxTable = r)}
+        <Table
+          label={I18n.t("activerecord.models.submission.other")}
           data={this.state.groupings}
           columns={this.state.columns}
-          defaultSorted={[
-            {
-              id: "group_name",
-            },
-          ]}
-          filterable
-          defaultFiltered={this.props.defaultFiltered}
-          filtered={this.state.filtered}
-          onFilteredChange={this.onFilteredChange}
+          initialState={{
+            sorting: [{id: "group_name", desc: false}],
+            columnVisibility: {inactive: false, assigned: false},
+          }}
+          columnFilters={this.state.filtered}
+          onColumnFiltersChange={this.onFilteredChange}
+          enableRowSelection={true}
+          rowSelection={this.state.rowSelection}
+          onRowSelectionChange={this.onRowSelectionChange}
+          getRowId={row => row._id}
+          getRowClassName={this.getRowClassName}
           loading={loading}
-          getTrProps={this.getTrProps}
-          {...this.props.getCheckboxProps()}
         />
         <CollectSubmissionsModal
           isOpen={this.state.showCollectSubmissionsModal}
@@ -573,9 +582,9 @@ class RawSubmissionTable extends React.Component {
         <ReleaseUrlsModal
           isOpen={this.state.showReleaseUrlsModal}
           data={this.state.groupings.filter(
-            g => this.props.selection.includes(g._id) && !!g.result_view_token
+            g => selection.includes(g._id) && !!g.result_view_token
           )}
-          groupNameWithMembers={this.groupNameWithMembers}
+          groupNameWithMembers={row => groupNameWithMembers(row.value, row.original.members)}
           groupNameFilter={this.groupNameFilter}
           course_id={this.props.course_id}
           assignment_id={this.props.assignment_id}
@@ -590,7 +599,6 @@ class RawSubmissionTable extends React.Component {
   }
 }
 
-let SubmissionTable = withSelection(RawSubmissionTable);
 SubmissionTable.defaultProps = {
   can_collect: false,
   is_timed: false,

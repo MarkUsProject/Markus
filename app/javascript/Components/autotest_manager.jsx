@@ -1,6 +1,6 @@
 import React from "react";
 import {createRoot} from "react-dom/client";
-import FileManager from "./markus_file_manager";
+import FileManager from "./file_manager/file_manager";
 import Form from "@rjsf/core";
 import {TranslatableString} from "@rjsf/utils";
 import {customizeValidator} from "@rjsf/validator-ajv8";
@@ -476,11 +476,9 @@ class AutotestManager extends React.Component {
             onCreateFiles={this.handleCreateFiles}
             onDeleteFile={this.handleDeleteFile}
             onCreateFolder={this.handleCreateFolder}
-            onRenameFolder={typeof this.handleCreateFolder === "function" ? () => {} : undefined}
             onDeleteFolder={this.handleDeleteFolder}
             onActionBarAddFileClick={this.openUploadModal}
             downloadAllURL={this.getDownloadAllURL()}
-            disableActions={{rename: true}}
           />
         </fieldset>
         <fieldset>

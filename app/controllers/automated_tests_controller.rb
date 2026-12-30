@@ -248,7 +248,7 @@ class AutomatedTestsController < ApplicationController
   protected
 
   def implicit_authorization_target
-    OpenStruct.new policy_class: AutomatedTestPolicy
+    PolicyTarget.new policy_class: AutomatedTestPolicy
   end
 
   private

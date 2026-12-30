@@ -10,14 +10,35 @@ NEW_COMMIT=$3
 # allow MarkUs itself to make any changes without error (see config/application.rb)
 [ -n "$SKIP_LOCAL_GIT_HOOKS" ] && exit 0
 
-CHANGED_FILES=$(git diff --name-status --no-renames "$OLD_COMMIT" "$NEW_COMMIT")
+# Paths are compared as fixed strings, since a file name may contain characters that are special in a pattern.
+
+# Print the lines of .required for the assignment folder $1
+requirements_for() {
+  printf '%s\n' "$REQUIREMENTS" | while IFS= read -r line; do
+    case "$line" in
+      "$1"/*) printf '%s\n' "$line" ;;
+    esac
+  done
+}
+
+# Whether the path $1 is a required file
+is_required() {
+  printf '%s\n' "$REQUIREMENTS" | grep -Fqx -e "$1 true" -e "$1 false"
+}
+
+TAB=$(printf '\t') # split git's output on tabs alone, so spaces in names stay
+CHANGED_FILES=$(git -c core.quotePath=false diff --name-status --no-renames "$OLD_COMMIT" "$NEW_COMMIT")
 REQUIREMENTS=$(git show "${OLD_COMMIT}:.required")
-ALL_FILES=$(git ls-tree -r --name-only "$NEW_COMMIT")
+ALL_FILES=$(git -c core.quotePath=false ls-tree -r --name-only "$NEW_COMMIT")
 
-echo "$CHANGED_FILES" | while read -r status path; do
-  echo "$path" | grep -q '/' || continue # ignore top level changes
+printf '%s\n' "$CHANGED_FILES" | while IFS="$TAB" read -r status path; do
+  path=${path#\"} # git puts a path in quotes when it contains a quote, a backslash, or a control character
+  case "$path" in
+    */*) ;;
+    *) continue ;; # ignore top level changes
+  esac
 
-  assignment_requirements=$(echo "$REQUIREMENTS" | grep "^${path%/${path#*/}}")
+  assignment_requirements=$(requirements_for "${path%%/*}")
 
   if [ -z "$assignment_requirements" ]; then
     continue
@@ -27,7 +48,7 @@ echo "$CHANGED_FILES" | while read -r status path; do
 
   case "$status" in
     A)
-      if ! echo "$assignment_requirements" | grep -q "^$path"; then
+      if ! is_required "$path"; then
         # The added file is not one of the required files
         if echo "$assignment_requirements" | grep -q 'true$'; then
           # The assignment only allows required files to be submitted
@@ -39,13 +60,13 @@ echo "$CHANGED_FILES" | while read -r status path; do
       fi
       ;;
     D)
-      if echo "$assignment_requirements" | grep -q "^$path"; then
+      if is_required "$path"; then
         # The deleted file is one of the required files
         echo "[MarkUs] Warning: You are deleting required file $path."
       fi
       ;;
     M)
-      if ! echo "$assignment_requirements" | grep -q "^$path"; then
+      if ! is_required "$path"; then
         # The modified file is not one of the required files
         if echo "$assignment_requirements" | grep -q 'true$'; then
           # The assignment only allows required files to be submitted
@@ -58,11 +79,13 @@ echo "$CHANGED_FILES" | while read -r status path; do
   esac
 done || exit 1
 
-CHANGED_ASSIGNMENT_PATTERN=$(echo "$CHANGED_FILES" | while read -r status path; do
-  printf "^%s|" "${path%/${path#*/}}"
-done)
-
-echo "$REQUIREMENTS" | grep "${CHANGED_ASSIGNMENT_PATTERN%?}" | while IFS= read -r line; do
+printf '%s\n' "$CHANGED_FILES" | while IFS="$TAB" read -r status path; do
+  path=${path#\"}
+  printf '%s\n' "${path%%/*}"
+done | sort -u | while IFS= read -r folder; do
+  requirements_for "$folder"
+done | while IFS= read -r line; do
   required_file=${line% *}
-  echo "$ALL_FILES" | grep -q "^$required_file$" || echo "[MarkUs] Warning: required file $required_file is missing."
+  printf '%s\n' "$ALL_FILES" | grep -Fqx -e "$required_file" ||
+    echo "[MarkUs] Warning: required file $required_file is missing."
 done

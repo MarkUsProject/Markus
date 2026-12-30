@@ -93,9 +93,10 @@ describe SubmissionsController do
       it_behaves_like 'html content'
     end
 
-    context 'an rmarkdown file',
-            skip: Rails.application.config.rmd_convert_enabled ? false : 'rmd_convert_enabled not set to true' do
+    context 'an rmarkdown file' do
       let(:filename) { 'example.Rmd' }
+
+      before { allow(Rails.application.config).to receive(:rmd_convert_enabled).and_return(true) }
 
       it_behaves_like 'html content'
     end
@@ -693,7 +694,7 @@ describe SubmissionsController do
         end
 
         it 'should not upload any other files' do
-          expect(tree.length).to eq 1
+          expect(tree.length).to eq 2 # The zip file and dummy file
         end
       end
 
@@ -1518,6 +1519,27 @@ describe SubmissionsController do
 
         expect(zip_file.read(@file1_name)).to eq(@file1_content)
         expect(zip_file.read(@file2_name)).to eq(@file2_content)
+      end
+    end
+
+    it 'be able to download a revision whose only files are in a subdirectory' do
+      @group.access_repo do |repo|
+        txn = repo.get_transaction('test')
+        subdirectory = File.join(@assignment.repository_folder, 'subdir')
+        txn.add_path(subdirectory)
+        txn.add(File.join(subdirectory, 'TestFile.java'), 'Some contents', '')
+        txn.remove(File.join(@assignment.repository_folder, MemoryRepository::DUMMY_FILE_NAME),
+                   repo.get_latest_revision.revision_identifier)
+        repo.commit(txn)
+      end
+
+      get_as @instructor,
+             :downloads,
+             params: { course_id: course.id, assignment_id: @assignment.id, grouping_id: @grouping.id }
+
+      expect(response).to have_http_status(:success)
+      Zip::File.open(response.stream.to_path) do |zip_file|
+        expect(zip_file.read('subdir/TestFile.java')).to eq('Some contents')
       end
     end
 
@@ -2358,7 +2380,7 @@ describe SubmissionsController do
             repo.commit(txn)
             @submission = Submission.generate_new_submission(grouping, repo.get_latest_revision)
           end
-          file = SubmissionFile.find_by(submission_id: @submission.id)
+          file = SubmissionFile.find_by(submission_id: @submission.id, filename: SAMPLE_FILE_NAME)
           @annotation = TextAnnotation.create line_start: 1,
                                               line_end: 2,
                                               column_start: 1,

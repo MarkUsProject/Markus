@@ -45,9 +45,14 @@ pidfile ENV['PIDFILE'] if ENV['PIDFILE']
 
 preload_app!
 
-on_worker_boot do
+before_worker_boot do
   ActiveSupport.on_load(:active_record) do
     ActiveRecord::Base.establish_connection
   end
   Resque.redis.reconnect
+end
+
+# The block above is only needed for worker processes, so don't warn that it is skipped without them
+single do
+  silence_fork_callback_warning
 end

@@ -1053,6 +1053,7 @@ class Result extends React.Component {
                   enable_test={this.state.enable_test}
                   feedback_files={this.state.feedback_files}
                   instructor_run={this.state.instructor_run}
+                  onTestRunCompleted={this.fetchData}
                   overall_comment={this.state.overall_comment}
                   past_remark_due_date={this.state.past_remark_due_date}
                   released_to_students={this.state.released_to_students}

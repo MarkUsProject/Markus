@@ -84,6 +84,20 @@ These entries are written by the models, so they cover changes made through the 
 
 An LTI roster sync hides the students who are inactive in the LMS or missing from it. MarkUs then writes a single `Roles hidden` entry with the id of the course (`course_id`) and the ids of the newly hidden roles (`role_ids`). A sync that hides nobody new skips the entry.
 
+## Alerts
+
+MarkUs can email you about server errors. Turn this on with the `exception_notification` settings, as described in [Error Notification Emails](configuration.md#error-notification-emails).
+
+For security events, point a log monitoring tool at the log file, and alert on these entries:
+
+| Message                      | Alert when                                                                    |
+|------------------------------|-------------------------------------------------------------------------------|
+| `Access denied`              | one user gets many in a short time, for example 20 in 10 minutes              |
+| `User authentication failed` | one user name or one `ip` tag fails many times, for example 10 in 10 minutes |
+| `Remote user authenticated`  | the `user_name` in the payload belongs to an admin user                       |
+
+Each entry of one kind has the same `message`, so a search for the message finds all of them. The [log entry format](#log-entry-format) section describes the payload and the tags.
+
 ## Log rotation
 
 MarkUs does not rotate or delete its log file. We recommend using [logrotate](https://linux.die.net/man/8/logrotate) to rotate, compress, and delete old log files, with the `copytruncate` option, since MarkUs keeps the log file open while it is running.

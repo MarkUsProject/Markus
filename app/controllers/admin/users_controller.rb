@@ -69,7 +69,7 @@ module Admin
     protected
 
     def implicit_authorization_target
-      OpenStruct.new policy_class: Admin::UserPolicy
+      PolicyTarget.new policy_class: Admin::UserPolicy
     end
 
     private

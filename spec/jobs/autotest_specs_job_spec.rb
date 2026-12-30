@@ -1,7 +1,7 @@
 describe AutotestSpecsJob do
   let(:host_with_port) { 'http://localhost:3000' }
   let(:assignment) { create(:assignment) }
-  let(:dummy_return) { OpenStruct.new(body: { 'settings_id' => 43 }.to_json) }
+  let(:dummy_return) { FakeHttpResponse.new(body: { 'settings_id' => 43 }.to_json) }
 
   context 'when running as a background job' do
     let(:job_args) { [host_with_port, assignment, {}] }
@@ -15,7 +15,7 @@ describe AutotestSpecsJob do
       # expectations independent of the developer's environment.
       stub_const('ENV', ENV.to_h.except('MARKUS_URL'))
       allow_any_instance_of(AutotestSetting).to(
-        receive(:send_request!).and_return(OpenStruct.new(body: { api_key: 'someapikey' }.to_json))
+        receive(:send_request!).and_return(FakeHttpResponse.new(body: { api_key: 'someapikey' }.to_json))
       )
       course = create(:course)
       course.autotest_setting = create(:autotest_setting)

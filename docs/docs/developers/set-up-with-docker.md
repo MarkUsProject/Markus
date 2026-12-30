@@ -38,41 +38,15 @@ If you want to get started on working on MarkUs quickly and painlessly, this is 
 6. If you are on **Windows (WSL)** or **Linux**, you will need to configure Docker to make sure the application files are owned by a user with the same UID on your host machine as in the containers:
 
     1. Run the command `id -u`. If the output is `1001` you can skip this the rest of this step and move onto Step 7 below. Otherwise, keep going.
-    2. Follow the first two steps in the [Installing and Configuring RubyMine](#installing-and-configuring-rubymine) section below to open the MarkUs repository in RubyMine.
-    3. In the MarkUs repository, create a new top-level file named `compose.override.yaml`.
-    4. Copy and paste the following text into the `compose.override.yaml` file, replacing `<UID>` with the number returned by `id -u` earlier.
+    2. In the MarkUs repository, create a new top-level file named `.env` that sets `MARKUS_UID` to that number, by running:
 
-        ```yml
-        services:
-            app:
-                build:
-                    args:
-                        UID: <UID>
-            deps-updater:
-                build:
-                    args:
-                        UID: <UID>
-            rails:
-                build:
-                    args:
-                        UID: <UID>
-            ssh:
-                build:
-                    args:
-                        UID: <UID>
-            resque:
-                build:
-                    args:
-                        UID: <UID>
-            resque-scheduler:
-                build:
-                    args:
-                        UID: <UID>
-            webpack:
-                build:
-                    args:
-                        UID: <UID>
+        ```bash
+        echo "MARKUS_UID=$(id -u)" >> .env
         ```
+
+        Docker Compose reads this file automatically.
+
+    > 🗒️ **Note**: earlier versions of this guide set the UID with a `compose.override.yaml` file that listed `build` arguments for the `app`, `rails` and other services. If you have one, remove those entries (or the whole file, if it has nothing else), then run `docker compose build` again.
 
 7. Run `docker compose build`.
 
@@ -107,6 +81,7 @@ If you want to get started on working on MarkUs quickly and painlessly, this is 
     - To login as an instructor, use the username `instructor` and any non-empty password.
     - To login as an admin user, use the username `.admin` and any non-empty password.
     - To login as a student, use a student username from the seed data (e.g., `c5anthei`) and any non-empty password.
+    - The server answers this computer alone. Other devices on your network stay out. To pick a new address, set `MARKUS_BIND_ADDRESS`.
 
     *Tip*: to terminate the Rails server, go to the terminal window where the server is running and press `Ctrl + C`/`⌘ + C`.
 
@@ -221,7 +196,7 @@ To stop the documentation server, press `Ctrl + C`/`⌘ + C` in the terminal.
     - For Windows and macOS, visit `host.docker.internal:3000/csc108`. If that doesn't work:
         - Windows: first open a WSL terminal and enter the command `ip addr show eth0 | grep inet`. Use the IP address found after `inet`, which is a sequence of 4 numbers separated by `.`, e.g. `100.20.200.2`. Try visiting `<IP address>:3000/csc108` instead.
         - For macOS, visit `docker.for.mac.localhost:3000/csc108` instead.
-    - For Linux, visit `172.17.0.1:3000/csc108`.
+    - For Linux, start the server with `MARKUS_BIND_ADDRESS=172.17.0.1 docker compose up rails`. Then visit `172.17.0.1:3000/csc108`.
 9. Now, open a shell in the MarkUs docker container: `docker compose run --rm rails bash`.
 10. Execute the following commands in the MarkUs container.
     1. Create sample autotesting assignments: `rails db:autotest`.
@@ -247,6 +222,16 @@ If the `rails db:autotest_run` fails, you can still run the tests manually in yo
 
 If you plan on doing work that involves sending/receiving emails from MarkUs, you will need to [configure ActionMailer](https://guides.rubyonrails.org/action_mailer_basics.html). To get you started quickly on setting up ActionMailer and understanding what it is used for in MarkUs, follow the instructions outlined in [Enabling ActionMailer In Development](tips-and-tricks/enabling-actionmailer.md).
 
+## Upgrading from PostgreSQL 17
+
+MarkUs now uses PostgreSQL 18, which stores its data in a new `postgres_data` volume. To keep your existing development data, copy it from the old PostgreSQL 17 volume before you start MarkUs:
+
+1. Stop the running containers: `docker compose down`.
+2. Run `.dockerfiles/upgrade-postgres.sh`. It starts the new PostgreSQL 18 server and copies every database into it from the old `postgres` volume.
+3. Run `docker compose build` and then `docker compose up rails` as usual.
+
+If you start MarkUs before copying your data, the `prepare` service creates and seeds a new database, and the script refuses to copy over it; it prints the commands to remove the new volume so that you can run it again. Once everything works, remove the old volume with the `docker volume rm` command the script prints at the end.
+
 ## Troubleshooting
 
 **Note: This is an archive of problems related to Docker that are encountered by students, and their solutions.**
@@ -265,43 +250,15 @@ I'm writing frontend code. The files I've changed should according to the Webpac
 
 ### Q2
 
-When I run `docker compose up rails`, or when I restart my previously created `rails` container, I get a warning/error along the lines of
-
-```MARKDOWN
-system temporary path is world-writable: /tmp
-/tmp is world-writable: /tmp
-. is not writable: /app
-Exiting
-/usr/lib/ruby/3.0.0/tmpdir.rb:39:in `tmpdir': could not find a temporary directory (ArgumentError)
-[...stacktrace]
-```
-
-after following the setup guide step by step. I've looked into my host setup and confirmed that my `/tmp`'s permissions are correct (i.e. on Linux you can expect a 1777, on Mac it might be a symbolic link to `/private/tmp`, latter of which would also be a 1777). For the second warning/error, I've found that my Markus container's `/app` is owned by `root`, not `markus`.
+When I run `docker compose up rails`, I get an error like `. is not writable: /app` or `could not find a temporary directory`, or I see that `/app` in the container is owned by `root` instead of `markus`.
 
 ### A2
 
-It's unclear exactly why or how this occurred, but one fix is as simple as using another directory for this purpose. Ruby reads a variety of environment variables (env vars) to determine the system's temporary directory that it can use, and you can customize that directory with an env var. Both warnings/errors are complaining about the same thing: no available `TMPDIR`.
-
-Since this is not a wide-spread issue, it's more reasonable to have the setup living entirely on your local (i.e. ignored by git) than committing it to the repo.
-
-1. Start by creating a `compose.override.yaml` file under Markus root. Notice that the filename is already listed in `.gitignore`.
-2. The general idea is simple - configure `TMPDIR`, then pass this configuration in. Now we need to find a potential `TMPDIR` candidate inside the container. Reading <https://github.com/ruby/ruby/blob/ruby_3_0/lib/tmpdir.rb> gives us an idea of what ruby expects (at the time of writing, Markus was in ruby 3.0, but this file shouldn't expect major changes in the future versions. If it starts using other env var(s), update this documentation to reflect the new env var(s)).
-3. You can find a directory in the rails container with the correct permissions (1777) & that is unused by Markus, or create your own. In my case `/var/tmp` fit the profile.
-    1. I found the directory by starting a shell in the `rails` container with `docker exec -it` and then running `find -type d -perm 1777`
-4. Write this env var into the `compose.override.yaml` file you created. For example:
-
-    ```YAML
-    services:
-        rails:
-            environment:
-            - TMPDIR=/var/tmp
-    ```
-
-5. Save your changes. After `docker compose build app`, make sure you run `docker compose -f compose.override.yaml compose.yaml up rails` instead of just `docker compose up rails`. This will apply the `TMPDIR` we created, which would resolve the issue.
+The user in the container doesn't have the same UID as the user that owns your MarkUs files. Follow step 6 of the [Downloading and Installing](#downloading-and-installing) section to set `MARKUS_UID`, then run `docker compose build` and `docker compose up rails` again. If you are using Docker Desktop on Linux, see [Q6](#q6) instead.
 
 ### Q3
 
-When the `rails` container is started, postgres database migrations will be auto applied because of the line `bundle exec rails db:prepare` in `entrypoint-dev-rails.sh`. Sometimes migrations fail - sometimes outright when you first start the container with `docker compose up rails`, other times when you successfully create your `rails` container, then make some data change to markus (i.e. adding a new assignment tag) or shut down and restart the `rails` container - like
+When the `rails` container is started, postgres database migrations will be auto applied by the `prepare` service, because of the line `bundle exec rails db:prepare` in `.dockerfiles/prepare-dev.sh`. Sometimes migrations fail - sometimes outright when you first start the container with `docker compose up rails`, other times when you successfully create your `rails` container, then make some data change to markus (i.e. adding a new assignment tag) or shut down and restart the `rails` container - like
 
 ```MARKDOWN
 ...
@@ -333,7 +290,7 @@ Again, it's unclear exactly why this happened, but there's a fix.
     5. On success, run `select count(*) from schema_migrations;`. Normally, the outputted count should be equal to the total number of migrations (files) under Markus/db/migrate. In this case, it might be 0 or a smaller number.
     6. Repeat steps iv - v for `markus_test` as well, and the count should be the same.
 
-3. The fix is rather simple as well. You will start with commenting out the line `bundle exec rails db:prepare` in `entrypoint-dev-rails.sh`.
+3. The fix is rather simple as well. You will start with commenting out the line `bundle exec rails db:prepare` in `.dockerfiles/prepare-dev.sh`.
 4. Once `rails` container is up, start a shell inside it and run `bundle exec rails db:prepare`. Without running this, you won't be able to browse markus UI.
     1. If for whatever reason this command fails, try `rails db:drop && rails db:create && rails db:migrate && rails db:seed` instead.
 5. The downside is you'll have to redo this process every time the containers are recreated, but otherwise this should resolve the issue. Verify that the `schema_migrations` tables now contain the correct number of migration records.
@@ -366,8 +323,8 @@ Then try re-running the tests. You can do this from your current terminal (insid
 When I run `docker compose up rails`, I get a permission denied error along the lines of
 
 ```text
-markus-rails-1 | cp: cannot create regular file 'config/database.yml': Permission denied
-markus-rails-1 exited with code 1
+markus-prepare-1 | cp: cannot create regular file 'config/database.yml': Permission denied
+markus-prepare-1 exited with code 1
 ```
 
 ### A5

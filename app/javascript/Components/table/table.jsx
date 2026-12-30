@@ -114,11 +114,19 @@ export default function Table({
   renderSubRows,
   getRowCanExpand,
   getRowId,
+  getRowClassName,
+  getSubRows,
+  onRowClick,
   enableRowSelection,
   rowSelection: externalRowSelection,
   columnFilters: externalColumnFilters,
+  expanded: externalExpanded,
   onColumnFiltersChange: externalOnColumnFiltersChange,
+  onExpandedChange: externalOnExpandedChange,
   onRowSelectionChange,
+  sorting: externalSorting,
+  onSortingChange: externalOnSortingChange,
+  scrollToRowId,
   showRowNumbers = false,
 }) {
   const tableId = React.useId();
@@ -128,9 +136,13 @@ export default function Table({
     inactive: false,
     ...initialState?.columnVisibility,
   });
-  const [expanded, setExpanded] = React.useState({});
+  const [internalExpanded, setInternalExpanded] = React.useState({});
+  const expanded = externalExpanded !== undefined ? externalExpanded : internalExpanded;
+  const setExpanded =
+    externalOnExpandedChange !== undefined ? externalOnExpandedChange : setInternalExpanded;
   const [internalRowSelection, setInternalRowSelection] = React.useState({});
   const [grouping, setGrouping] = React.useState(initialState?.grouping ?? []);
+  const [internalSorting, setInternalSorting] = React.useState(initialState?.sorting ?? []);
 
   const columnFilters = React.useMemo(
     () => (externalColumnFilters !== undefined ? externalColumnFilters : internalColumnFilters),
@@ -155,6 +167,16 @@ export default function Table({
     [onRowSelectionChange]
   );
 
+  const sorting = React.useMemo(
+    () => (externalSorting !== undefined ? externalSorting : internalSorting),
+    [externalSorting, internalSorting]
+  );
+
+  const handleSortingChange = React.useMemo(
+    () => (externalOnSortingChange !== undefined ? externalOnSortingChange : setInternalSorting),
+    [externalOnSortingChange]
+  );
+
   const finalColumns = React.useMemo(() => {
     let cols = [...columns];
     if (enableRowSelection) {
@@ -176,6 +198,7 @@ export default function Table({
       expanded,
       rowSelection,
       grouping,
+      sorting,
     },
     initialState: initialState,
     onColumnFiltersChange: handleColumnFiltersChange,
@@ -184,6 +207,7 @@ export default function Table({
     onExpandedChange: setExpanded,
     onGroupingChange: setGrouping,
     onRowSelectionChange: handleRowSelectionChange,
+    onSortingChange: handleSortingChange,
     getCoreRowModel: getCoreRowModel(),
     getExpandedRowModel: getExpandedRowModel(),
     getFilteredRowModel: getFilteredRowModel(),
@@ -193,6 +217,9 @@ export default function Table({
     getFacetedRowModel: getFacetedRowModel(),
     getRowCanExpand,
     getRowId,
+    getSubRows,
+    // Do not autoreset expanded rows when expansion is controlled through props
+    autoResetExpanded: externalExpanded === undefined,
     groupedColumnMode: false,
     enableSortingRemoval: false,
     enableColumnResizing: true,
@@ -219,6 +246,19 @@ export default function Table({
     overscan: 5,
   });
   const virtualRows = rowVirtualizer.getVirtualItems();
+
+  // If scrollToRowId is passed, scroll to the row with this id to ensure it is
+  // rendered (this matters when virtualizing rows)
+  React.useEffect(() => {
+    if (!virtualizeRows || scrollToRowId == null) {
+      return;
+    }
+    const index = rows.findIndex(row => row.id === scrollToRowId);
+    if (index !== -1) {
+      rowVirtualizer.scrollToIndex(index);
+    }
+  }, [scrollToRowId, rows, virtualizeRows, rowVirtualizer]);
+
   const topSpacerHeight = virtualRows[0]?.start ?? 0;
   const bottomSpacerHeight = virtualizeRows
     ? rowVirtualizer.getTotalSize() - (virtualRows.at(-1)?.end ?? 0)
@@ -267,6 +307,8 @@ export default function Table({
       index={index}
       ariaRowIndex={headerRowCount + index + 1}
       measureRow={virtualizeRows ? rowVirtualizer.measureElement : undefined}
+      className={getRowClassName?.(row)}
+      onRowClick={onRowClick}
       isExpanded={row.getIsExpanded()}
       isGrouped={row.getIsGrouped()}
       isSelected={row.getIsSelected()}

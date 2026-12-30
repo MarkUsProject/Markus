@@ -21,10 +21,12 @@ if enable_coverage
     SimpleCov::Formatter::LcovFormatter
   ])
   SimpleCov.command_name "rspec-#{worker_id}"
+  # Parallel workers only save their results; CI merges them in a separate step
+  SimpleCov.finalize_merge false if ENV.key?('PARALLEL_TEST_GROUPS')
   SimpleCov.start do
-    add_filter 'better_errors'
-    add_filter 'bullet'
-    add_filter 'rails_erd'
+    skip 'better_errors'
+    skip 'bullet'
+    skip 'rails_erd'
   end
 end
 

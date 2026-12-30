@@ -736,7 +736,9 @@ class SubmissionsController < ApplicationController
         end
       end
 
-      files = revision.files_at_path(assignment.repository_folder)
+      files = revision.tree_at_path(assignment.repository_folder, with_attrs: false).select do |_, obj|
+        obj.is_a?(Repository::RevisionFile) && Repository.get_class.internal_file_names.exclude?(obj.name)
+      end
       if files.empty?
         flash_message(:error, t('submissions.no_files_available'))
         redirect_back_or_to(root_path)
@@ -986,6 +988,8 @@ class SubmissionsController < ApplicationController
     unless File.exist? cache_file
       FileUtils.mkdir_p(cache_file.dirname)
       begin
+        # Raises an error for binary files, before starting pandoc
+        file_contents = file_contents.encode('UTF-8')
         file_contents.gsub!(/^\s*```{r[^}]*}\s*/m, "```r\n")
         args = [
           'pandoc',
