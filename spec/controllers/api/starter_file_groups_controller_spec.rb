@@ -5,8 +5,7 @@ describe Api::StarterFileGroupsController do
   let(:http_accept) { 'application/xml' }
 
   before do
-    instructor.reset_api_key
-    request.env['HTTP_AUTHORIZATION'] = "MarkUsAuth #{instructor.api_key.strip}"
+    request.env['HTTP_AUTHORIZATION'] = "MarkUsAuth #{instructor.reset_api_key}"
     request.env['HTTP_ACCEPT'] = http_accept
   end
 

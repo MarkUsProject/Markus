@@ -36,8 +36,7 @@ describe Api::UsersController do
 
   context 'an authenticated user' do
     before do
-      user.reset_api_key
-      request.env['HTTP_AUTHORIZATION'] = "MarkUsAuth #{user.api_key.strip}"
+      request.env['HTTP_AUTHORIZATION'] = "MarkUsAuth #{user.reset_api_key}"
     end
 
     describe '#index' do

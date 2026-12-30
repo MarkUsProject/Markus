@@ -6,10 +6,6 @@ describe AdminUser do
       expect(admin_user).to be_an_instance_of(AdminUser)
     end
 
-    it 'ensures the returned AdminUser api_key is not nil' do
-      expect(admin_user.api_key).not_to be_nil
-    end
-
     context 'when there is no existing AdminUser' do
       it 'creates a new AdminUser' do
         expect { AdminUser.find_or_create }.to change { AdminUser.count }.by(1)

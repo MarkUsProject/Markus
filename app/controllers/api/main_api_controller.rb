@@ -33,12 +33,12 @@ module Api
 
     # Auth handler for the MarkUs API. It uses the Authorization HTTP header to
     # determine the user who issued the request. With the Authorization
-    # HTTP header comes a Base 64 encoded MD5 digest of the user's private key.
+    # HTTP header comes the user's API key. MarkUs looks the user up by the key's SHA-256 digest.
     # Note that remote authentication is not supported. API key must be used.
     def authenticate
       api_key = parse_auth_token(request.headers['HTTP_AUTHORIZATION'])
-      return user_not_authorized if api_key.nil?
-      @real_user = User.find_by(api_key: parse_auth_token(request.headers['HTTP_AUTHORIZATION']))
+      return user_not_authorized if api_key.blank?
+      @real_user = User.find_by(api_key_digest: User.api_key_digest(api_key))
       user_not_authorized if @real_user.nil?
     end
 

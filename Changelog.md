@@ -18,6 +18,7 @@
 - Required an admin login for the Resque dashboard when the scheduler is not initialized (#8364)
 - Limited fixing of scanned exam errors to the split PDF logs and pages of the current exam template (#8345)
 - Chose the list shown on the new note form in the controller, rather than from the request (#8391)
+- Stored a SHA-256 digest of each API key in place of a usable key, and showed a new key once after a reset; keys made before keep working (#8413)
 - Logged a warning each time a user is denied access, naming the user, the page, and the permission rule (#8351)
 - Encrypted autotester API keys in the database when `rails.active_record_encryption` keys are set, and added the `markus:encrypt_autotest_keys` task for keys saved before (#8414)
 - Made the admin check that runs before the admin course and user rules deny users who are not admins (#8388)

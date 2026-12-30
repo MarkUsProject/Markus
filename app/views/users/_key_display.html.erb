@@ -8,8 +8,8 @@
     </div>
   </h2>
   <p id='api_key'>
-    <% if !user.api_key.nil? %>
-      <%= user.api_key %>
+    <% if user.api_key_digest.present? %>
+      <%= t('users.api_key.hidden') %>
     <% else %>
       <%= t('users.api_key.unavailable') %>
     <% end %>

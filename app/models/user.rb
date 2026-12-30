@@ -3,27 +3,29 @@
 #
 # Table name: users
 #
-#  id           :integer          not null, primary key
-#  api_key      :string
-#  display_name :string           not null
-#  email        :string
-#  first_name   :string           not null
-#  id_number    :string
-#  last_name    :string           not null
-#  locale       :string           default("en"), not null
-#  theme        :integer          default("light"), not null
-#  time_zone    :string           not null
-#  type         :string
-#  user_name    :string           not null
-#  created_at   :datetime         not null
-#  updated_at   :datetime         not null
+#  id             :integer          not null, primary key
+#  api_key        :string
+#  api_key_digest :string
+#  display_name   :string           not null
+#  email          :string
+#  first_name     :string           not null
+#  id_number      :string
+#  last_name      :string           not null
+#  locale         :string           default("en"), not null
+#  theme          :integer          default("light"), not null
+#  time_zone      :string           not null
+#  type           :string
+#  user_name      :string           not null
+#  created_at     :datetime         not null
+#  updated_at     :datetime         not null
 #
 # Indexes
 #
-#  index_users_on_api_key    (api_key) UNIQUE
-#  index_users_on_email      (email) UNIQUE
-#  index_users_on_id_number  (id_number) UNIQUE
-#  index_users_on_user_name  (user_name) UNIQUE
+#  index_users_on_api_key         (api_key) UNIQUE
+#  index_users_on_api_key_digest  (api_key_digest) UNIQUE
+#  index_users_on_email           (email) UNIQUE
+#  index_users_on_id_number       (id_number) UNIQUE
+#  index_users_on_user_name       (user_name) UNIQUE
 #
 # rubocop:enable Layout/LineLength, Lint/RedundantCopDisableDirective
 require 'English'
@@ -144,11 +146,20 @@ class User < ApplicationRecord
   # TODO: If we end up using this heavily we should probably let this key
   # expire every X days/hours/weeks. When it does, a new token should be
   # automatically generated.
+  # Make a new API key and return it. Only the SHA-256 digest of the key is stored, so this is the one chance to
+  # show the key to the user.
   def reset_api_key
-    key = generate_api_key
+    token = User.generate_api_key
+    self.update!(api_key_digest: User.api_key_digest(token))
+    token
+  end
 
-    # base64 encode SHA-256 hash
-    self.update(api_key: Digest::SHA256.base64digest(key))
+  def self.generate_api_key
+    SecureRandom.hex(32)
+  end
+
+  def self.api_key_digest(token)
+    Digest::SHA256.hexdigest(token)
   end
 
   def admin_courses
@@ -161,15 +172,6 @@ class User < ApplicationRecord
   end
 
   private
-
-  # Create some random, hard to guess SHA2 512 bit long
-  # digest.
-  def generate_api_key
-    digest = Digest::SHA2.new(512)
-    # generate a unique token
-    unique_seed = SecureRandom.hex(20)
-    digest.update("#{unique_seed} SECRET! #{Time.current.to_f}").to_s
-  end
 
   # strip input string
   def strip_name

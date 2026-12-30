@@ -24,18 +24,20 @@ Authentication with the RESTful API is done using the HTTP Authorization header.
 To retrieve your API token:
 
 1. Log in to MarkUs.
-2. At the top right of the page click the "Settings" button and go to the "Your API Key" section. Your api key should be visible (or it may be "unavailable" if it hasn't been generated for the first time yet)
-3. copy the api key or click the "Reset API Key" button to generate a new one.
+2. At the top right of the page click the "Settings" button and go to the "Your API Key" section.
+3. Click the "Reset API Key" button to generate a new key, and copy it. MarkUs stores only a digest of the key, so it shows the key this one time. If you lose the key, reset it again; the old key then stops working.
 
-Given `MzNjMDcwMDhjZjMzY2E0NjdhODM2YWRkZmFhZWVjOGE=` as one's MarkUs API token, an example header would include: `Authorization: MarkUsAuth MzNjMDcwMDhjZjMzY2E0NjdhODM2YWRkZmFhZWVjOGE=`
+A key generated before MarkUs stored digests keeps working, but the settings page no longer shows it.
+
+Given `3f1c9a0b...` (64 hexadecimal characters) as one's MarkUs API token, an example header would include: `Authorization: MarkUsAuth 3f1c9a0b...`
 
 #### Resetting Authentication Keys
 
-In case of stolen authentication tokens, they can be globally reset by the system administrator using the `markus:reset_api_key` rake task. For example:
+In case of stolen authentication tokens, they can be globally reset by the system administrator using the `markus:reset_api_keys` rake task. Users then generate new keys from their settings page. For example:
 
 ```console
 cd path/to/markus/app
-bundle exec rake markus:reset_api_key
+bundle exec rake markus:reset_api_keys
 ```
 
 ### Response Formats

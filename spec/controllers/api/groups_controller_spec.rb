@@ -69,8 +69,7 @@ describe Api::GroupsController do
     let(:instructor) { create(:instructor) }
 
     before do
-      instructor.reset_api_key
-      request.env['HTTP_AUTHORIZATION'] = "MarkUsAuth #{instructor.api_key.strip}"
+      request.env['HTTP_AUTHORIZATION'] = "MarkUsAuth #{instructor.reset_api_key}"
     end
 
     shared_examples 'for a different course' do

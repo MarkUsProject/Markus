@@ -9,7 +9,7 @@ class UsersController < ApplicationController
   def settings; end
 
   def reset_api_key
-    @current_user.reset_api_key
+    @token = @current_user.reset_api_key
   end
 
   def update_settings

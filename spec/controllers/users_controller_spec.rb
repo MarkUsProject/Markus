@@ -40,10 +40,14 @@ describe UsersController do
       end
 
       it 'changes their api key' do
-        old_key = user.api_key
+        old_digest = user.api_key_digest
         post_as user, :reset_api_key
-        user.reload
-        expect(user.api_key).not_to eq(old_key)
+        expect(user.reload.api_key_digest).not_to eq(old_digest)
+      end
+
+      it 'passes the new token to the page, and stores only its digest' do
+        post_as user, :reset_api_key
+        expect(Digest::SHA256.hexdigest(assigns(:token))).to eq user.reload.api_key_digest
       end
     end
   end

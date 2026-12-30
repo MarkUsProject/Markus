@@ -32,6 +32,24 @@ describe User do
     it { is_expected.to allow_value('.autotest').for(:user_name) }
   end
 
+  describe '#reset_api_key' do
+    let(:user) { create(:end_user) }
+
+    it 'returns a new random token' do
+      expect(user.reset_api_key).to match(/\A\h{64}\z/)
+    end
+
+    it 'stores only the SHA-256 digest of the token' do
+      token = user.reset_api_key
+      expect(user.reload.attributes.slice('api_key', 'api_key_digest'))
+        .to eq('api_key' => nil, 'api_key_digest' => Digest::SHA256.hexdigest(token))
+    end
+
+    it 'returns a different token each time' do
+      expect(user.reset_api_key).not_to eq user.reset_api_key
+    end
+  end
+
   describe 'uniqueness validation' do
     subject { create(:end_user) }
 

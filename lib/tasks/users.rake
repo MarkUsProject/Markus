@@ -1,7 +1,8 @@
 namespace :db do
   task admin: :environment do
     puts 'Populate database with Admins'
-    AdminUser.find_or_create
+    # MarkUs stores only a digest of the key, so this is the one chance to see it
+    puts "API key for the admin user: #{AdminUser.find_or_create.reset_api_key}"
   end
 
   desc 'Create a single Instructor'
