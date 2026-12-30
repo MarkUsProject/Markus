@@ -128,6 +128,7 @@
 - Replaced the `TMPDIR` workaround in the Docker setup guide's Q2 with a pointer to the `MARKUS_UID` setting, which fixes the cause (#8424)
 
 ### 🔧 Internal changes
+- Cancelled test workflow runs for older commits when a new commit is pushed to a pull request (#8449)
 - Enabled the RMarkdown preview tests, which were skipped by default, and stopped defining a grade entry form test for students that does not apply to them (#8448)
 - Added the missing `libxfixes3` library to `markus.control`, which stopped Chromium from starting in the Docker image and made Jupyter notebook to PDF conversion fail (#8447)
 - Fixed the `submission_file_with_repo` factory to add the file to the submission's revision, and enabled the pending `SubmissionFile` test that needed it (#8446)
