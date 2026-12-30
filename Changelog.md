@@ -87,6 +87,7 @@
 
 ### 🐛 Bug fixes
 - Fixed the page scrolling to the top when using the toolbar links in the text viewer (#8425)
+- Fixed "Download all" for submission files returning an almost empty zip file when no files were submitted, and reporting no files when all files were in subdirectories (#8445)
 - Stopped starting pandoc to preview binary files with an `.Rmd` extension, which printed thread errors to the server output (#8440)
 - Fixed MarkUs theme colours and fonts not applying in production builds, caused by a byte-order mark in the middle of the compiled `application.css` (#8423)
 - Fixed the result page keeping its old overall comment after a test run until the page was reloaded (#8422)
@@ -128,6 +129,11 @@
 - Replaced the `TMPDIR` workaround in the Docker setup guide's Q2 with a pointer to the `MARKUS_UID` setting, which fixes the cause (#8424)
 
 ### 🔧 Internal changes
+- Enabled the RMarkdown preview tests, which were skipped by default, and stopped defining a grade entry form test for students that does not apply to them (#8448)
+- Added the missing `libxfixes3` library to `markus.control`, which stopped Chromium from starting in the Docker image and made Jupyter notebook to PDF conversion fail (#8447)
+- Fixed the `submission_file_with_repo` factory to add the file to the submission's revision, and enabled the pending `SubmissionFile` test that needed it (#8446)
+- Added a dummy file to new directories in `MemoryRepository`, matching `GitRepository`, and enabled the pending tests that needed it (#8444)
+- Fixed installation check tests that failed when they ran before the `data` folder was created (#8443)
 - Silenced Puma's warning about the worker boot hook when it runs as a single process, as in the system tests (#8442)
 - Set SimpleCov's `finalize_merge` option explicitly for parallel test runs, to remove a notice printed by each worker (#8441)
 - Fixed SimpleCov, js-routes and Puma deprecation warnings, captured rake task output in specs, and set the log level to `warn` in the test environment (#8439)

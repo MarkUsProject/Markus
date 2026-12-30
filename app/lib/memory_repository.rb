@@ -11,6 +11,9 @@ class MemoryRepository < Repository::AbstractRepository
   # hash containing user permissions
   @@permissions = {}
 
+  # Parallel to GitRepository .gitkeep
+  DUMMY_FILE_NAME = '.memory-gitkeep'.freeze
+
   #############################################################
   #   A MemoryRepository instance holds the following variables
   #     - current_revision
@@ -225,6 +228,10 @@ class MemoryRepository < Repository::AbstractRepository
 
   def reload_non_bare_repo; end
 
+  def self.internal_file_names
+    [DUMMY_FILE_NAME]
+  end
+
   private
 
   # Creates a directory as part of the provided revision
@@ -243,6 +250,7 @@ class MemoryRepository < Repository::AbstractRepository
       user_id: rev.user_id
     })
     rev.__add_directory(dir)
+    add_file(rev, File.join(full_path, DUMMY_FILE_NAME), '')
     rev
   end
 

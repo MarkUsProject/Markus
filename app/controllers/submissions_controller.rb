@@ -736,7 +736,9 @@ class SubmissionsController < ApplicationController
         end
       end
 
-      files = revision.files_at_path(assignment.repository_folder)
+      files = revision.tree_at_path(assignment.repository_folder, with_attrs: false).select do |_, obj|
+        obj.is_a?(Repository::RevisionFile) && Repository.get_class.internal_file_names.exclude?(obj.name)
+      end
       if files.empty?
         flash_message(:error, t('submissions.no_files_available'))
         redirect_back_or_to(root_path)
