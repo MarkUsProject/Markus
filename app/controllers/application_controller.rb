@@ -22,6 +22,8 @@ class ApplicationController < ActionController::Base
 
   helper :all # include all helpers in the views, all the time
 
+  # record who makes this request, for the jobs it starts
+  before_action { Current.user = real_user }
   # set user time zone based on their settings
   around_action :use_time_zone, if: :current_user
   # activate i18n for renaming constants in views

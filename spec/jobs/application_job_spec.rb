@@ -21,6 +21,19 @@ describe ApplicationJob do
     end
   end
 
+  describe 'enqueue' do
+    it 'stores the id of the current user in the status' do
+      user = create(:instructor).user
+      job = Current.set(user: user) { ApplicationJob.perform_later }
+      expect(ActiveJob::Status.get(job.job_id)[:user_id]).to eq user.id
+    end
+
+    it 'stores no user when none is set' do
+      job = ApplicationJob.perform_later
+      expect(ActiveJob::Status.get(job.job_id)[:user_id]).to be_nil
+    end
+  end
+
   describe '.from_status' do
     it 'returns the job class named in the status' do
       expect(ApplicationJob.from_status({ job_class: 'SplitPdfJob' })).to eq SplitPdfJob

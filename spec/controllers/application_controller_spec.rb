@@ -50,4 +50,19 @@ describe ApplicationController do
       expect(response.body).to be_empty
     end
   end
+
+  describe 'a job enqueued during a request' do
+    controller do
+      skip_verify_authorized
+
+      def index
+        render json: { job_id: ApplicationJob.perform_later.job_id }
+      end
+    end
+
+    it 'records the signed in user as the owner of the job' do
+      get :index
+      expect(ActiveJob::Status.get(response.parsed_body['job_id'])[:user_id]).to eq user.id
+    end
+  end
 end

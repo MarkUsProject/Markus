@@ -1,7 +1,7 @@
 describe JobMessagesController do
   shared_examples 'authenticated instructor or TA' do
     describe '.get' do
-      let(:job) { ApplicationJob.perform_later }
+      let(:job) { Current.set(user: user.user) { ApplicationJob.perform_later } }
       let(:status) { ActiveJob::Status.get(job.job_id) }
 
       context 'when a job has been enqueued' do
@@ -95,6 +95,34 @@ describe JobMessagesController do
         end
       end
 
+      context 'when another user started the job' do
+        let(:job) { Current.set(user: create(:instructor).user) { ApplicationJob.perform_later } }
+
+        before do
+          status.update(status: :completed, progress: 1, total: 5)
+          get_as user, :get, params: { job_id: job.job_id }
+        end
+
+        it 'responds as for a job that was never enqueued' do
+          expect(response).to have_http_status(:not_found)
+          expect(response.parsed_body).to eq('code' => '404', 'message' => I18n.t('poll_job.not_enqueued'))
+        end
+
+        it 'leaves the status of the job unchanged' do
+          expect(ActiveJob::Status.get(job.job_id)[:progress]).to eq 1
+        end
+      end
+
+      context 'when the job was enqueued outside a request' do
+        let(:job) { ApplicationJob.perform_later }
+
+        it 'responds as for a job that was never enqueued' do
+          status[:status] = :working
+          get_as user, :get, params: { job_id: job.job_id }
+          expect(response).to have_http_status(:not_found)
+        end
+      end
+
       context 'when no job has been enqueued' do
         before do
           get_as user, :get, params: { job_id: 'a' }
@@ -121,5 +149,18 @@ describe JobMessagesController do
     let(:user) { create(:ta) }
 
     it_behaves_like 'authenticated instructor or TA'
+  end
+
+  describe 'When an admin has switched to another role' do
+    let(:admin) { create(:admin_user) }
+    let(:instructor) { create(:instructor) }
+    let(:job) { Current.set(user: admin) { ApplicationJob.perform_later } }
+
+    it 'shows the admin the status of a job they started' do
+      ActiveJob::Status.get(job.job_id)[:status] = :working
+      get_as admin, :get, params: { job_id: job.job_id }, session: { user_name: instructor.user_name }
+      expect(response).to have_http_status(:ok)
+      expect(response.parsed_body['status']).to eq 'working'
+    end
   end
 end

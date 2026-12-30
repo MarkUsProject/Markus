@@ -3,6 +3,14 @@ class JobMessagesController < ApplicationController
 
   def get
     status = ActiveJob::Status.get(params[:job_id])
+    # A job started by someone else answers as an unknown job (an unknown job has no user_id either)
+    if status[:user_id].nil? || status[:user_id] != real_user&.id
+      flash_message(:error, t('poll_job.failed'))
+      session[:job_id] = nil
+      render json: { code: '404', message: t('poll_job.not_enqueued') }, status: :not_found
+      return
+    end
+
     if status.failed?
       flash_message(:error, t('poll_job.failed')) if status[:exception].blank? || status[:exception][:message].blank?
       session[:job_id] = nil
@@ -15,11 +23,6 @@ class JobMessagesController < ApplicationController
         flash_message(:success, completed_message)
       end
       session[:job_id] = nil
-    elsif status.read.empty?
-      flash_message(:error, t('poll_job.failed'))
-      session[:job_id] = nil
-      render json: { code: '404', message: t('poll_job.not_enqueued') }, status: :not_found
-      return
     end
     flash_job_messages(status)
     render json: status.read
