@@ -290,12 +290,13 @@ describe Course do
 
       context 'when there are multiple assignments' do
         context 'when some rows of the csv are valid and others are invalid' do
+          let(:due_date) { 1.day.from_now.at_beginning_of_minute }
           let!(:csv) do
             # creating 2 rows only containing invalid short identifiers
             ['{:}', 'a'].to_csv + ['^_^', 'a'].to_csv +
               # adding 2 valid rows
-              ['row_1', 'description', 1.day.from_now.at_beginning_of_minute, 'message'].to_csv +
-              ['row_2', 'description', 1.day.from_now.at_beginning_of_minute, 'message'].to_csv
+              ['row_1', 'description', due_date, 'message'].to_csv +
+              ['row_2', 'description', due_date, 'message'].to_csv
           end
 
           it 'should return a hash mapping \'invalid_lines\' to a string representation of all' \
@@ -315,7 +316,7 @@ describe Course do
             course.reload
             # check that the two new records are created and that the attributes match with the ones set
             2.times do |index|
-              row = ["row_#{index + 1}", 'description', 1.day.from_now.at_beginning_of_minute, 'message']
+              row = ["row_#{index + 1}", 'description', due_date, 'message']
               assignment = course.assignments.find_by(short_identifier: "row_#{index + 1}")
 
               # Check that the assignment exists in the database
