@@ -51,6 +51,8 @@ Depends:
   libxcomposite1,
 # libxdamage1: required for Jupyter notebook to PDF conversion
   libxdamage1,
+# libxfixes3: required for Jupyter notebook to PDF conversion
+  libxfixes3,
 # libxrandr2: required for Jupyter notebook to PDF conversion
   libxrandr2,
 # libgbm1: required for Jupyter notebook to PDF conversion
