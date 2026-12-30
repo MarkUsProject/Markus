@@ -55,6 +55,7 @@
 - Removed the `localhost:3000` defaults for `rails.action_mailer.default_url_options`, `rails.action_mailer.asset_host` and `rails.action_controller.default_url_options`; a server that sends emails or uses LTI sets these to its own address in its settings, and the Rails Performance dashboard links now always use the request's host (#8420)
 
 ### ✨ New features and improvements
+- Added a case-sensitive toggle to the group search in the assignment summary table (#8453)
 - Allowed CSV automated test result downloads to include all test runs, with one row per group and test run (#8437)
 - Added more download options to automated test result summaries and changed download to always return a zip file (#7599)
 - Reduced the size of the inlined Open Sans fonts by using `@fontsource-variable/open-sans` and including only its Latin and Latin Extended subsets (#8377)
@@ -86,6 +87,7 @@
 - Added additional details to the account settings and renamed the Settings dropdown to Account (#8207)
 
 ### 🐛 Bug fixes
+- Fixed empty parentheses shown after the names of groups with no members in the submissions table (#8453)
 - Fixed "Download all" for submission files returning an almost empty zip file when no files were submitted, and reporting no files when all files were in subdirectories (#8445)
 - Stopped starting pandoc to preview binary files with an `.Rmd` extension, which printed thread errors to the server output (#8440)
 - Fixed MarkUs theme colours and fonts not applying in production builds, caused by a byte-order mark in the middle of the compiled `application.css` (#8423)
@@ -128,6 +130,7 @@
 - Replaced the `TMPDIR` workaround in the Docker setup guide's Q2 with a pointer to the `MARKUS_UID` setting, which fixes the cause (#8424)
 
 ### 🔧 Internal changes
+- Extracted helpers for displaying and searching group names and members in tables (#8453)
 - Cancelled test workflow runs for older commits when a new commit is pushed to a pull request (#8449)
 - Enabled the RMarkdown preview tests, which were skipped by default, and stopped defining a grade entry form test for students that does not apply to them (#8448)
 - Added the missing `libxfixes3` library to `markus.control`, which stopped Chromium from starting in the Docker image and made Jupyter notebook to PDF conversion fail (#8447)
