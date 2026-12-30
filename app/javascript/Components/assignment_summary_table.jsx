@@ -1,4 +1,5 @@
 import React from "react";
+import {groupMatches, groupNameWithMembers} from "./Helpers/group_helpers";
 import {getMarkingStates, selectFilter} from "./Helpers/table_helpers";
 
 import AssignmentGradesUploadModal from "./Modals/assignment_grades_upload_modal";
@@ -56,43 +57,24 @@ export class AssignmentSummaryTable extends React.Component {
         size: 100,
         enableResizing: true,
         cell: props => {
+          const groupName = groupNameWithMembers(props.getValue(), props.row.original.members);
           if (props.row.original.result_id) {
             const path = Routes.edit_course_result_path(
               this.props.course_id,
               props.row.original.result_id
             );
-            return (
-              <a href={path}>
-                {props.getValue()}
-                {this.memberDisplay(props.getValue(), props.row.original.members)}
-              </a>
-            );
+            return <a href={path}>{groupName}</a>;
           } else {
-            return (
-              <span>
-                {props.row.original.group_name}
-                {this.memberDisplay(props.row.original.group_name, props.row.original.members)}
-              </span>
-            );
+            return <span>{groupName}</span>;
           }
         },
+        meta: {filterVariant: "case-sensitive-text"},
         filterFn: (row, columnId, filterValue) => {
-          if (filterValue) {
-            filterValue = filterValue.toLowerCase();
-            // Check group name
-            if (row.original.group_name.toLowerCase().includes(filterValue)) {
-              return true;
-            }
-
-            // Check member names (first three values of each "member" array)
-            const member_matches = row.original.members.some(member =>
-              member.slice(0, 3).some(name => name.toLowerCase().includes(filterValue))
-            );
-
-            return member_matches;
-          } else {
+          if (!filterValue?.value) {
             return true;
           }
+          // Members' user names, last names and first names are searched
+          return groupMatches(row.original, filterValue.value, filterValue.caseSensitive, 3);
         },
       }),
       columnHelper.accessor("marking_state", {
@@ -287,20 +269,6 @@ export class AssignmentSummaryTable extends React.Component {
         showAssignedSubmissionsOnly
       ),
     }));
-  };
-
-  memberDisplay = (group_name, members) => {
-    if (members.length !== 0 && !(members.length === 1 && members[0][0] === group_name)) {
-      return (
-        " (" +
-        members
-          .map(member => {
-            return member[0];
-          })
-          .join(", ") +
-        ")"
-      );
-    }
   };
 
   graderDisplay = graders => {
