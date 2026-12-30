@@ -34,9 +34,9 @@ describe SubmissionsJob do
     context 'when a submission does not exist before a grouping\'s collection date' do
       let(:collection_dates) { groupings.map { |g| [g.id, g.collection_date + 1.hour] }.to_h }
 
-      it 'collects a nil revision' do
+      it 'collects an empty submission' do
         groupings.each do |g|
-          expect(g.reload.current_submission_used.revision_identifier).to be_nil
+          expect(g.reload.current_submission_used.is_empty).to be true
         end
       end
     end
@@ -58,9 +58,9 @@ describe SubmissionsJob do
       let(:collection_dates) { groupings.map { |g| [g.id, 1.hour.from_now] }.to_h }
       let(:job_kwargs) { { collection_dates: groupings.map { |g| [g.id, Time.current] }.to_h } }
 
-      it 'collects a nil revision' do
+      it 'collects an empty submission' do
         groupings.each do |g|
-          expect(g.reload.current_submission_used.revision_identifier).to be_nil
+          expect(g.reload.current_submission_used.is_empty).to be true
         end
       end
     end
@@ -68,9 +68,9 @@ describe SubmissionsJob do
     context 'when a submission does not exist' do
       let(:collection_dates) { groupings.map { |g| [g.id, nil] }.to_h }
 
-      it 'collects a nil revision' do
+      it 'collects an empty submission' do
         groupings.each do |g|
-          expect(g.reload.current_submission_used.revision_identifier).to be_nil
+          expect(g.reload.current_submission_used.is_empty).to be true
         end
       end
     end
@@ -140,9 +140,9 @@ describe SubmissionsJob do
     context 'when submitted after collecting' do
       let(:submission_date) { 1.hour.from_now.to_s }
 
-      it 'collects a nil revision' do
+      it 'collects an empty submission' do
         groupings.each do |g|
-          expect(g.reload.current_submission_used.reload.revision_identifier).to be_nil
+          expect(g.reload.current_submission_used.reload.is_empty).to be true
         end
       end
     end

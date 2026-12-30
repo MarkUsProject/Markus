@@ -127,6 +127,7 @@
 - Replaced the `TMPDIR` workaround in the Docker setup guide's Q2 with a pointer to the `MARKUS_UID` setting, which fixes the cause (#8424)
 
 ### 🔧 Internal changes
+- Added a dummy file to new directories in `MemoryRepository`, matching `GitRepository`, and enabled the pending tests that needed it (#8444)
 - Fixed installation check tests that failed when they ran before the `data` folder was created (#8443)
 - Silenced Puma's warning about the worker boot hook when it runs as a single process, as in the system tests (#8442)
 - Set SimpleCov's `finalize_merge` option explicitly for parallel test runs, to remove a notice printed by each worker (#8441)

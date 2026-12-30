@@ -693,7 +693,7 @@ describe SubmissionsController do
         end
 
         it 'should not upload any other files' do
-          expect(tree.length).to eq 1
+          expect(tree.length).to eq 2 # The zip file and dummy file
         end
       end
 
@@ -1524,6 +1524,9 @@ describe SubmissionsController do
     it 'not be able to download an empty revision' do
       @group.access_repo do |repo|
         txn = repo.get_transaction('test')
+        # Remove the dummy file so that the assignment folder is empty
+        txn.remove(File.join(@assignment.repository_folder, MemoryRepository::DUMMY_FILE_NAME),
+                   repo.get_latest_revision.revision_identifier)
         repo.commit(txn)
 
         # Generate submission
@@ -2358,7 +2361,7 @@ describe SubmissionsController do
             repo.commit(txn)
             @submission = Submission.generate_new_submission(grouping, repo.get_latest_revision)
           end
-          file = SubmissionFile.find_by(submission_id: @submission.id)
+          file = SubmissionFile.find_by(submission_id: @submission.id, filename: SAMPLE_FILE_NAME)
           @annotation = TextAnnotation.create line_start: 1,
                                               line_end: 2,
                                               column_start: 1,
