@@ -17,6 +17,8 @@ describe InstallationCheck do
   end
 
   before do
+    # Not present in a fresh checkout until another test creates it
+    FileUtils.mkdir_p(Settings.file_storage.default_root_path)
     allow(Settings.scanned_exams).to receive(:enabled).and_return(scanned_exams_enabled)
     allow(Rails.application.config).to receive_messages(nbconvert_enabled: nbconvert_enabled,
                                                         rmd_convert_enabled: rmd_convert_enabled)
