@@ -23,10 +23,11 @@ FactoryBot.define do
 
   factory :submission_file_with_repo, parent: :submission_file do
     after(:create) do |sf|
+      # Add the file directly to the submission's revision, since a new commit would create a later revision
       sf.submission.grouping.group.access_repo do |repo|
-        txn = repo.get_transaction('test')
-        txn.add(sf.path, sf.filename, '')
-        repo.commit(txn)
+        revision = repo.get_revision(sf.submission.revision_identifier)
+        file = Repository::RevisionFile.new(revision.revision_identifier, name: sf.filename, path: sf.path)
+        revision.__add_file(file, sf.filename)
       end
     end
 
