@@ -128,6 +128,7 @@
 
 ### 🔧 Internal changes
 - Fixed installation check tests that failed when they ran before the `data` folder was created (#8443)
+- Silenced Puma's warning about the worker boot hook when it runs as a single process, as in the system tests (#8442)
 - Set SimpleCov's `finalize_merge` option explicitly for parallel test runs, to remove a notice printed by each worker (#8441)
 - Fixed SimpleCov, js-routes and Puma deprecation warnings, captured rake task output in specs, and set the log level to `warn` in the test environment (#8439)
 - Cached the installed Python environment and the built assets in the RSpec CI job, replacing the pip cache (#8438)
