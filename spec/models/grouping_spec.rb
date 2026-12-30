@@ -1638,7 +1638,7 @@ describe Grouping do
     it 'does not add starter files to the repo' do
       grouping.group.access_repo do |repo|
         files = repo.get_latest_revision.tree_at_path(assignment.repository_folder)
-        expect(files.keys).to be_empty
+        expect(files.keys).to contain_exactly(MemoryRepository::DUMMY_FILE_NAME)
       end
     end
 
