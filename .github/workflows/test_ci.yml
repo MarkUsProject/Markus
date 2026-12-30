@@ -9,6 +9,12 @@ on:
     tags:
       - "v*"
 
+# Cancel runs for older commits in the same pull request.
+# Pushes to branches and tags each get their own group, so those runs are never cancelled.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
 jobs:
   test_rspec:
     name: Run RSpec and active_record_doctor
