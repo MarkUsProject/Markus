@@ -93,9 +93,10 @@ describe SubmissionsController do
       it_behaves_like 'html content'
     end
 
-    context 'an rmarkdown file',
-            skip: Rails.application.config.rmd_convert_enabled ? false : 'rmd_convert_enabled not set to true' do
+    context 'an rmarkdown file' do
       let(:filename) { 'example.Rmd' }
+
+      before { allow(Rails.application.config).to receive(:rmd_convert_enabled).and_return(true) }
 
       it_behaves_like 'html content'
     end
