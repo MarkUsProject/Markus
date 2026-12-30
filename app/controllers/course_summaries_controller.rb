@@ -155,6 +155,6 @@ class CourseSummariesController < ApplicationController
   protected
 
   def implicit_authorization_target
-    OpenStruct.new policy_class: CourseSummaryPolicy
+    PolicyTarget.new policy_class: CourseSummaryPolicy
   end
 end

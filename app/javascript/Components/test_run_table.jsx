@@ -97,6 +97,7 @@ export class TestRunTable extends React.Component {
             // TestRun is created), and after an AutotestResultsJob completed
             // (when test results are available).
             this.fetchData();
+            this.props.onTestRunCompleted?.();
           }
         },
       }

@@ -9,4 +9,6 @@ JsRoutes.setup do |config|
   # The relative URL root is set dynamically, once the application JS loads
   # (see the RELATIVE_URL_ROOT constant and its use in application_webpack.js).
   config.prefix = ''
+  # Omit query parameters whose value is undefined, instead of sending them with no value
+  config.include_undefined_query_parameters = false
 end

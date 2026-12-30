@@ -192,6 +192,6 @@ class MarksGradersController < ApplicationController
   protected
 
   def implicit_authorization_target
-    OpenStruct.new policy_class: MarksGraderPolicy
+    PolicyTarget.new policy_class: MarksGraderPolicy
   end
 end

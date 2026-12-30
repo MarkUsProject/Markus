@@ -3,9 +3,22 @@
  */
 
 import {TestRunTable} from "../test_run_table";
-import {screen} from "@testing-library/react";
+import {act, screen} from "@testing-library/react";
 import {expect} from "@jest/globals";
 import {renderAndLoad} from "./test_helpers";
+
+const mockCreateSubscription = jest.fn();
+
+jest.mock("../../channels/consumer", () => ({
+  __esModule: true,
+  default: {
+    subscriptions: {
+      create: (...args) => mockCreateSubscription(...args),
+    },
+  },
+}));
+
+jest.mock("../../common/flash", () => ({renderFlashMessages: jest.fn()}));
 
 describe("For the TestRunTable's display of correct data", () => {
   let test_run_data;
@@ -47,6 +60,30 @@ describe("For the TestRunTable's display of correct data", () => {
         instructor_view={true}
       />
     );
+  });
+
+  it("calls onTestRunCompleted only when a test run completes", async () => {
+    const onTestRunCompleted = jest.fn();
+    fetch.mockResolvedValue({ok: true, json: jest.fn().mockResolvedValue(test_run_data)});
+    await renderAndLoad(
+      <TestRunTable
+        course_id={1}
+        result_id={1}
+        submission_id={1}
+        assignment_id={1}
+        grouping_id={1}
+        instructor_run={true}
+        instructor_view={true}
+        onTestRunCompleted={onTestRunCompleted}
+      />
+    );
+    const {received} = mockCreateSubscription.mock.lastCall[1];
+
+    await act(async () => received({status: "working"}));
+    expect(onTestRunCompleted).not.toHaveBeenCalled();
+
+    await act(async () => received({status: "completed"}));
+    expect(onTestRunCompleted).toHaveBeenCalledTimes(1);
   });
 
   it("displays the date and time the test was created", async () => {

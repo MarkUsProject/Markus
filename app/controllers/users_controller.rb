@@ -33,6 +33,6 @@ class UsersController < ApplicationController
   protected
 
   def implicit_authorization_target
-    OpenStruct.new policy_class: UserPolicy
+    PolicyTarget.new policy_class: UserPolicy
   end
 end

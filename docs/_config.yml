@@ -1,5 +1,4 @@
 destination: /jekyll/site
-cache_dir: /jekyll/cache
 
 url: https://markus-docs.teach.cs.toronto.edu
 title: MarkUs Docs

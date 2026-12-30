@@ -19,7 +19,7 @@ module Admin
     protected
 
     def implicit_authorization_target
-      OpenStruct.new policy_class: MainAdminPolicy
+      PolicyTarget.new policy_class: MainAdminPolicy
     end
   end
 end

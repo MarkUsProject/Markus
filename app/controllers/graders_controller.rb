@@ -275,6 +275,6 @@ class GradersController < ApplicationController
   end
 
   def implicit_authorization_target
-    OpenStruct.new policy_class: GraderPolicy
+    PolicyTarget.new policy_class: GraderPolicy
   end
 end

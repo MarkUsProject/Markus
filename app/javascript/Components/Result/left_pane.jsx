@@ -162,6 +162,7 @@ export class LeftPane extends React.Component {
               submission_id={this.context.submission_id}
               instructor_run={this.props.instructor_run}
               instructor_view={!this.props.student_view}
+              onTestRunCompleted={this.props.onTestRunCompleted}
               rmd_convert_enabled={this.props.rmd_convert_enabled}
             />
           </div>
