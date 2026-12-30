@@ -1521,12 +1521,30 @@ describe SubmissionsController do
       end
     end
 
+    it 'be able to download a revision whose only files are in a subdirectory' do
+      @group.access_repo do |repo|
+        txn = repo.get_transaction('test')
+        subdirectory = File.join(@assignment.repository_folder, 'subdir')
+        txn.add_path(subdirectory)
+        txn.add(File.join(subdirectory, 'TestFile.java'), 'Some contents', '')
+        txn.remove(File.join(@assignment.repository_folder, MemoryRepository::DUMMY_FILE_NAME),
+                   repo.get_latest_revision.revision_identifier)
+        repo.commit(txn)
+      end
+
+      get_as @instructor,
+             :downloads,
+             params: { course_id: course.id, assignment_id: @assignment.id, grouping_id: @grouping.id }
+
+      expect(response).to have_http_status(:success)
+      Zip::File.open(response.stream.to_path) do |zip_file|
+        expect(zip_file.read('subdir/TestFile.java')).to eq('Some contents')
+      end
+    end
+
     it 'not be able to download an empty revision' do
       @group.access_repo do |repo|
         txn = repo.get_transaction('test')
-        # Remove the dummy file so that the assignment folder is empty
-        txn.remove(File.join(@assignment.repository_folder, MemoryRepository::DUMMY_FILE_NAME),
-                   repo.get_latest_revision.revision_identifier)
         repo.commit(txn)
 
         # Generate submission
