@@ -131,9 +131,6 @@ export class TextViewer extends React.PureComponent {
       const from_annotation = this.unpreview_from_annotation;
       this.unpreview_from_annotation = false;
       this.ready_annotations(from_annotation);
-      if (!from_annotation) {
-        this.scrollToTop();
-      }
     }
 
     if (!prevState.preview_file && this.state.preview_file) {
@@ -289,16 +286,6 @@ export class TextViewer extends React.PureComponent {
     const line = this.highlight_root.querySelector(`span.source-line:nth-of-type(${lineNumber})`);
     if (line) {
       line.scrollIntoView();
-    }
-  };
-
-  scrollToTop = () => {
-    let node = this.highlight_root;
-    while (node) {
-      if (node.nodeType === Node.ELEMENT_NODE) {
-        node.scrollTop = 0;
-      }
-      node = node.parentNode;
     }
   };
 

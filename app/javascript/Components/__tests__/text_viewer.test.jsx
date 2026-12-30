@@ -101,6 +101,23 @@ describe("TextViewer", () => {
     expect(navigator.clipboard.writeText).toHaveBeenCalledWith("copied");
   });
 
+  it.each(["markdown", "html"])(
+    "should keep the scroll position when switching a %s file between preview and source",
+    async type => {
+      const {container} = render(<TextViewer {...props} type={type} content="content" />);
+      const scrolled = [container, document.documentElement];
+      scrolled.forEach(node => (node.scrollTop = 500));
+
+      for (const label of ["results.view_source", "results.preview", "results.view_source"]) {
+        const link = screen.queryByText(I18n.t(label));
+        if (link) await userEvent.click(link);
+        expect(scrolled.map(node => node.scrollTop)).toEqual([500, 500]);
+      }
+      expect(screen.getByText(I18n.t("results.preview"))).toBeInTheDocument();
+      scrolled.forEach(node => (node.scrollTop = 0));
+    }
+  );
+
   it("should save font size to localStorage when font size change", async () => {
     jest.spyOn(Storage.prototype, "setItem");
 
