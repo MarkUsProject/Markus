@@ -88,6 +88,7 @@
 - Added additional details to the account settings and renamed the Settings dropdown to Account (#8207)
 
 ### 🐛 Bug fixes
+- Fixed the group search in the release tokens table having no effect, and added a case-sensitive toggle to it (#8456)
 - Fixed the page scrolling to the top when using the toolbar links in the text viewer (#8425)
 - Fixed empty parentheses shown after the names of groups with no members in the submissions table (#8453)
 - Fixed "Download all" for submission files returning an almost empty zip file when no files were submitted, and reporting no files when all files were in subdirectories (#8445)
@@ -132,6 +133,7 @@
 - Replaced the `TMPDIR` workaround in the Docker setup guide's Q2 with a pointer to the `MARKUS_UID` setting, which fixes the cause (#8424)
 
 ### 🔧 Internal changes
+- Migrated the release tokens table to `@tanstack/react-table` v8 (#8456)
 - Fixed flaky tests that depended on the current minute, the order groupings were loaded in, and random emails being unique (#8454)
 - Extracted helpers for displaying and searching group names and members in tables (#8453)
 - Cancelled test workflow runs for older commits when a new commit is pushed to a pull request (#8449)
