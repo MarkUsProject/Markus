@@ -3214,7 +3214,7 @@ describe Assignment do
         end
 
         context 'Where there is a remark request' do
-          before { create(:remark_result, submission: assignment2.groupings.first.current_submission_used) }
+          before { create(:remark_result, submission: assigned_grouping.current_submission_used) }
 
           it 'counts the remark result and not the original result' do
             assignment2.cache_ta_results
