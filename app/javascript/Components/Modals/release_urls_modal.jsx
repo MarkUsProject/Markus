@@ -3,6 +3,7 @@ import Modal from "react-modal";
 import ReactTable from "react-table";
 import Flatpickr from "react-flatpickr";
 import {FontAwesomeIcon} from "@fortawesome/react-fontawesome";
+import {groupNameWithMembers} from "../Helpers/group_helpers";
 
 class ReleaseUrlsModal extends React.Component {
   constructor(props) {
@@ -19,7 +20,7 @@ class ReleaseUrlsModal extends React.Component {
           Header: I18n.t("activerecord.models.group.one"),
           accessor: "group_name",
           id: "group_name",
-          Cell: row => this.props.groupNameWithMembers(row),
+          Cell: row => groupNameWithMembers(row.value, row.original.members),
           minWidth: 250,
           filterMethod: (filter, row) => this.props.groupNameFilter(filter, row),
         },

@@ -55,6 +55,7 @@
 - Removed the `localhost:3000` defaults for `rails.action_mailer.default_url_options`, `rails.action_mailer.asset_host` and `rails.action_controller.default_url_options`; a server that sends emails or uses LTI sets these to its own address in its settings, and the Rails Performance dashboard links now always use the request's host (#8420)
 
 ### ✨ New features and improvements
+- Added a case-sensitive toggle to the group search in the assignment summary table (#8453)
 - Allowed CSV automated test result downloads to include all test runs, with one row per group and test run (#8437)
 - Added more download options to automated test result summaries and changed download to always return a zip file (#7599)
 - Reduced the size of the inlined Open Sans fonts by using `@fontsource-variable/open-sans` and including only its Latin and Latin Extended subsets (#8377)
@@ -63,6 +64,7 @@
 - Added a `local_auth_login_secondary` setting that makes remote authentication the primary action on the login page and moves local login to a collapsed option below it (#8325)
 - Named row selection checkboxes after their row's header cell, e.g. "Select row c5bennet", for screen readers (#8308)
 - Named tables for screen readers and started their loading and row count announcements with the table's name (#8307)
+- Warned on save when automated test settings break the autotester schema; the settings still go to the autotester (#8410)
 - Announced table loading and the number of rows shown to screen readers (#8290)
 - Gave table filters and row selection checkboxes accessible names for screen readers (#8289)
 - Made the toggles that expand table rows keyboard accessible (#8288)
@@ -87,6 +89,7 @@
 
 ### 🐛 Bug fixes
 - Fixed the page scrolling to the top when using the toolbar links in the text viewer (#8425)
+- Fixed empty parentheses shown after the names of groups with no members in the submissions table (#8453)
 - Fixed "Download all" for submission files returning an almost empty zip file when no files were submitted, and reporting no files when all files were in subdirectories (#8445)
 - Stopped starting pandoc to preview binary files with an `.Rmd` extension, which printed thread errors to the server output (#8440)
 - Fixed MarkUs theme colours and fonts not applying in production builds, caused by a byte-order mark in the middle of the compiled `application.css` (#8423)
@@ -129,6 +132,9 @@
 - Replaced the `TMPDIR` workaround in the Docker setup guide's Q2 with a pointer to the `MARKUS_UID` setting, which fixes the cause (#8424)
 
 ### 🔧 Internal changes
+- Fixed flaky tests that depended on the current minute, the order groupings were loaded in, and random emails being unique (#8454)
+- Extracted helpers for displaying and searching group names and members in tables (#8453)
+- Cancelled test workflow runs for older commits when a new commit is pushed to a pull request (#8449)
 - Enabled the RMarkdown preview tests, which were skipped by default, and stopped defining a grade entry form test for students that does not apply to them (#8448)
 - Added the missing `libxfixes3` library to `markus.control`, which stopped Chromium from starting in the Docker image and made Jupyter notebook to PDF conversion fail (#8447)
 - Fixed the `submission_file_with_repo` factory to add the file to the submission's revision, and enabled the pending `SubmissionFile` test that needed it (#8446)

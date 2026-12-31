@@ -5,7 +5,8 @@ import {FontAwesomeIcon} from "@fortawesome/react-fontawesome";
 import {createColumnHelper} from "@tanstack/react-table";
 
 import Table from "./table/table";
-import {caseSensitiveIncludes, dateSort} from "./Helpers/table_helpers";
+import {groupMatches, groupNameWithMembers} from "./Helpers/group_helpers";
+import {dateSort} from "./Helpers/table_helpers";
 import CollectSubmissionsModal from "./Modals/collect_submissions_modal";
 import ReleaseUrlsModal from "./Modals/release_urls_modal";
 import consumer from "../channels/consumer";
@@ -25,23 +26,6 @@ const MARKING_STATE_LABEL_KEYS = {
 function markingStateLabel(markingState) {
   const key = MARKING_STATE_LABEL_KEYS[markingState];
   return key ? I18n.t(key) : markingState;
-}
-
-// The group's name, followed by its members' user names unless its only member has the group's name
-function groupNameWithMembers(groupName, members) {
-  if (!members || (members.length === 1 && groupName === members[0][0])) {
-    return groupName;
-  }
-  return `${groupName} (${members.map(m => m[0]).join(", ")})`;
-}
-
-// Whether the group's name or one of its members' user names includes the search text
-function groupMatches(grouping, searchText, caseSensitive) {
-  return (
-    caseSensitiveIncludes(grouping.group_name, searchText, caseSensitive) ||
-    (!!grouping.members &&
-      grouping.members.some(member => caseSensitiveIncludes(member[0], searchText, caseSensitive)))
-  );
 }
 
 class SubmissionTable extends React.Component {
@@ -584,7 +568,6 @@ class SubmissionTable extends React.Component {
           data={this.state.groupings.filter(
             g => selection.includes(g._id) && !!g.result_view_token
           )}
-          groupNameWithMembers={row => groupNameWithMembers(row.value, row.original.members)}
           groupNameFilter={this.groupNameFilter}
           course_id={this.props.course_id}
           assignment_id={this.props.assignment_id}

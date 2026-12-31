@@ -515,6 +515,24 @@ describe("For the SubmissionTable's columns, filters, and selection", () => {
     expect(visibleGroupNames(container)).toEqual(["group_b (s1)"]);
   });
 
+  it("shows only the group's name when the group has no members", async () => {
+    groups_sample.push({
+      _id: 5,
+      max_mark: 10.0,
+      group_name: "group_d",
+      tags: [],
+      marking_state: "not_collected",
+      members: [],
+    });
+    try {
+      const {container} = await renderSubmissionTable();
+
+      expect(visibleGroupNames(container)).toContain("group_d");
+    } finally {
+      groups_sample.pop();
+    }
+  });
+
   it("does not repeat the name of a group's only member when the group has that name", async () => {
     groups_sample.push({
       _id: 4,
