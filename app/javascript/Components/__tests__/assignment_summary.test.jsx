@@ -420,6 +420,33 @@ describe("For the AssignmentSummaryTable's search filter", () => {
     });
   });
 
+  describe("For the Group Column's case-sensitive toggle", () => {
+    const searchGroups = value =>
+      fireEvent.change(screen.getAllByPlaceholderText(defaultSearchPlaceholderText())[0], {
+        target: {value},
+      });
+
+    it.each(["C8DEBUSS", "debussy", "claude"])(
+      "ignores case by default when searching members' names for %s",
+      value => {
+        searchGroups(value);
+
+        expect(screen.queryByText(/group_0001/)).toBeInTheDocument();
+        expect(screen.queryByText(/group_0002/)).not.toBeInTheDocument();
+      }
+    );
+
+    it("respects case when the toggle is on", () => {
+      fireEvent.click(screen.getByRole("checkbox", {name: I18n.t("table.case_sensitive_search")}));
+      searchGroups("claude");
+      expect(screen.queryByText(/group_0001/)).not.toBeInTheDocument();
+
+      searchGroups("Claude");
+      expect(screen.queryByText(/group_0001/)).toBeInTheDocument();
+      expect(screen.queryByText(/group_0002/)).not.toBeInTheDocument();
+    });
+  });
+
   describe("For the Graders Column", () => {
     it("filters rows as the user types in the Graders search box", () => {
       fireEvent.change(screen.getAllByPlaceholderText(defaultSearchPlaceholderText())[2], {
