@@ -18,8 +18,43 @@ describe AutomatedTestsController do
   shared_examples 'An authorized instructor and grader managing automated testing' do
     it_behaves_like 'An unauthorized role accessing student interface'
     context 'PUT update' do
-      before { put_as role, :update, params: params }
-      # TODO: write tests
+      subject do
+        put_as role, :update, params: { **params, assignment: { enable_test: true }, schema_form_data: specs }
+      end
+
+      let(:specs) { { testers: [{ tester_type: 'cobol' }] } }
+
+      before do
+        assignment.course.autotest_setting.update!(schema: file_fixture('automated_tests/py_custom_testers.json').read)
+      end
+
+      context 'when the settings break the autotester schema' do
+        it 'warns about the settings' do
+          subject
+          expect(flash[:warning]).to include(include('/testers/0/tester_type'))
+        end
+
+        it 'still sends the settings to the autotester' do
+          expect { subject }.to have_enqueued_job(AutotestSpecsJob)
+        end
+      end
+
+      context 'when the settings match the autotester schema' do
+        let(:specs) do
+          { testers: [{ tester_type: 'custom', test_data: [{ category: ['student'], script_files: [] }] }] }
+        end
+
+        before do
+          FileUtils.mkdir_p assignment.autotest_files_dir
+          File.write(File.join(assignment.autotest_files_dir, 'tests.sh'), '')
+          specs[:testers][0][:test_data][0][:script_files] = ['tests.sh']
+        end
+
+        it 'does not warn' do
+          subject
+          expect(flash[:warning]).to be_nil
+        end
+      end
     end
 
     context 'GET manage' do
@@ -450,6 +485,23 @@ describe AutomatedTestsController do
 
         it 'should return a not_modified http status' do
           expect(response).to have_http_status :unprocessable_content
+        end
+      end
+
+      context 'a json file that breaks the autotester schema' do
+        let(:file) do
+          schema = file_fixture('automated_tests/py_custom_testers.json').read
+          assignment.course.autotest_setting.update!(schema: schema)
+          Rack::Test::UploadedFile.new(StringIO.new({ testers: [] }.to_json), 'application/json',
+                                       original_filename: 'specs.json')
+        end
+
+        it 'warns about the settings' do
+          expect(flash[:warning]).to include(include('testers'))
+        end
+
+        it 'still sends the settings to the autotester' do
+          expect(response).to have_http_status :ok
         end
       end
 
