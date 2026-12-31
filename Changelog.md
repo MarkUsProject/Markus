@@ -88,6 +88,7 @@
 - Added additional details to the account settings and renamed the Settings dropdown to Account (#8207)
 
 ### 🐛 Bug fixes
+- Fixed the page scrolling to the top when using the toolbar links in the text viewer (#8425)
 - Fixed empty parentheses shown after the names of groups with no members in the submissions table (#8453)
 - Fixed "Download all" for submission files returning an almost empty zip file when no files were submitted, and reporting no files when all files were in subdirectories (#8445)
 - Stopped starting pandoc to preview binary files with an `.Rmd` extension, which printed thread errors to the server output (#8440)

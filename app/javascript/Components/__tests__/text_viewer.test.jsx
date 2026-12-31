@@ -1,4 +1,4 @@
-import {render, screen, waitFor} from "@testing-library/react";
+import {act, createEvent, fireEvent, render, screen, waitFor} from "@testing-library/react";
 import {TextViewer} from "../Result/text_viewer";
 import fetchMock from "jest-fetch-mock";
 import userEvent from "@testing-library/user-event";
@@ -84,6 +84,39 @@ describe("TextViewer", () => {
       });
     });
   });
+
+  it("should not follow the toolbar links, which would scroll the page to the top", async () => {
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: {writeText: jest.fn().mockResolvedValue()},
+    });
+    render(<TextViewer {...props} content="copied" />);
+
+    for (const label of [I18n.t("results.copy_text"), "+A", "-A"]) {
+      const link = screen.getByText(label);
+      const click = createEvent.click(link);
+      await act(async () => fireEvent(link, click));
+      expect(click.defaultPrevented).toBe(true);
+    }
+    expect(navigator.clipboard.writeText).toHaveBeenCalledWith("copied");
+  });
+
+  it.each(["markdown", "html"])(
+    "should keep the scroll position when switching a %s file between preview and source",
+    async type => {
+      const {container} = render(<TextViewer {...props} type={type} content="content" />);
+      const scrolled = [container, document.documentElement];
+      scrolled.forEach(node => (node.scrollTop = 500));
+
+      for (const label of ["results.view_source", "results.preview", "results.view_source"]) {
+        const link = screen.queryByText(I18n.t(label));
+        if (link) await userEvent.click(link);
+        expect(scrolled.map(node => node.scrollTop)).toEqual([500, 500]);
+      }
+      expect(screen.getByText(I18n.t("results.preview"))).toBeInTheDocument();
+      scrolled.forEach(node => (node.scrollTop = 0));
+    }
+  );
 
   it("should save font size to localStorage when font size change", async () => {
     jest.spyOn(Storage.prototype, "setItem");

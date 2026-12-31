@@ -131,9 +131,6 @@ export class TextViewer extends React.PureComponent {
       const from_annotation = this.unpreview_from_annotation;
       this.unpreview_from_annotation = false;
       this.ready_annotations(from_annotation);
-      if (!from_annotation) {
-        this.scrollToTop();
-      }
     }
 
     if (!prevState.preview_file && this.state.preview_file) {
@@ -246,7 +243,8 @@ export class TextViewer extends React.PureComponent {
     );
   };
 
-  change_font_size = delta => {
+  change_font_size = (event, delta) => {
+    event.preventDefault();
     let font_size = Math.max(this.state.font_size + delta, 0.25);
     this.setState({font_size: font_size});
     localStorage.setItem("text_viewer_font_size", font_size);
@@ -291,17 +289,8 @@ export class TextViewer extends React.PureComponent {
     }
   };
 
-  scrollToTop = () => {
-    let node = this.highlight_root;
-    while (node) {
-      if (node.nodeType === Node.ELEMENT_NODE) {
-        node.scrollTop = 0;
-      }
-      node = node.parentNode;
-    }
-  };
-
-  copyToClipboard = () => {
+  copyToClipboard = event => {
+    event.preventDefault();
     const content = this.getContent();
 
     // Prevents from copying `null` or `undefined` to the clipboard. An empty string is ok to copy.
@@ -335,10 +324,10 @@ export class TextViewer extends React.PureComponent {
                   {this.state.copy_success ? "✔ " : ""}
                   {I18n.t("results.copy_text")}
                 </a>
-                <a href="#" onClick={() => this.change_font_size(0.25)}>
+                <a href="#" onClick={event => this.change_font_size(event, 0.25)}>
                   +A
                 </a>
-                <a href="#" onClick={() => this.change_font_size(-0.25)}>
+                <a href="#" onClick={event => this.change_font_size(event, -0.25)}>
                   -A
                 </a>
               </React.Fragment>
