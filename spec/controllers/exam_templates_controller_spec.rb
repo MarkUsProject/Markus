@@ -172,7 +172,7 @@ describe ExamTemplatesController do
 
       context 'when the cover page exists' do
         before do
-          FileUtils.cp(Rails.root.join('spec/fixtures/files/page_white_text.png'), cover_file)
+          FileUtils.cp(file_fixture('page_white_text.png'), cover_file)
         end
 
         it 'sends the cover page inline' do

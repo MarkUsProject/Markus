@@ -94,8 +94,7 @@ describe User do
 
     context 'without a custom exit status messages' do
       before do
-        allow(Settings).to receive(:validate_file).and_return(Rails.root
-                                                                   .join('spec/fixtures/files/dummy_invalidate.sh'))
+        allow(Settings).to receive(:validate_file).and_return(file_fixture('dummy_invalidate.sh'))
       end
 
       context 'a successful login' do
@@ -127,7 +126,7 @@ describe User do
 
       context 'with a remote validation file' do
         before do
-          validate_file_path = Rails.root.join('spec/fixtures/files/dummy_remote_validate.sh')
+          validate_file_path = file_fixture('dummy_remote_validate.sh')
           allow(Settings).to receive_messages(remote_validate_file: validate_file_path,
                                               validate_ip: true)
         end
@@ -153,7 +152,7 @@ describe User do
       before do
         allow(Settings).to receive_messages(
           validate_custom_status_message: { '2' => 'a two!', '3' => 'a three!' },
-          validate_file: Rails.root.join('spec/fixtures/files/dummy_invalidate.sh')
+          validate_file: file_fixture('dummy_invalidate.sh')
         )
       end
 
