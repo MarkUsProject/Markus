@@ -111,7 +111,7 @@ ENV GEM_HOME="/bundle"
 # Set PATH so that executables provided by gems are available on the PATH
 ENV PATH="$GEM_HOME/bin:$GEM_HOME/gems/bin:$PATH"
 
-# install optional system dependencies, and command-line tools for development (gh comes from GitHub's package repository)
+# install optional system dependencies
 RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
     --mount=type=cache,target=/var/lib/apt/lists,sharing=locked \
     apt-get update -qq && \

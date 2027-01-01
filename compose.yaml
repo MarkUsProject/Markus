@@ -85,8 +85,7 @@ services:
       args:
         UID: ${MARKUS_UID:-1001} # the UID that owns the MarkUs files on the host; see the developer setup guide
 
-  # Runs VS Code's Dev Containers extension (see the VSCode guide). It is separate from the rails service,
-  # so that the editor does not replace the Rails server.
+  # Runs VS Code's Dev Containers extension (see the VSCode guide)
   devcontainer:
     <<: *rails
     entrypoint: [] # the rails entrypoint deletes the running server's pid file
