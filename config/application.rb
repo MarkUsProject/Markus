@@ -37,6 +37,9 @@ module Markus
     # Use json serializer for cookies
     config.action_dispatch.cookies_serializer = :json
 
+    # MarkUs does not generate image variants, so Active Storage does not need the image_processing gem
+    config.active_storage.variant_processor = :disabled
+
     # Do not add autoload paths to load path.
     config.add_autoload_paths_to_load_path = false
 

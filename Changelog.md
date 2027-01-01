@@ -133,6 +133,7 @@
 - Replaced the `TMPDIR` workaround in the Docker setup guide's Q2 with a pointer to the `MARKUS_UID` setting, which fixes the cause (#8424)
 
 ### 🔧 Internal changes
+- Disabled Active Storage image variants, which MarkUs does not use, to remove a warning about the `image_processing` gem at startup (#8470)
 - Loaded the js-routes middleware, which regenerates `routes.js` when the routes change, only in development (#8469)
 - Migrated the release tokens table to `@tanstack/react-table` v8 (#8456)
 - Fixed flaky tests that depended on the current minute, the order groupings were loaded in, and random emails being unique (#8454)
