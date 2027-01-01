@@ -1220,6 +1220,32 @@ describe ResultsController do
                        .first['flexible_criterion_id']).to eq category.flexible_criterion.id
       end
 
+      [:show, :get_annotations].each do |action|
+        it "loads the criteria of annotation categories without a query for each one in #{action}" do
+          result = assignment.groupings.first.current_result
+          count_criterion_loads = -> do
+            count = 0
+            record = ->(*, payload) { count += 1 if payload[:name] == 'FlexibleCriterion Load' }
+            ActiveSupport::Notifications.subscribed(record, 'sql.active_record') do
+              get action, params: { course_id: course.id, id: result, format: :json }, xhr: true
+            end
+            expect(response).to have_http_status(:ok)
+            count
+          end
+          count_before = count_criterion_loads.call
+
+          2.times do
+            criterion = create(:flexible_criterion, assignment: assignment)
+            create(:flexible_mark, criterion: criterion, result: result)
+            category = create(:annotation_category, assignment: assignment, flexible_criterion: criterion)
+            text = create(:annotation_text, annotation_category: category, deduction: 0.5)
+            create(:text_annotation, annotation_text: text, result: result)
+          end
+
+          expect(count_criterion_loads.call).to eq count_before
+        end
+      end
+
       it 'reverts a mark to a value calculated from automatic deductions correctly' do
         mark.update!(override: true, mark: 3.0)
         patch :revert_to_automatic_deductions, params: {

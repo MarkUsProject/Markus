@@ -87,11 +87,11 @@ class ResultsController < ApplicationController
         # Annotations
         all_annotations = result.annotations
                                 .includes(:submission_file, :creator,
-                                          annotation_text: :annotation_category)
+                                          annotation_text: { annotation_category: :flexible_criterion })
         if remark_submitted
           all_annotations += original_result.annotations
                                             .includes(:submission_file, :creator,
-                                                      annotation_text: :annotation_category)
+                                                      annotation_text: { annotation_category: :flexible_criterion })
         end
 
         data[:annotations] = all_annotations.map do |annotation|
@@ -102,7 +102,7 @@ class ResultsController < ApplicationController
         if can_view_grader_info
           annotation_categories = AnnotationCategory.visible_categories(is_review ? pr_assignment : assignment,
                                                                         current_role)
-                                                    .includes(:annotation_texts)
+                                                    .includes(:annotation_texts, :flexible_criterion)
           data[:annotation_categories] = annotation_categories.map do |category|
             name_extension = category.flexible_criterion_id.nil? ? '' : " [#{category.flexible_criterion.name}]"
             {
@@ -417,11 +417,13 @@ class ResultsController < ApplicationController
     result = record
     assignment = record.grouping.assignment
     all_annots = result.annotations.includes(:submission_file, :creator,
-                                             { annotation_text: :annotation_category })
+                                             { annotation_text: { annotation_category: :flexible_criterion } })
     is_reviewer = current_role.student? && current_role.is_reviewer_for?(assignment.pr_assignment, result)
 
     if result.submission.remark_submitted?
       all_annots += result.submission.get_original_result.annotations
+                          .includes(:submission_file, :creator,
+                                    { annotation_text: { annotation_category: :flexible_criterion } })
     end
 
     annotation_data = all_annots.map do |annotation|
