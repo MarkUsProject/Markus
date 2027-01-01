@@ -144,16 +144,6 @@ class SubmissionTable extends React.Component {
     }));
   };
 
-  // react-table v6 filterMethod for the group name column of ReleaseUrlsModal
-  groupNameFilter = (filter, row) => {
-    const {filterValue, caseSensitive} = filter.value;
-    if (filterValue) {
-      return groupMatches(row._original, filterValue, caseSensitive);
-    } else {
-      return true;
-    }
-  };
-
   getColumns = sections => [
     columnHelper.accessor("inactive", {id: "inactive"}),
     columnHelper.accessor("assigned", {id: "assigned"}),
@@ -568,7 +558,6 @@ class SubmissionTable extends React.Component {
           data={this.state.groupings.filter(
             g => selection.includes(g._id) && !!g.result_view_token
           )}
-          groupNameFilter={this.groupNameFilter}
           course_id={this.props.course_id}
           assignment_id={this.props.assignment_id}
           refreshViewTokens={this.refreshViewTokens}
