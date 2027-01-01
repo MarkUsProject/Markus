@@ -1,8 +1,8 @@
 # Configuration for the 'js-routes' gem
 
 # Automatically update routes.js file
-# when routes.rb is changed
-Rails.application.config.middleware.use(JsRoutes::Middleware)
+# when routes.rb is changed (other environments generate it when building the JavaScript)
+Rails.application.config.middleware.use(JsRoutes::Middleware) if Rails.env.development?
 
 JsRoutes.setup do |config|
   config.url_links = true
