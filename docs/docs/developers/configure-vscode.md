@@ -13,40 +13,77 @@ nav_order: 8
 - TOC
 {:toc}
 
-To configure your development environment on VSCode the following steps are required:
+This guide explains how to run VSCode in a dev container, so that its terminal and extensions use the same tools as MarkUs. Before you start, follow the [Docker setup guide](set-up-with-docker.md) to clone the repository, build the image and install the dependencies. If you plan to [use git in the container](#using-git-in-the-container-recommended), you can skip its section on pre-commit hooks.
 
-## Setup
+## Install Extension
 
-Install the dev containers [extension](https://marketplace.visualstudio.com/items?itemName=ms-vscode-remote.remote-containers) inside VSCode.
+Install the [Dev Containers extension](https://marketplace.visualstudio.com/items?itemName=ms-vscode-remote.remote-containers) in VSCode.
 
-### The Shared Configuration
+MarkUs includes a dev container configuration that all developers share, in [`.devcontainer/devcontainer.json`](https://github.com/MarkUsProject/Markus/blob/master/.devcontainer/devcontainer.json). You do not need to edit this file. It installs these VSCode extensions inside the dev container:
 
-Devcontainer files define the VS Code environment inside a docker container. MarkUs includes one that all developers share: [`.devcontainer/devcontainer.json`](https://github.com/MarkUsProject/Markus/blob/master/.devcontainer/devcontainer.json). You do not need to create or edit any files to use it.
+- [EditorConfig](https://marketplace.visualstudio.com/items?itemName=EditorConfig.EditorConfig) applies the settings in `.editorconfig`, such as indentation.
+- [GitLens](https://marketplace.visualstudio.com/items?itemName=eamodio.gitlens) shows git history and blame information in the editor.
+- [Prettier](https://marketplace.visualstudio.com/items?itemName=esbenp.prettier-vscode) formats JavaScript, CSS and SCSS files when you save.
+- [Ruby LSP](https://marketplace.visualstudio.com/items?itemName=Shopify.ruby-lsp) provides features such as go-to-definition and code completion, and formats Ruby files when you save. It installs the gems it needs the first time it starts, which may take a few minutes.
+- [Stylelint](https://marketplace.visualstudio.com/items?itemName=stylelint.vscode-stylelint) shows style problems in CSS and SCSS files.
+- [VSCode rdbg Ruby Debugger](https://marketplace.visualstudio.com/items?itemName=koichisasada.vscode-rdbg) is a Ruby debugger.
 
 > 🗒️ **Note**: earlier versions of this guide asked you to create this file yourself. If you did, move your copy out of the `.devcontainer` folder before you pull the shared one. See [Personalize Your Setup](#personalize-your-setup) for how to keep your own changes.
 
-Brief explanation of what the file does:
+## Open Repository Folder in Dev Container
 
-- VSCode runs in the `devcontainer` service in `compose.yaml`. This service uses the same image, files and database as the `rails` service, but is separate from it, so the Rails server keeps running when you open, rebuild or close the dev container. Starting `devcontainer` also starts the rest of MarkUs. A plain `docker compose up` does not start it.
-- `runServices` is required: it names the `devcontainer` service, which Docker Compose otherwise skips.
-- On startup, VSCode opens the `/app` folder of our application, set by `workspaceFolder`.
-- `"shutdownAction": "none"` leaves MarkUs running when you close VSCode. To stop everything, run `docker compose --profile devcontainer down`.
-- `remoteEnv` sets the locale to one that the container has. Otherwise, VSCode may choose one that is not installed, which causes `setlocale` warnings in the terminal.
-- We are installing these VSCode extensions inside the dev container:
-    - `ruby-lsp` provides features such as go-to-definition and code completion, and formats Ruby files when you save. It installs the gems it needs the first time it starts, which may take a few minutes.
-    - `vscode-rdbg` is a Ruby debugger.
-    - `gitlens` shows git history and blame information in the editor.
-    - `prettier-vscode` formats JavaScript, CSS and SCSS files when you save.
-    - `vscode-stylelint` shows style problems in CSS and SCSS files.
-    - `EditorConfig` applies the settings in `.editorconfig`, such as indentation.
+1. In VSCode, choose `File > Open Folder` and open your clone of the `Markus` repository. Open this folder by itself, not as part of a workspace with several folders. If your clone is in WSL, open it from its WSL path, such as `\\wsl.localhost\Ubuntu\home\<your-username>\Markus`.
+2. Open the command palette, by pressing `Ctrl + Shift + P` (`Cmd + Shift + P` on macOS) or choosing `View > Command Palette`.
+3. Run `Dev Containers: Reopen in Container`.
 
-The container also includes git, the [GitHub CLI](https://cli.github.com/) (`gh`), and [prek](https://prek.j178.dev/), which runs the pre-commit hooks when you commit from inside the dev container. To use `gh`, run `gh auth login` once.
+The first time may take several minutes, while VSCode installs its server and the extensions.
 
-Your `gh` login, VSCode Server and the VSCode extensions are stored in Docker volumes, so they are kept when the container is rebuilt. `docker compose down -v` deletes them, along with the database.
+This also starts MarkUs, at the same address as usual. MarkUs keeps running when you close VSCode. To stop everything, run `docker compose --profile devcontainer down` in a terminal on your computer.
 
-### Set Up the Pre-Commit Hooks
+## Using Git in the Container (recommended)
 
-The git hook is shared between your computer and the dev container. If you installed it with `pre-commit`, it will not run inside the dev container. To use it in both places, [install prek](https://prek.j178.dev/installation/) on your computer, and then run `prek install -f` in the `Markus` folder to replace the hook.
+You can run git commands either inside the dev container or on your computer. Both use the same clone, so commits and branches appear in both places. You only need to follow this section if you want to use git inside the container, which includes the VSCode terminal and the Source Control panel.
+
+We recommend using git in the container because it already includes the [GitHub CLI](https://cli.github.com/) (`gh`) and [prek](https://prek.j178.dev/), which runs the MarkUs pre-commit hooks. VSCode also copies your git name and email into the container.
+
+Run these commands once, in a VSCode terminal inside the dev container:
+
+1. Log in to GitHub, and follow the prompts:
+
+    ```bash
+    gh auth login
+    ```
+
+    When asked for your preferred protocol, choose the one that your remotes use (run `git remote -v` to check). If you choose SSH, you do not need to generate a new SSH key. Your login is kept when the container is rebuilt.
+
+2. Install the pre-commit hooks:
+
+    ```bash
+    prek install
+    ```
+
+    The hooks now run each time you commit from inside the dev container. If you had already installed them with `pre-commit`, this replaces them.
+
+The hooks are stored in your clone, so they also run when you commit from outside the dev container. To do that, you need to [install prek](https://prek.j178.dev/installation/) on your computer as well. Otherwise, those commits fail with `prek: not found`.
+
+> 🗒️ **Note**: If your remotes use SSH (`git@github.com:...`), then `git push`, `git pull` and `git fetch` need your SSH key. VSCode shares it with the container through an SSH agent, which must be running on your computer. Your key is not copied into the container.
+>
+> 1. On your computer (in WSL, if your clone is there), run `ssh-add -l`. If this lists your key, skip to step 4.
+> 2. If it says that it could not connect to an agent, add these lines to the end of `~/.bashrc`, and then open a new terminal. They start one agent that all your terminals share:
+>
+>     ```bash
+>     export SSH_AUTH_SOCK="$HOME/.ssh/agent.sock"
+>     ssh-add -l >/dev/null 2>&1
+>     if [ $? -eq 2 ]; then
+>       rm -f "$SSH_AUTH_SOCK"
+>       ssh-agent -a "$SSH_AUTH_SOCK" >/dev/null
+>     fi
+>     ```
+>
+> 3. Run `ssh-add` to add your key. You need to do this again each time you restart your computer or WSL.
+> 4. Quit VSCode completely, and then reopen the dev container. To check that it worked, run `ssh-add -l` in the dev container. It should list the same key.
+>
+> For other setups, such as SSH agents on Windows or remotes that use HTTPS, see [Sharing Git credentials with your container](https://code.visualstudio.com/remote/advancedcontainers/sharing-git-credentials).
 
 ## Personalize Your Setup
 
@@ -94,9 +131,3 @@ Paths in the copy start from its own folder, so they need an extra `../`. For ex
 ```
 
 The copy does not receive later changes to the shared file, so compare them from time to time.
-
-## Execution
-
-First, follow the [Docker setup guide](set-up-with-docker.md) to build the image and install the dependencies.
-
-To run your code inside the dev container extension open up the command palette, either by pressing down `cmd + Shift + P` (on macOS) or by going to `view > Command Palette` and typing in `Dev Containers: Reopen in Container`

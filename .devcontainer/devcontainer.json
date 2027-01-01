@@ -1,31 +1,39 @@
+// The dev container configuration shared by all MarkUs developers.
+// To personalize it without changing this file, see docs/docs/developers/configure-vscode.md
 {
   "name": "MarkUs Dev",
   "dockerComposeFile": ["../compose.yaml"],
   "service": "devcontainer",
+  // Required: Docker Compose skips this service unless it is named, because it has a profile
   "runServices": ["devcontainer"],
   "workspaceFolder": "/app",
   "remoteUser": "markus",
+  // Use the command in compose.yaml, which keeps the container running
   "overrideCommand": false,
+  // Leave MarkUs running when VSCode closes
   "shutdownAction": "none",
+  // Without this, VSCode may choose a locale that is not installed in the container
   "remoteEnv": {"LANG": "C.UTF-8"},
   "customizations": {
     "vscode": {
       "extensions": [
-        "Shopify.ruby-lsp",
-        "koichisasada.vscode-rdbg",
         "eamodio.gitlens",
+        "EditorConfig.EditorConfig",
         "esbenp.prettier-vscode",
-        "stylelint.vscode-stylelint",
-        "EditorConfig.EditorConfig"
+        "koichisasada.vscode-rdbg",
+        "Shopify.ruby-lsp",
+        "stylelint.vscode-stylelint"
       ],
       "settings": {
         "terminal.integrated.defaultProfile.linux": "bash",
+        // Ruby is installed directly in the image
         "rubyLsp.rubyVersionManager": {"identifier": "none"},
         "rubyLsp.indexing": {
           "excludedPatterns": ["node_modules/**", "vendor/**", "log/**", "tmp/**"]
         },
         "git.openRepositoryInParentFolders": "always",
         "git.detectSubmodules": false,
+        // Stylelint does not check SCSS files by default
         "stylelint.validate": ["css", "scss"],
         "[ruby]": {
           "editor.defaultFormatter": "Shopify.ruby-lsp",
