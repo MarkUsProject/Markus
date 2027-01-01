@@ -915,7 +915,7 @@ class AssignmentsController < ApplicationController
     unless assignment_params[:assignment_properties_attributes][:scanned_exam] == 'true'
       period_attrs = submission_rule_params['submission_rule_attributes']['periods_attributes']
       periods = period_attrs.to_h.values.map { |h| h[:id].presence }
-      assignment.submission_rule.periods.where.not(id: periods).find_each(&:destroy)
+      assignment.submission_rule.periods.where.not(id: periods).destroy_all
     end
 
     # Handle "scheduled" visibility option
