@@ -299,7 +299,6 @@ jobs:
             libxfixes3
             libxrandr2
             libxshmfence1
-            postgresql-client-18
           version: 1.0.2
           # Packages 'fonts-liberation' and onward are needed for playwright's chromium installation.
           # The list was taken from: https://github.com/microsoft/playwright/blob/main/packages/playwright-core/src/server/registry/nativeDeps.ts#L37-L63
