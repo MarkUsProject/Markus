@@ -40,6 +40,8 @@ The first time may take several minutes, while VSCode installs its server and th
 
 This also starts MarkUs, at the same address as usual. MarkUs keeps running when you close VSCode. To stop everything, run `docker compose --profile devcontainer down` in a terminal on your computer.
 
+To update dependencies, run `scripts/deps-updater.sh` in the dev container. This does the same as running `docker compose run --rm deps-updater` on your computer.
+
 ## Using Git in the Container (recommended)
 
 You can run git commands either inside the dev container or on your computer. Both use the same clone, so commits and branches appear in both places. You only need to follow this section if you want to use git inside the container, which includes the VSCode terminal and the Source Control panel.
