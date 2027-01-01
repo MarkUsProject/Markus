@@ -1,0 +1,41 @@
+{
+  "name": "MarkUs Dev",
+  "dockerComposeFile": ["../compose.yaml"],
+  "service": "devcontainer",
+  "runServices": ["devcontainer"],
+  "workspaceFolder": "/app",
+  "remoteUser": "markus",
+  "overrideCommand": false,
+  "shutdownAction": "none",
+  "remoteEnv": {"LANG": "C.UTF-8"},
+  "customizations": {
+    "vscode": {
+      "extensions": [
+        "Shopify.ruby-lsp",
+        "koichisasada.vscode-rdbg",
+        "eamodio.gitlens",
+        "esbenp.prettier-vscode",
+        "stylelint.vscode-stylelint",
+        "EditorConfig.EditorConfig"
+      ],
+      "settings": {
+        "terminal.integrated.defaultProfile.linux": "bash",
+        "rubyLsp.rubyVersionManager": {"identifier": "none"},
+        "rubyLsp.indexing": {
+          "excludedPatterns": ["node_modules/**", "vendor/**", "log/**", "tmp/**"]
+        },
+        "git.openRepositoryInParentFolders": "always",
+        "git.detectSubmodules": false,
+        "stylelint.validate": ["css", "scss"],
+        "[ruby]": {
+          "editor.defaultFormatter": "Shopify.ruby-lsp",
+          "editor.formatOnSave": true
+        },
+        "[javascript][javascriptreact][css][scss]": {
+          "editor.defaultFormatter": "esbenp.prettier-vscode",
+          "editor.formatOnSave": true
+        }
+      }
+    }
+  }
+}

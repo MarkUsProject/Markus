@@ -1,6 +1,6 @@
 # Settings shared by the services below. They all run the image built by the rails service.
 x-app: &app
-  image: markus-dev:1.5.1
+  image: markus-dev:1.5.2
   pull_policy: never # the image is built locally by the rails service, never pulled
   tmpfs:
     - /tmp
@@ -84,6 +84,35 @@ services:
       target: dev
       args:
         UID: ${MARKUS_UID:-1001} # the UID that owns the MarkUs files on the host; see the developer setup guide
+
+  # Runs VS Code's Dev Containers extension (see the VSCode guide). It is separate from the rails service,
+  # so that the editor does not replace the Rails server.
+  devcontainer:
+    <<: *rails
+    entrypoint: [] # the rails entrypoint deletes the running server's pid file
+    command: sleep infinity
+    init: true
+    ports: []
+    tmpfs:
+      - /tmp
+      # Cleared on each start, because VS Code keeps markers here that stop it from applying changes to devcontainer.json
+      - /home/markus/.vscode-server/data/Machine:mode=1777
+    volumes:
+      - data:/app/data
+      - app_data:/app/data/development
+      - repos:/app/data/development/repos
+      - bundle:/bundle
+      - tmp:/app/tmp
+      - node_modules:/app/node_modules
+      - log:/app/log
+      - python:/app/venv
+      - .:/app:cached
+      - gh_config:/home/markus/.config/gh
+      - vscode_server:/home/markus/.vscode-server
+    depends_on:
+      rails:
+        condition: service_started
+    profiles: ["devcontainer"]
 
   # Prepares the app (sets up the database) once, then exits. rails, resque and resque-scheduler wait for it to succeed.
   prepare:
@@ -200,6 +229,8 @@ volumes:
   log:
   python:
   jekyll_data:
+  gh_config:
+  vscode_server:
 
 networks:
   markus_dev:

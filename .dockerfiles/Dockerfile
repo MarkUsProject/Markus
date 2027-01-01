@@ -17,6 +17,9 @@ ADD --checksum=sha256:${RUBY_SHA256_ARM64} https://github.com/jdx/ruby/releases/
 
 FROM ruby-${TARGETARCH} AS ruby
 
+# prek runs the pre-commit hooks inside the dev container
+FROM ghcr.io/j178/prek:0.6.2 AS prek
+
 FROM ubuntu:26.04 AS base
 
 ARG NODE_MAJOR=24
@@ -108,18 +111,27 @@ ENV GEM_HOME="/bundle"
 # Set PATH so that executables provided by gems are available on the PATH
 ENV PATH="$GEM_HOME/bin:$GEM_HOME/gems/bin:$PATH"
 
-# install optional system dependencies
+# install optional system dependencies, and command-line tools for development (gh comes from GitHub's package repository)
 RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
     --mount=type=cache,target=/var/lib/apt/lists,sharing=locked \
     apt-get update -qq && \
     DEBIAN_FRONTEND=noninteractive apt-get -y install software-properties-common && \
     DEBIAN_FRONTEND=noninteractive add-apt-repository -y ppa:deadsnakes/ppa && \
+    wget --quiet -O /etc/apt/keyrings/githubcli.gpg https://cli.github.com/packages/githubcli-archive-keyring.gpg && \
+    chmod go+r /etc/apt/keyrings/githubcli.gpg && \
+    echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/githubcli.gpg] https://cli.github.com/packages stable main" > /etc/apt/sources.list.d/github-cli.list && \
+    apt-get update -qq && \
     DEBIAN_FRONTEND=noninteractive apt-get install -yq --no-install-recommends openssh-server \
                                                                                python3.13 \
                                                                                python3.13-dev \
                                                                                python3.13-venv \
                                                                                equivs \
-                                                                               libjemalloc2
+                                                                               libjemalloc2 \
+                                                                               gh \
+                                                                               less \
+                                                                               vim-tiny
+
+COPY --from=prek /prek /usr/local/bin/prek
 
 # pre-create mount-points for volumes and set ownership of these mountpoints
 RUN mkdir -p /bundle \
@@ -129,8 +141,10 @@ RUN mkdir -p /bundle \
              /app/node_modules \
              /app/log \
              /app/venv \
-             /jekyll && \
-             chown -R ${USER}:${USER} /bundle /app /jekyll
+             /jekyll \
+             /home/${USER}/.config/gh \
+             /home/${USER}/.vscode-server/data/Machine && \
+             chown -R ${USER}:${USER} /bundle /app /jekyll /home/${USER}/.config /home/${USER}/.vscode-server
 
 USER $USER
 

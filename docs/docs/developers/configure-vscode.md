@@ -19,75 +19,84 @@ To configure your development environment on VSCode the following steps are requ
 
 Install the dev containers [extension](https://marketplace.visualstudio.com/items?itemName=ms-vscode-remote.remote-containers) inside VSCode.
 
-### Create a `devcontainer` Configuration
+### The Shared Configuration
 
-Devcontainer files define the VS Code environment inside a docker container. It allows us to configure VSCode extensions, environment definitions, etc when running VSCode inside the docker container.
+Devcontainer files define the VS Code environment inside a docker container. MarkUs includes one that all developers share: [`.devcontainer/devcontainer.json`](https://github.com/MarkUsProject/Markus/blob/master/.devcontainer/devcontainer.json). You do not need to create or edit any files to use it.
 
-Place the following file: `devcontainer.json` at the root of your project inside a `.devcontainer` folder.
+> 🗒️ **Note**: earlier versions of this guide asked you to create this file yourself. If you did, move your copy out of the `.devcontainer` folder before you pull the shared one. See [Personalize Your Setup](#personalize-your-setup) for how to keep your own changes.
+
+Brief explanation of what the file does:
+
+- VSCode runs in the `devcontainer` service in `compose.yaml`. This service uses the same image, files and database as the `rails` service, but is separate from it, so the Rails server keeps running when you open, rebuild or close the dev container. Starting `devcontainer` also starts the rest of MarkUs. A plain `docker compose up` does not start it.
+- `runServices` is required: it names the `devcontainer` service, which Docker Compose otherwise skips.
+- On startup, VSCode opens the `/app` folder of our application, set by `workspaceFolder`.
+- `"shutdownAction": "none"` leaves MarkUs running when you close VSCode. To stop everything, run `docker compose --profile devcontainer down`.
+- `remoteEnv` sets the locale to one that the container has. Otherwise, VSCode may choose one that is not installed, which causes `setlocale` warnings in the terminal.
+- We are installing these VSCode extensions inside the dev container:
+    - `ruby-lsp` provides features such as go-to-definition and code completion, and formats Ruby files when you save. It installs the gems it needs the first time it starts, which may take a few minutes.
+    - `vscode-rdbg` is a Ruby debugger.
+    - `gitlens` shows git history and blame information in the editor.
+    - `prettier-vscode` formats JavaScript, CSS and SCSS files when you save.
+    - `vscode-stylelint` shows style problems in CSS and SCSS files.
+    - `EditorConfig` applies the settings in `.editorconfig`, such as indentation.
+
+The container also includes git, the [GitHub CLI](https://cli.github.com/) (`gh`), and [prek](https://prek.j178.dev/), which runs the pre-commit hooks when you commit from inside the dev container. To use `gh`, run `gh auth login` once.
+
+Your `gh` login, VSCode Server and the VSCode extensions are stored in Docker volumes, so they are kept when the container is rebuilt. `docker compose down -v` deletes them, along with the database.
+
+### Set Up the Pre-Commit Hooks
+
+The git hook is shared between your computer and the dev container. If you installed it with `pre-commit`, it will not run inside the dev container. To use it in both places, [install prek](https://prek.j178.dev/installation/) on your computer, and then run `prek install -f` in the `Markus` folder to replace the hook.
+
+## Personalize Your Setup
+
+Only change `.devcontainer/devcontainer.json` if the change is useful to all MarkUs developers. Git ignores the personal files described below.
+
+### Override Settings
+
+Put your own settings in `.vscode/settings.json`, in the `Markus` folder. They take priority over the settings in `devcontainer.json`. For example, to stop formatting Ruby files when you save, and to choose your own font size:
 
 ```json
 {
-  "name": "MarkUs Dev",
-  "dockerComposeFile": ["../compose.yaml"],
-  "service": "rails",
-  "workspaceFolder": "/app",
-  "remoteUser": "markus",
-  "overrideCommand": true,
-  "forwardPorts": [3000],
-  "mounts": ["source=${localWorkspaceFolder}/.ruby-lsp,target=/home/vscode/.ruby-lsp,type=bind"],
-  "customizations": {
-    "vscode": {"extensions": ["Shopify.ruby-lsp", "eamodio.gitlens", "koichisasada.vscode-rdbg"]},
-    "settings": {
-      "terminal.integrated.defaultProfile.linux": "bash",
-      "rubyLsp.useBundler": true,
-      "rubyLsp.rubyVersionManager": "none",
-      "rubyLsp.bundleGemfile": "/app/Gemfile",
-      "rubyLsp.exclude": [
-        "**/.git/**",
-        "node_modules/**",
-        "vendor/**",
-        "log/**",
-        "tmp/**",
-        ".bundle/**"
-      ],
-      "git.openRepositoryInParentFolders": "always",
-      "git.detectSubmodules": false,
-
-      "[ruby]": {
-        "editor.defaultFormatter": "Shopify.ruby-lsp",
-        "editor.formatOnSave": true
-      }
-    }
+  "[ruby]": {
+    "editor.formatOnSave": false
   },
-  "containerEnv": {
-    "HOME": "/home/markus",
-    "LISTEN_POLLING": "1"
-  }
+  "editor.fontSize": 16
 }
 ```
 
-Brief explanation of what is happening above:
+To override a setting for a group of languages, use the same key as `devcontainer.json`, such as `[javascript][javascriptreact][css][scss]`.
 
-- On startup, let's open up VSCode inside the `/app` folder of our application by defining our workspace folder `workspaceFolder` to point to the `/app` directory of our container.
-- We are installing `ruby-lsp` and `gitlens`, both VSCode extensions inside the dev container and specifying their configuration, such as ignoring certain folders from indexing specific paths. Notice that when we open up markus outside the dev container, these extensions will be absent.
-- Force the `listen` gem to poll for changes by setting the `LISTEN_POLLING` flag. This removes flakiness in our auto reloading.
+Your VSCode *user* settings also apply in the dev container, but they do **not** override `devcontainer.json`. When the same setting is in more than one place, VSCode uses the first one in this order:
 
-### Enable the `ruby-lsp` Gem
+1. `.vscode/settings.json`
+2. `devcontainer.json`
+3. Your user settings
 
-To enable modern programming features such as `go-to`, `code completion`, etc, an LSP server is required, which the default RubyMine IDE already comes preconfigured with. To work efficiently in VSCode we must enable the optionally defined `ruby-lsp` gem.
+### Add or Turn Off Extensions
 
-To install optional gem groups, we must pass in the `BUNDLE_WITH` environment variable with the optional groups we wish to install.
+To add extensions to every dev container that you use, list them in your user settings (`Preferences: Open User Settings (JSON)` in the command palette), and then rebuild the container:
 
-Inside the `docker-compose.override.yml`, we must define the following environment variable:
-
-```yaml
-deps-updater:
-  environment:
-    - BUNDLE_WITH=development_extra
+```json
+"dev.containers.defaultExtensions": ["anthropic.claude-code"]
 ```
 
-When must then run: `docker compose run --rm deps-updater` to install the dependency.
+To turn off a shared extension, open it in the Extensions panel and choose `Disable (Workspace)`.
+
+### Use Your Own Configuration
+
+Other properties in `devcontainer.json`, such as `remoteEnv` and `dockerComposeFile`, cannot be overridden from another file. To change them, copy the shared file to `.devcontainer/<your-name>/devcontainer.json` and edit the copy. VSCode asks which configuration to use when you open the dev container.
+
+Paths in the copy start from its own folder, so they need an extra `../`. For example, the dev container does not use `compose.override.yaml` by default. To include yours, change `dockerComposeFile` in the copy to:
+
+```json
+"dockerComposeFile": ["../../compose.yaml", "../../compose.override.yaml"],
+```
+
+The copy does not receive later changes to the shared file, so compare them from time to time.
 
 ## Execution
+
+First, follow the [Docker setup guide](set-up-with-docker.md) to build the image and install the dependencies.
 
 To run your code inside the dev container extension open up the command palette, either by pressing down `cmd + Shift + P` (on macOS) or by going to `view > Command Palette` and typing in `Dev Containers: Reopen in Container`

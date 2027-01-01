@@ -85,8 +85,10 @@ config/environments/*.local.yml
 docker-compose.override.yml
 compose.override.yaml
 
-# Optional VSCode container configuration
-.devcontainer
+# Personal VSCode settings and dev container configurations (the shared devcontainer.json is tracked)
+/.vscode/settings.json
+/.devcontainer/*
+!/.devcontainer/devcontainer.json
 
 # Generated documentation
 docs/_site/

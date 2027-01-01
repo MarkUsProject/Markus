@@ -133,6 +133,7 @@
 - Replaced the `TMPDIR` workaround in the Docker setup guide's Q2 with a pointer to the `MARKUS_UID` setting, which fixes the cause (#8424)
 
 ### 🔧 Internal changes
+- Added a `devcontainer` Docker Compose service and a shared `devcontainer.json` for running VS Code in a dev container without replacing the Rails server, and added `gh`, `less`, `prek` and `vi` to the development Docker image
 - Migrated the release tokens table to `@tanstack/react-table` v8 (#8456)
 - Fixed flaky tests that depended on the current minute, the order groupings were loaded in, and random emails being unique (#8454)
 - Extracted helpers for displaying and searching group names and members in tables (#8453)
