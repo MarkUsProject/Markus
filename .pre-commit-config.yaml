@@ -6,6 +6,7 @@ repos:
         -   id: check-json
             exclude: |
               (?x)^(
+                \.devcontainer/devcontainer\.json| # has comments
                 spec/fixtures/files/.*
               )$
         -   id: check-merge-conflict
